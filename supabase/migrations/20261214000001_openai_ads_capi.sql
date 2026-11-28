@@ -1,0 +1,319 @@
+-- Conversions API da OpenAI (anúncios do ChatGPT), parte servidor
+-- (spec docs/superpowers/specs/2026-11-28-openai-conversions-api-design.md).
+--
+-- Esta migration, por seções:
+-- (1) ads_consent: consentimento de publicidade por usuário (granted + os dois
+--     ids de clique, oppref e obref). Só existe linha para quem mandou a chave
+--     ads no cadastro ou chamou set_ads_consent.
+-- (2) ads_consent_pending: ponte entre os dois triggers de cadastro (user_id ->
+--     ads saneado), como acquisition_pending.
+-- (3) openai_ads_events: fila (outbox) dos eventos a enviar. event_key único
+--     (registration:<user_id> no cadastro) torna o enfileiramento idempotente.
+-- (4) ads_sanitize: o metadata vem do navegador, então nada entra sem
+--     validação (granted só com JSON true; ids só string curta de caracteres
+--     seguros, e descartados quando não há consentimento).
+-- (5) _openai_ads_enqueue: o consentimento vale NO MOMENTO da conversão. Sem
+--     consentimento o evento nasce skipped/no_consent e um aceite posterior
+--     nunca o libera.
+-- (6) set_ads_consent: RPC do próprio usuário (auth.uid()). Revogar zera os ids
+--     e pula os eventos que ainda não saíram.
+-- (7) Triggers em auth.users (stash BEFORE e registro AFTER) e em
+--     auth.identities (o GoTrue copia o metadata cru em identity_data). Nomes
+--     escolhidos para a ordem alfabética: aab_ads_stash roda depois de
+--     aaa_acquisition_stash; zzzz_ads roda depois de zzz_acquisition e de
+--     on_auth_user_created_workspace (o profile já existe). Nenhuma falha
+--     aqui derruba o cadastro.
+--
+-- Tabelas e funções internas só para o service_role. REVOKE nomeado de
+-- anon/authenticated: REVOKE FROM PUBLIC não os remove.
+--
+-- Rollback: DROP TRIGGER dos três triggers devolve o cadastro ao estado
+-- anterior; tabelas e funções podem ficar.
+
+-- (1) ads_consent
+CREATE TABLE IF NOT EXISTS public.ads_consent (
+  user_id    uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  granted    boolean NOT NULL,
+  oppref     text,
+  obref      text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.ads_consent ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.ads_consent FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.ads_consent TO service_role;
+
+-- (2) ads_consent_pending
+CREATE TABLE IF NOT EXISTS public.ads_consent_pending (
+  user_id    uuid PRIMARY KEY,
+  ads        jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.ads_consent_pending ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.ads_consent_pending FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.ads_consent_pending TO service_role;
+
+-- (3) openai_ads_events
+CREATE TABLE IF NOT EXISTS public.openai_ads_events (
+  id              bigserial PRIMARY KEY,
+  event_key       text NOT NULL,
+  event_type      text NOT NULL
+                  CHECK (event_type IN ('registration_completed', 'trial_started', 'subscription_created')),
+  user_id         uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  workspace_id    uuid,
+  amount_cents    int,
+  currency        text,
+  occurred_at     timestamptz NOT NULL DEFAULT now(),
+  status          text NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'processing', 'sent', 'skipped', 'failed')),
+  claimed_at      timestamptz,
+  attempts        int NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  last_error      text,
+  sent_at         timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT openai_ads_events_event_key_key UNIQUE (event_key)
+);
+
+CREATE INDEX IF NOT EXISTS openai_ads_events_status_next_idx
+  ON public.openai_ads_events (status, next_attempt_at);
+
+ALTER TABLE public.openai_ads_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.openai_ads_events FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.openai_ads_events TO service_role;
+REVOKE ALL ON SEQUENCE public.openai_ads_events_id_seq FROM PUBLIC, anon, authenticated;
+GRANT ALL ON SEQUENCE public.openai_ads_events_id_seq TO service_role;
+
+-- (4) Saneamento. granted é true só para o JSON true (a string "true" não
+-- vale). Id de clique: string de até 200 caracteres, só [A-Za-z0-9._~-].
+-- Sem consentimento os ids são descartados. Entrada que não é objeto = não.
+CREATE OR REPLACE FUNCTION public.ads_sanitize(p jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_granted boolean := false;
+  v_oppref  text;
+  v_obref   text;
+BEGIN
+  IF p IS NOT NULL AND jsonb_typeof(p) = 'object' THEN
+    v_granted := COALESCE(p -> 'granted' = 'true'::jsonb, false);
+    IF v_granted THEN
+      IF jsonb_typeof(p -> 'oppref') = 'string'
+         AND length(p ->> 'oppref') <= 200
+         AND p ->> 'oppref' ~ '^[A-Za-z0-9._~-]+$' THEN
+        v_oppref := p ->> 'oppref';
+      END IF;
+      IF jsonb_typeof(p -> 'obref') = 'string'
+         AND length(p ->> 'obref') <= 200
+         AND p ->> 'obref' ~ '^[A-Za-z0-9._~-]+$' THEN
+        v_obref := p ->> 'obref';
+      END IF;
+    END IF;
+  END IF;
+  RETURN jsonb_build_object('granted', v_granted, 'oppref', v_oppref, 'obref', v_obref);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.ads_sanitize(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ads_sanitize(jsonb) TO service_role;
+
+-- (5) Enfileira um evento com o consentimento de agora. SECURITY DEFINER: os
+-- chamadores (triggers de cadastro, trial e assinatura) rodam com papéis sem
+-- direito na tabela. Nunca levanta erro.
+CREATE OR REPLACE FUNCTION public._openai_ads_enqueue(
+  p_key text, p_type text, p_user uuid, p_workspace uuid, p_amount int, p_currency text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_granted boolean;
+BEGIN
+  BEGIN
+    SELECT c.granted INTO v_granted FROM public.ads_consent c WHERE c.user_id = p_user;
+    v_granted := COALESCE(v_granted, false);
+
+    INSERT INTO public.openai_ads_events
+      (event_key, event_type, user_id, workspace_id, amount_cents, currency, status, last_error)
+    VALUES
+      (p_key, p_type, p_user, p_workspace, p_amount, p_currency,
+       CASE WHEN v_granted THEN 'pending' ELSE 'skipped' END,
+       CASE WHEN v_granted THEN NULL ELSE 'no_consent' END)
+    ON CONFLICT ON CONSTRAINT openai_ads_events_event_key_key DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'openai ads enqueue skipped for key %: %', p_key, SQLERRM;
+  END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public._openai_ads_enqueue(text, text, uuid, uuid, int, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._openai_ads_enqueue(text, text, uuid, uuid, int, text) TO service_role;
+
+-- (6) Consentimento pelo próprio usuário (banner de cookies / configurações).
+CREATE OR REPLACE FUNCTION public.set_ads_consent(
+  p_granted boolean, p_oppref text, p_obref text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_s   jsonb;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'not authenticated' USING ERRCODE = '28000';
+  END IF;
+
+  v_s := public.ads_sanitize(jsonb_build_object(
+    'granted', COALESCE(p_granted, false), 'oppref', p_oppref, 'obref', p_obref));
+
+  INSERT INTO public.ads_consent (user_id, granted, oppref, obref, updated_at)
+  VALUES (v_uid, (v_s ->> 'granted')::boolean, v_s ->> 'oppref', v_s ->> 'obref', now())
+  ON CONFLICT (user_id) DO UPDATE
+    SET granted = EXCLUDED.granted,
+        oppref = EXCLUDED.oppref,
+        obref = EXCLUDED.obref,
+        updated_at = now();
+
+  IF NOT (v_s ->> 'granted')::boolean THEN
+    UPDATE public.openai_ads_events
+       SET status = 'skipped', last_error = 'consent_revoked'
+     WHERE user_id = v_uid AND status IN ('pending', 'processing');
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_ads_consent(boolean, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_ads_consent(boolean, text, text) TO authenticated, service_role;
+
+-- (7a) BEFORE em auth.users: tira ads do metadata (não fica legível pelo dono
+-- nem viaja no access token) e, no INSERT de quem tem a chave, guarda o ads
+-- saneado. O GoTrue regrava o metadata em memória (ainda com ads) logo depois
+-- do INSERT: o ramo de UPDATE só remove, nunca grava pending.
+CREATE OR REPLACE FUNCTION public.stash_signup_ads()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ads     jsonb;
+  v_has_ads boolean := false;
+BEGIN
+  BEGIN
+    IF jsonb_typeof(NEW.raw_user_meta_data) = 'object' AND NEW.raw_user_meta_data ? 'ads' THEN
+      v_has_ads := true;
+      v_ads := NEW.raw_user_meta_data -> 'ads';
+      NEW.raw_user_meta_data := NEW.raw_user_meta_data - 'ads';
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'ads strip failed for user %: %', NEW.id, SQLERRM;
+  END;
+
+  IF TG_OP = 'INSERT' AND v_has_ads THEN
+    BEGIN
+      INSERT INTO public.ads_consent_pending (user_id, ads)
+      VALUES (NEW.id, public.ads_sanitize(v_ads))
+      ON CONFLICT (user_id) DO NOTHING;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'ads stash skipped for user %: %', NEW.id, SQLERRM;
+    END;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.stash_signup_ads() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_aab_ads_stash ON auth.users;
+CREATE TRIGGER on_auth_user_created_aab_ads_stash
+  BEFORE INSERT OR UPDATE OF raw_user_meta_data ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.stash_signup_ads();
+
+-- (7b) AFTER INSERT: move pending -> ads_consent ANTES de enfileirar, para o
+-- evento de cadastro nascer pending (com consentimento) ou skipped. Convidado
+-- (conta_id no metadata) não gera evento. Limpeza de pendings órfãos em bloco
+-- próprio, depois.
+CREATE OR REPLACE FUNCTION public.record_signup_ads()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ads jsonb;
+  v_ws  uuid;
+BEGIN
+  BEGIN
+    DELETE FROM public.ads_consent_pending
+     WHERE user_id = NEW.id
+    RETURNING ads INTO v_ads;
+
+    IF v_ads IS NOT NULL THEN
+      INSERT INTO public.ads_consent (user_id, granted, oppref, obref)
+      VALUES (NEW.id, (v_ads ->> 'granted')::boolean, v_ads ->> 'oppref', v_ads ->> 'obref')
+      ON CONFLICT (user_id) DO NOTHING;
+    END IF;
+
+    IF NULLIF(NEW.raw_user_meta_data ->> 'conta_id', '') IS NULL THEN
+      SELECT p.conta_id INTO v_ws FROM public.profiles p WHERE p.id = NEW.id;
+      PERFORM public._openai_ads_enqueue(
+        'registration:' || NEW.id::text, 'registration_completed', NEW.id, v_ws, NULL, NULL);
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'signup ads record skipped for user %: %', NEW.id, SQLERRM;
+  END;
+
+  BEGIN
+    DELETE FROM public.ads_consent_pending
+     WHERE created_at < now() - interval '1 day';
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'ads pending cleanup skipped for user %: %', NEW.id, SQLERRM;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_signup_ads() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_zzzz_ads ON auth.users;
+CREATE TRIGGER on_auth_user_created_zzzz_ads
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.record_signup_ads();
+
+-- (7c) auth.identities: o GoTrue copia o metadata cru em identity_data.
+-- Nunca levanta erro nem devolve NULL.
+CREATE OR REPLACE FUNCTION public.strip_identity_ads()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  BEGIN
+    IF NEW.identity_data ? 'ads' THEN
+      NEW.identity_data := NEW.identity_data - 'ads';
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'identity ads strip failed for identity %: %', NEW.id, SQLERRM;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.strip_identity_ads() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_identity_ads_strip ON auth.identities;
+CREATE TRIGGER on_auth_identity_ads_strip
+  BEFORE INSERT OR UPDATE OF identity_data ON auth.identities
+  FOR EACH ROW
+  EXECUTE FUNCTION public.strip_identity_ads();
