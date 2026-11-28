@@ -200,10 +200,14 @@ Trials started in the iOS app are never sent (Apple ATT): the web bundle passes 
   - 2xx → `sent`. 
   - **429** → `pending`, `next_attempt_at` = `Retry-After` or exponential
      backoff, `attempts + 1`; stop the run (Codex P1).
-  - Other 4xx → `failed` with the code
-     (payload or auth problem; logged, not retried).
-  - 5xx, timeout or network → `pending`,
+  - **401/403** (rotated, revoked or mistyped key) → `pending` with backoff, `attempts`
+     unchanged (never `failed`; it retries until the 6d20h expiry); stop the run like 429.
+  - Other 4xx → `failed` with the code (payload problem; not retried).
+  - 408, 5xx, timeout or network → `pending`,
      backoff, `attempts + 1`; after 20 attempts → `failed`.
+  - A run with an auth error or any row marked `failed` still answers 200, but is logged and
+     sent to triage (`reportCronFailure`) with counts and short codes only: never the key, contact
+     data, ids, event keys or hashes.
 - Retrying after an ambiguous timeout is safe: OpenAI dedups on the same `id` (first wins).
 - One event per request: volume is low and one bad event would fail a whole batch.
 - Normalization and hashing in `_shared/openai-ads.ts`, mirroring the browser's
