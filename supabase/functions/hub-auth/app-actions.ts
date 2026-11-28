@@ -33,6 +33,9 @@ export function handleAppAction(action: AppAction, ctx: AppCtx): Promise<Respons
   if (!isAppLoginOn(ctx.deps.appLoginSwitch())) {
     if (action === "app_request_code") return Promise.resolve(ctx.json({ ok: true }));
     if (action === "app_verify_code") return Promise.resolve(ctx.json({ ok: false }));
+    // The team's list outlives the client login switch: only staff entries, and the same 401
+    // bytes as a missing session for anyone else.
+    if (action === "app_hubs") return hubs(ctx, true);
     // login_required without a limit debit: no rateLimit and no db handed to hubAccessDenied.
     return hubAccessDenied("login_required", {
       db: ctx.db,
@@ -43,7 +46,7 @@ export function handleAppAction(action: AppAction, ctx: AppCtx): Promise<Respons
   }
   if (action === "app_request_code") return requestCode(ctx);
   if (action === "app_verify_code") return verifyCode(ctx);
-  return hubs(ctx);
+  return hubs(ctx, false);
 }
 
 async function requestCode({ deps, db, req, json, body }: AppCtx): Promise<Response> {
@@ -115,20 +118,31 @@ async function verifyCode({ deps, db, req, json, body }: AppCtx): Promise<Respon
   }
 }
 
-async function hubs({ deps, db, req, json }: AppCtx): Promise<Response> {
-  const denied = () => hubAccessDenied("login_required", { db, req, json, rateLimit: deps.rateLimit });
+async function hubs({ deps, db, req, json }: AppCtx, staffEntriesOnly: boolean): Promise<Response> {
+  // Switch off (staffEntriesOnly): a refusal never debits hub-badsession, like the old switch-off 401.
+  const denied = () =>
+    hubAccessDenied("login_required", {
+      db,
+      req,
+      json,
+      rateLimit: staffEntriesOnly ? () => Promise.resolve(true) : deps.rateLimit,
+    });
   const raw = req.headers.get(HUB_SESSION_HEADER);
   if (!raw || raw.length > MAX_SESSION_LENGTH) return await denied();
   try {
-    const { data, error } = await db.rpc("hub_app_hubs", { p_session_hash: await sha256Hex(raw) });
+    const { data, error } = await db.rpc("hub_app_hubs", {
+      p_session_hash: await sha256Hex(raw),
+      p_staff_entries_only: staffEntriesOnly,
+    });
     if (error) {
       console.error("[hub-auth] hub_app_hubs failed", errorCode(error));
-      return json({ error: text.internal }, 500);
+      // Switch off: a failure reads as no staff access, the same bytes as a missing session.
+      return staffEntriesOnly ? await denied() : json({ error: text.internal }, 500);
     }
     if (data === null || typeof data !== "object") return await denied();
     return json(data);
   } catch (err) {
     console.error("[hub-auth] hub_app_hubs threw", errorCode(err));
-    return json({ error: text.internal }, 500);
+    return staffEntriesOnly ? await denied() : json({ error: text.internal }, 500);
   }
 }

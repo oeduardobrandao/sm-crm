@@ -473,13 +473,13 @@ begin
   delete from hub_client_people where email = 'ana@h.com';
   v_h := pg_temp.svc(format('select public.hub_app_hubs(%L)', v_hash));
   assert v_h is not null, 'hubs: NULL for a live session with no hubs';
-  assert v_h::jsonb = jsonb_build_object('person_email', 'ana@h.com', 'hubs', '[]'::jsonb), 'hubs: not empty list: ' || v_h;
+  assert v_h::jsonb = jsonb_build_object('person_email', 'ana@h.com', 'staff', false, 'hubs', '[]'::jsonb), 'hubs: not empty list: ' || v_h;
   assert (select count(*) from hub_client_people where email = 'ana@h.com') = 0, 'hubs: re-added the removed person';
 
   -- ACL
-  assert not has_function_privilege('authenticated', 'public.hub_app_hubs(text)', 'execute')
-     and not has_function_privilege('anon', 'public.hub_app_hubs(text)', 'execute')
-     and has_function_privilege('service_role', 'public.hub_app_hubs(text)', 'execute'), 'acl_closed: hub_app_hubs';
+  assert not has_function_privilege('authenticated', 'public.hub_app_hubs(text,boolean)', 'execute')
+     and not has_function_privilege('anon', 'public.hub_app_hubs(text,boolean)', 'execute')
+     and has_function_privilege('service_role', 'public.hub_app_hubs(text,boolean)', 'execute'), 'acl_closed: hub_app_hubs';
 end $$;
 
 -- hub_app_email_lang: idioma do e-mail de código do app.

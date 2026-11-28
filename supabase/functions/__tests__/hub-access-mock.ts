@@ -7,10 +7,10 @@ export function hubAccessRpc(
 ): { data: unknown; error: null } | null {
   if (fn === "hub_workspace_paused") return { data: false, error: null };
   if (fn !== "hub_access_context") return null;
-  return { data: override ?? { require_login: false, person: null }, error: null };
+  return { data: override ?? DEFAULT_ACCESS, error: null };
 }
 
-const DEFAULT_ACCESS = { require_login: false, person: null };
+const DEFAULT_ACCESS = { require_login: false, person: null, staff: null, staff_denied: false };
 
 type QueueableRpcMock = {
   // deno-lint-ignore no-explicit-any
@@ -40,4 +40,25 @@ export function withHubAccess<M extends QueueableRpcMock>(db: M, defaultContext:
     return origRpc(name, params);
   };
   return db;
+}
+
+/** hub_access_context answer for a team member viewing the Hub (read only). */
+export const STAFF_ACCESS = {
+  require_login: false,
+  person: null,
+  staff: { user_id: "00000000-0000-4000-8000-0000000000aa", nome: "Ana Equipe" },
+  staff_denied: false,
+};
+
+// Calls the access check itself makes (token lookup, plan feature, login context, pause).
+const ACCESS_CALLS = new Set([
+  "client_hub_tokens:select",
+  "rpc:effective_plan_feature:rpc",
+  "rpc:hub_access_context:rpc",
+  "rpc:hub_workspace_paused:rpc",
+]);
+
+/** Every recorded call that is not part of resolving access: for a refused staff write, none. */
+export function callsBeyondAccess(calls: Array<{ table: string; operation: string }>): string[] {
+  return calls.map((c) => `${c.table}:${c.operation}`).filter((k) => !ACCESS_CALLS.has(k));
 }

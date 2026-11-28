@@ -1,6 +1,6 @@
 import { assert, assertEquals, readJson } from "./assert.ts";
 import { createSupabaseQueryMock as createBaseQueryMock } from "../../../test/shared/supabaseMock.ts";
-import { withHubAccess } from "./hub-access-mock.ts";
+import { callsBeyondAccess, STAFF_ACCESS, withHubAccess } from "./hub-access-mock.ts";
 import { createHubApproveHandler } from "../hub-approve/handler.ts";
 import { createHubBootstrapHandler } from "../hub-bootstrap/handler.ts";
 import { createHubBrandHandler } from "../hub-brand/handler.ts";
@@ -4514,4 +4514,29 @@ Deno.test("hub-approve with an empty reference_ids list does not touch post_refe
   const response = await hubApproveHandlerFor(db)(correcaoRequest({ reference_ids: [] }));
   assertEquals(response.status, 200);
   assertEquals(db.calls.find((c: { table: string }) => c.table === "post_references"), undefined);
+});
+
+Deno.test("hub-approve: a staff session POST gets 403 staff_read_only and reaches no write", async () => {
+  const db = withHubAccess(createBaseQueryMock(), STAFF_ACCESS);
+  db.queue("client_hub_tokens", "select", { data: { cliente_id: 14, conta_id: "conta-1", is_active: true }, error: null });
+  db.queue("workflow_posts", "select", {
+    data: { id: 99, workflow_id: 7, status: "enviado_cliente", cliente_id: 14, conta_id: "conta-1" },
+    error: null,
+  });
+  let rateLimitCalls = 0;
+  const handler = createHubApproveHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now,
+    rateLimit: async () => { rateLimitCalls++; return true; },
+  });
+  const response = await handler(new Request("https://example.test/hub-approve", {
+    method: "POST",
+    headers: { "x-hub-session": "staff-sess" },
+    body: JSON.stringify({ token: "hub-123", post_id: 99, action: "aprovado" }),
+  }));
+  assertEquals(response.status, 403);
+  assertEquals((await readJson(response)).code, "staff_read_only");
+  assertEquals(callsBeyondAccess(db.calls), []);
+  assertEquals(rateLimitCalls, 0);
 });
