@@ -31,12 +31,45 @@ describe('hubPeople store', () => {
           email: 'marina@x.com',
           last_login_at: null,
           created_at: '2026-11-01T00:00:00Z',
+          auto_added: false,
         },
       ],
+      claimable_email: null,
     };
     mockRpc.mockResolvedValue({ data: payload, error: null });
     await expect(getHubPeople(15)).resolves.toEqual(payload);
     expect(mockRpc).toHaveBeenCalledWith('hub_people_list', { p_cliente_id: 15 });
+  });
+
+  it('getHubPeople normalises missing fields to false and null', async () => {
+    mockRpc.mockResolvedValue({
+      data: {
+        require_login: false,
+        people: [
+          { id: 'p1', nome: 'A', email: 'a@x.com', last_login_at: null, created_at: 'x' },
+          {
+            id: 'p2',
+            nome: 'B',
+            email: 'b@x.com',
+            last_login_at: null,
+            created_at: 'x',
+            auto_added: true,
+          },
+        ],
+      },
+      error: null,
+    });
+    const r = await getHubPeople(15);
+    expect(r.claimable_email).toBeNull();
+    expect(r.people.map((p) => p.auto_added)).toEqual([false, true]);
+  });
+
+  it('getHubPeople keeps claimable_email when present', async () => {
+    mockRpc.mockResolvedValue({
+      data: { require_login: false, people: [], claimable_email: 'c@x.com' },
+      error: null,
+    });
+    expect((await getHubPeople(15)).claimable_email).toBe('c@x.com');
   });
 
   it('getHubPeople throws the rpc error', async () => {

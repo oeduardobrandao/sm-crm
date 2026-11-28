@@ -25,6 +25,8 @@ export const EMAIL_TYPE_LABELS: Record<string, string> = {
   agenda_lembrete: 'Lembretes da agenda',
   agenda_cliente: 'Convites da agenda',
   welcome: 'Boas-vindas',
+  hub_login_code: 'Código de acesso do Hub',
+  hub_app_login_code: 'Código de acesso do app Mesaas Hub',
   thank_you: 'Agradecimento de assinatura',
   trial_reminder: 'Fim do teste',
   confirm_reminder_1h: 'Confirmação de e-mail (1 h)',

@@ -1,6 +1,7 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   classifyEmail,
+  EMAIL_TYPES,
   eventFromWebhookType,
   normalizeLastEvent,
   PII_EVENTS,
@@ -102,6 +103,14 @@ Deno.test("notificacoes@", () => {
     category: "notificacoes",
     type: "notificacao",
   });
+});
+
+Deno.test("hub_app_login_code classifica como notificacoes", () => {
+  assertEquals(EMAIL_TYPES.hub_app_login_code, "notificacoes");
+  assertEquals(
+    classifyEmail({ from: "Mesaas Hub <notificacoes@mesaas.com.br>", subject: "x", tags: { type: "hub_app_login_code" } }),
+    { category: "notificacoes", type: "hub_app_login_code" },
+  );
 });
 
 Deno.test("fora do dominio e nao mapeados", () => {

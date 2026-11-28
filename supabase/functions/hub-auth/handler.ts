@@ -1,7 +1,8 @@
 import { createJsonResponder, type JsonResponder } from "../_shared/http.ts";
 import { HUB_SESSION_HEADER, hubAccessDenied, resolveHubToken, sha256Hex } from "../_shared/hub-token.ts";
 import { getClientIP } from "../_shared/rate-limit.ts";
-import { CODE_RE, normalizeEmail } from "./logic.ts";
+import { CODE_RE, errorCode, MAX_SESSION_LENGTH, normalizeEmail } from "./logic.ts";
+import { handleAppAction, isAppAction } from "./app-actions.ts";
 import { type Lang, resolveLang } from "../_shared/i18n/lang.ts";
 import { hubLoginText } from "../_shared/i18n/catalogs/hub-login.ts";
 
@@ -10,6 +11,8 @@ type DbClient = {
   from: (table: string) => any;
   rpc: (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 };
+
+export type { DbClient };
 
 export interface HubAuthDeps {
   buildCorsHeaders: (req: Request) => Record<string, string>;
@@ -28,24 +31,20 @@ export interface HubAuthDeps {
     logoUrl: string | null;
     lang: Lang;
   }) => Promise<void>;
+  /** Code e-mail of the Mesaas Hub app login (no agency branding; lang from hub_app_email_lang). */
+  sendAppCodeEmail: (input: { to: string; code: string; lang: Lang }) => Promise<void>;
   /** EdgeRuntime.waitUntil in index.ts; awaits nothing. */
   defer: (work: Promise<unknown>) => void;
+  /** Value of the HUB_APP_LOGIN edge secret, read per request (index.ts); injectable for tests. */
+  appLoginSwitch: () => string | undefined;
 }
 
-const MAX_SESSION_LENGTH = 200;
 // Human text follows the workspace language once the link is resolved; before that (and on
 // any failure) it is pt. Error codes and statuses never change with language.
 const tooMany = (lang: Lang) => ({ error: hubLoginText(lang).tooMany });
 const invalidCode = (lang: Lang) => ({ error: hubLoginText(lang).invalidCode, code: "invalid_code" });
 const badRequest = (lang: Lang) => ({ error: hubLoginText(lang).badRequest });
 const internal = (lang: Lang) => ({ error: hubLoginText(lang).internal });
-
-// Logs carry only a fixed message and the PostgREST/Postgres error code: an
-// error message or detail can echo parameters (the code, the session hash).
-function errorCode(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? code : "unknown";
-}
 
 type Workspace = {
   id: string;
@@ -115,7 +114,7 @@ export function createHubAuthHandler(deps: HubAuthDeps) {
     }
 
     const action = body.action;
-    if (action !== "request_code" && action !== "verify_code" && action !== "logout") {
+    if (action !== "request_code" && action !== "verify_code" && action !== "logout" && !isAppAction(action)) {
       return json(badRequest("pt"), 400);
     }
 
@@ -133,6 +132,9 @@ export function createHubAuthHandler(deps: HubAuthDeps) {
       }
       return json({ ok: true });
     }
+
+    // The app login has no workspace or link: it answers before the workspace/token check.
+    if (isAppAction(action)) return await handleAppAction(action, { deps, db, req, json, body });
 
     const { workspace: workspaceSlug, token } = body;
     if (typeof workspaceSlug !== "string" || !workspaceSlug || typeof token !== "string" || !token) {

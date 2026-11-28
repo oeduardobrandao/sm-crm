@@ -79,6 +79,9 @@ export function HubPeopleSection({
   const data = query.data;
   const people = data?.people ?? [];
   const requireLogin = data?.require_login ?? false;
+  const emptyNotice = data?.claimable_email
+    ? t('acesso.people.emptyClaimable', { email: data.claimable_email })
+    : t('acesso.people.emptyNone');
   const loaded = data !== undefined;
 
   const [optimisticRequire, setOptimisticRequire] = useState<boolean | null>(null);
@@ -198,16 +201,23 @@ export function HubPeopleSection({
           />
         </GroupedList>
 
-        {loaded && people.length === 0 && (
-          <p className="phone-group__footer">{t('acesso.people.empty')}</p>
-        )}
+        {loaded && people.length === 0 && <p className="phone-group__footer">{emptyNotice}</p>}
         {people.length > 0 && (
           <GroupedList aria-label={t('acesso.people.title')}>
             {people.map((p) => (
               <Cell
                 key={p.id}
                 label={p.nome}
-                subtitle={p.email}
+                subtitle={
+                  p.auto_added ? (
+                    <>
+                      {p.email}
+                      <span className="block">{t('acesso.people.autoAdded')}</span>
+                    </>
+                  ) : (
+                    p.email
+                  )
+                }
                 value={lastAccess(p)}
                 accessory={
                   <button
@@ -300,7 +310,7 @@ export function HubPeopleSection({
       </div>
 
       {loaded && people.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t('acesso.people.empty')}</p>
+        <p className="text-sm text-muted-foreground">{emptyNotice}</p>
       )}
 
       {people.length > 0 && (
@@ -311,6 +321,11 @@ export function HubPeopleSection({
               <div className="flex min-w-0 grow flex-col">
                 <span className="truncate font-semibold">{p.nome}</span>
                 <span className="truncate text-xs text-muted-foreground">{p.email}</span>
+                {p.auto_added && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {t('acesso.people.autoAdded')}
+                  </span>
+                )}
               </div>
               <span className="text-xs text-muted-foreground">{lastAccess(p)}</span>
               <Button

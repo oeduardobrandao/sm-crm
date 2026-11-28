@@ -1,3 +1,6 @@
+/** Longest session token the Hub endpoints read from `x-hub-session`. */
+export const MAX_SESSION_LENGTH = 200;
+
 /** Six decimal digits, the only shape `verify_code` forwards to the RPC. */
 export const CODE_RE = /^\d{6}$/;
 
@@ -29,4 +32,13 @@ export function normalizeEmail(raw: unknown): string | null {
   const email = raw.trim().toLowerCase();
   if (email.length > 254 || !EMAIL_RE.test(email)) return null;
   return email;
+}
+
+/**
+ * Logs carry only a fixed message and the PostgREST/Postgres error code: an error message or
+ * detail can echo parameters (the code, the session hash).
+ */
+export function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : "unknown";
 }
