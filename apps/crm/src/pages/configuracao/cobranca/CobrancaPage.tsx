@@ -122,7 +122,7 @@ function planFeatures(p: BillingPlan, t: TFunction): string[] {
 
 export default function CobrancaPage() {
   const { t } = useTranslation('billing');
-  const { role, workspaceRole } = useAuth();
+  const { role, workspaceRole, profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [interval, setInterval] = useState<BillingInterval>('month');
   const [busy, setBusy] = useState<string | null>(null);
@@ -302,6 +302,7 @@ export default function CobrancaPage() {
           : planMonthlyCents(plan, currency)
         : null,
       currency,
+      profile?.conta_id,
     );
     setBusy(planId);
     try {
@@ -321,7 +322,11 @@ export default function CobrancaPage() {
   async function handleUpgrade(planId: string) {
     const plan = plans?.find((p) => p.id === planId);
     if (interval === 'year' && isPagarme12xEnabled(plan, currency)) {
-      rememberCheckoutValue(plan ? planAnnualCents(plan, currency) : null, currency);
+      rememberCheckoutValue(
+        plan ? planAnnualCents(plan, currency) : null,
+        currency,
+        profile?.conta_id,
+      );
       if (reverseCheckoutExtra) {
         captureCheckoutStarted(planId, 'year', 'billing', 'pagarme', reverseCheckoutExtra);
       } else {

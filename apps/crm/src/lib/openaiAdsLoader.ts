@@ -73,6 +73,37 @@ export function captureOpenAiClickId(): void {
   }
 }
 
+/** Metadata the signup sends so the server can attribute a conversion (consent + OpenAI ids). */
+export type SignupAds = { granted: boolean; oppref?: string; obref?: string };
+
+function readCookie(name: string): string | undefined {
+  try {
+    if (typeof document === 'undefined') return undefined;
+    for (const part of document.cookie.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq > 0 && part.slice(0, eq).trim() === name) {
+        const value = decodeURIComponent(part.slice(eq + 1).trim());
+        return value || undefined;
+      }
+    }
+  } catch {
+    // Blocked cookies or malformed value: no id.
+  }
+  return undefined;
+}
+
+/**
+ * The `ads` signup metadata: the marketing consent held on this device and, only when granted,
+ * the ad click id (captured landing value or the SDK's `__oppref` cookie) and browser id
+ * (`__obref`). Read at submit time; missing ids are omitted.
+ */
+export function signupAdsMetadata(): SignupAds {
+  if (getConsent()?.marketing !== true) return { granted: false };
+  const oppref = clickId ?? readCookie('__oppref');
+  const obref = readCookie('__obref');
+  return { granted: true, ...(oppref ? { oppref } : {}), ...(obref ? { obref } : {}) };
+}
+
 function onFrameMessage(event: MessageEvent): void {
   if (!frame || event.source !== frame.contentWindow) return;
   if (event.origin !== window.location.origin) return;

@@ -99,7 +99,7 @@ async function startAndRedirect(
 export default function ComecarPage() {
   const { t } = useTranslation('setup');
   const lang = useComecarLang();
-  const { role, workspaceRole, loading: authLoading } = useAuth();
+  const { role, workspaceRole, profile, loading: authLoading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -255,6 +255,7 @@ export default function ComecarPage() {
           : planMonthlyCents(plan, currency)
         : null,
       currency,
+      profile?.conta_id,
     );
     if (interval === 'year' && plan && isPagarme12xEnabled(plan, currency)) {
       if (reverseExtra) {

@@ -33,7 +33,8 @@ export function useReverseTrialStart(
   pathname: string,
   opts?: { disabled?: boolean },
 ): ReverseTrialStartState {
-  const { role, workspaceRole } = useAuth();
+  const { role, workspaceRole, profile } = useAuth();
+  const workspaceId = profile?.conta_id;
   const queryClient = useQueryClient();
   const isOwner = (workspaceRole ?? role) === 'owner';
   const exempt = TRIAL_OFFER_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix));
@@ -67,11 +68,16 @@ export function useReverseTrialStart(
     // not cancel the call in flight: completion is guarded by `mounted` instead.
     if (!shouldStart) return;
     attempted.current = true;
+    // Captured before the await: the active workspace could change while the call is in flight.
+    const trialWorkspaceId = workspaceId;
     startReverseTrial('signup')
       .then((result) => {
         if (!result.started) return;
         captureEvent('reverse_trial_started', { source: 'signup' });
-        trackOpenAiAdsEvent({ name: 'trial_started', data: { type: 'plan_enrollment' } });
+        trackOpenAiAdsEvent(
+          { name: 'trial_started', data: { type: 'plan_enrollment' } },
+          trialWorkspaceId ? { eventId: `trial:${trialWorkspaceId}` } : undefined,
+        );
         void queryClient.invalidateQueries({ queryKey: ['billing'] });
         void queryClient.invalidateQueries({ queryKey: ['workspace-limits'] });
         void queryClient.invalidateQueries({ queryKey: ['workspace-usage'] });
@@ -83,7 +89,7 @@ export function useReverseTrialStart(
       .finally(() => {
         if (mounted.current) setStartDone(true);
       });
-  }, [shouldStart, queryClient]);
+  }, [shouldStart, queryClient, workspaceId]);
 
   const dismissWelcome = useCallback(() => setWelcomeEndsAt(null), []);
 

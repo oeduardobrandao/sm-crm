@@ -7,6 +7,7 @@ import { isNativeApp } from '../native/platform';
 import { getMesaasNative } from '../native/mesaasNative';
 import { createNativeAuthStorage } from '../native/authStorage';
 import type { StoredAcquisition } from './acquisition';
+import type { SignupAds } from './openaiAdsLoader';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -259,6 +260,8 @@ export async function signUp(
     market?: 'us';
     /** Origem de aquisição (lib/acquisition.ts); lida pelo trigger de criação do workspace. */
     acq?: StoredAcquisition;
+    /** Consentimento de anúncios e ids da OpenAI (lib/openaiAdsLoader.ts); lido pelo trigger de signup. */
+    ads?: SignupAds;
   },
   redirectPath = '/login',
 ) {

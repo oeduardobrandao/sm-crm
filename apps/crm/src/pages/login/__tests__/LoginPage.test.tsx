@@ -224,7 +224,7 @@ describe('LoginPage', () => {
       expect(mockedSignUp).toHaveBeenCalledWith(
         'ana@mesaas.com',
         'senha-123',
-        { nome: 'Ana Souza', empresa: '' },
+        { nome: 'Ana Souza', empresa: '', ads: { granted: false } },
         '/login',
       );
     });
@@ -309,7 +309,11 @@ describe('LoginPage', () => {
     submitRegister(container);
     await waitFor(() => expect(mockedSignUp).toHaveBeenCalled());
     expect(mockedSignUp.mock.calls[0][0]).toBe('ana@example.com');
-    expect(mockedSignUp.mock.calls[0][2]).toEqual({ nome: 'Ana', empresa: '' });
+    expect(mockedSignUp.mock.calls[0][2]).toEqual({
+      nome: 'Ana',
+      empresa: '',
+      ads: { granted: false },
+    });
   });
 
   it('renders only name, email and password in the register form', () => {
@@ -387,7 +391,7 @@ describe('LoginPage', () => {
     expect(mockedSignUp).toHaveBeenCalledWith(
       'ana@agencia.com',
       '12345678',
-      { nome: 'Ana', empresa: '' },
+      { nome: 'Ana', empresa: '', ads: { granted: false } },
       '/login',
     );
     const meta = mockedSignUp.mock.calls[0][2] as Record<string, unknown>;
@@ -893,7 +897,12 @@ describe('signup acquisition metadata', () => {
       error: null,
     } as never);
     await register();
-    expect(mockedSignUp.mock.calls[0][2]).toEqual({ nome: 'Ana Souza', empresa: '', acq: stored });
+    expect(mockedSignUp.mock.calls[0][2]).toEqual({
+      nome: 'Ana Souza',
+      empresa: '',
+      acq: stored,
+      ads: { granted: false },
+    });
   });
 
   it('omits acq when nothing is stored', async () => {

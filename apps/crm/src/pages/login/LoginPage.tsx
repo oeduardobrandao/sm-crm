@@ -14,7 +14,7 @@ import { clearStoredReferral, getStoredReferral } from '../../lib/referral';
 import { captureEvent, identifySignup } from '@/lib/analytics';
 import { readSignupMarket } from '@/lib/signupMarket';
 import { trackMetaEvent } from '@/lib/metaPixelLoader';
-import { trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
+import { signupAdsMetadata, trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
 import { markSignupStarted } from './signupStarted';
 import { suggestEmailFix } from './emailSuggestion';
 import {
@@ -288,6 +288,7 @@ export default function LoginPage() {
           ...(refCode ? { ref_code: refCode } : {}),
           ...(acq ? { acq } : {}),
           ...(signupMarket ? { market: signupMarket } : {}),
+          ads: signupAdsMetadata(),
         },
         confirmRedirectPath,
       );

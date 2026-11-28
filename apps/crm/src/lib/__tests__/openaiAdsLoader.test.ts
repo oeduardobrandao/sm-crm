@@ -285,4 +285,32 @@ describe('openaiAdsLoader', () => {
       expect(calls().some(([, arg]) => (arg as { user?: unknown })?.user)).toBe(false);
     });
   });
+  describe('signupAdsMetadata', () => {
+    afterEach(() => {
+      for (const n of ['__oppref', '__obref']) document.cookie = `${n}=; max-age=0; path=/`;
+    });
+
+    it('carries the consent, the click id and the browser id when granted', async () => {
+      seedConsent({ marketing: true });
+      window.history.replaceState(null, '', '/?oppref=click-9');
+      const { captureOpenAiClickId, signupAdsMetadata } = await import('../openaiAdsLoader');
+      captureOpenAiClickId();
+      document.cookie = '__obref=br-1; path=/';
+      expect(signupAdsMetadata()).toEqual({ granted: true, oppref: 'click-9', obref: 'br-1' });
+    });
+
+    it('falls back to the __oppref cookie and omits missing ids', async () => {
+      seedConsent({ marketing: true });
+      document.cookie = '__oppref=ck; path=/';
+      const { signupAdsMetadata } = await import('../openaiAdsLoader');
+      expect(signupAdsMetadata()).toEqual({ granted: true, oppref: 'ck' });
+    });
+
+    it('is only { granted: false } without consent, even with ids around', async () => {
+      seedConsent({ marketing: false });
+      document.cookie = '__oppref=ck; path=/';
+      const { signupAdsMetadata } = await import('../openaiAdsLoader');
+      expect(signupAdsMetadata()).toEqual({ granted: false });
+    });
+  });
 });

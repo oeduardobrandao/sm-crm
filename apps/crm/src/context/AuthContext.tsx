@@ -44,6 +44,7 @@ import {
 import { getConsent } from '../lib/consent';
 import { setOpenAiAdsIdentity } from '../lib/openaiAdsLoader';
 import { useConsent } from '../lib/useConsent';
+import { syncAdsConsent } from '../lib/adsConsentSync';
 import { purgeSupportStorage } from '../lib/legacyStorage';
 import { applyAccountLanguageFallback } from '../lib/signupMarket';
 import { isNativeApp } from '../native/platform';
@@ -267,8 +268,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Crisp only runs with the visitor's support consent (cookie-consent spec). Read reactively so
   // a grant through the dialog re-runs the identify effects below without a reload.
-  const supportConsent = useConsent()?.support === true;
+  const consent = useConsent();
+  const supportConsent = consent?.support === true;
   const prevSupportConsent = useRef(supportConsent);
+
+  // Mirrors the marketing consent into the server for the Conversions API sender. Effects never
+  // run during SSR/prerender. Failures are swallowed inside syncAdsConsent and retried next run.
+  const adsMarketing = consent?.marketing;
+  const adsConsentDecided = consent !== null;
+  useEffect(() => {
+    void syncAdsConsent({
+      userId: userId ?? null,
+      consent: adsConsentDecided ? consent : null,
+      native: isNativeApp(),
+      rpc: async (granted, oppref, obref) => {
+        const { error } = await supabase.rpc('set_ads_consent', {
+          p_granted: granted,
+          p_oppref: oppref,
+          p_obref: obref,
+        });
+        if (error) throw error;
+      },
+    });
+    // `consent` itself is read through the two primitives it is keyed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, adsMarketing, adsConsentDecided]);
 
   // Revoke: mirror signOut's Crisp teardown, in the same order and for the same reason. The
   // generation bump comes first so a crisp-identity response already in flight can never

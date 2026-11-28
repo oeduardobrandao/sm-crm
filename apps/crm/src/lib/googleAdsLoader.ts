@@ -21,6 +21,8 @@ export const PURCHASE_CONVERSION_LABEL = 'sdWKCNvS268dEPru1oxF';
 const CHECKOUT_VALUE_KEY = 'gads_checkout_value_cents';
 /** Kept next to the cents. Missing (a tab from before USD billing) reads as BRL. */
 const CHECKOUT_CURRENCY_KEY = 'gads_checkout_value_currency';
+/** Workspace that started the checkout: the deduplication key of the server's subscription event. */
+const CHECKOUT_WORKSPACE_KEY = 'gads_checkout_workspace_id';
 
 const GRANTED = {
   ad_storage: 'granted',
@@ -138,8 +140,11 @@ export function trackGoogleAdsConversion(
 export function rememberCheckoutValue(
   cents: number | null | undefined,
   currency: BillingCurrency = 'brl',
+  workspaceId?: string | null,
 ): void {
   try {
+    if (workspaceId) sessionStorage.setItem(CHECKOUT_WORKSPACE_KEY, workspaceId);
+    else sessionStorage.removeItem(CHECKOUT_WORKSPACE_KEY);
     if (cents && cents > 0) {
       sessionStorage.setItem(CHECKOUT_VALUE_KEY, String(cents));
       sessionStorage.setItem(CHECKOUT_CURRENCY_KEY, currency);
@@ -159,7 +164,10 @@ export function rememberCheckoutValue(
 export function reportPurchaseConversion(): void {
   let cents: number | null = null;
   let currency = 'BRL';
+  let workspaceId: string | null = null;
   try {
+    workspaceId = sessionStorage.getItem(CHECKOUT_WORKSPACE_KEY) || null;
+    sessionStorage.removeItem(CHECKOUT_WORKSPACE_KEY);
     cents = Number(sessionStorage.getItem(CHECKOUT_VALUE_KEY)) || null;
     if (sessionStorage.getItem(CHECKOUT_CURRENCY_KEY) === 'usd') currency = 'USD';
     sessionStorage.removeItem(CHECKOUT_VALUE_KEY);
@@ -172,10 +180,13 @@ export function reportPurchaseConversion(): void {
     cents ? { amount: cents / 100, currency } : undefined,
   );
   trackMetaEvent('Purchase', cents ? { value: cents / 100, currency } : undefined);
-  trackOpenAiAdsEvent({
-    name: 'subscription_created',
-    data: cents
-      ? { type: 'plan_enrollment', amount: Math.round(cents), currency }
-      : { type: 'plan_enrollment' },
-  });
+  trackOpenAiAdsEvent(
+    {
+      name: 'subscription_created',
+      data: cents
+        ? { type: 'plan_enrollment', amount: Math.round(cents), currency }
+        : { type: 'plan_enrollment' },
+    },
+    workspaceId ? { eventId: `subscription:${workspaceId}` } : undefined,
+  );
 }

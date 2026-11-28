@@ -223,4 +223,53 @@ describe('googleAdsLoader', () => {
       { send_to: `${AW_ID}/${PURCHASE_CONVERSION_LABEL}`, value: 99.9, currency: 'BRL' },
     ]);
   });
+  describe('purchase deduplication id', () => {
+    async function sentMeasure() {
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[src="/oaiq-frame.html"]')!;
+      const postSpy = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { channel: 'mesaas-oaiq', ready: true },
+          origin: window.location.origin,
+          source: frame.contentWindow,
+        }),
+      );
+      return () =>
+        postSpy.mock.calls
+          .map(([m]) => (m as { call: unknown[] }).call)
+          .filter((c) => c[0] === 'measure' && c[1] === 'subscription_created');
+    }
+
+    it('sends sha256(subscription:<workspace>) as the event id, then clears the key', async () => {
+      seedConsent({ marketing: true });
+      sessionStorage.clear();
+      const { rememberCheckoutValue, reportPurchaseConversion } =
+        await import('../googleAdsLoader');
+      rememberCheckoutValue(9990, 'brl', 'ws-1');
+      reportPurchaseConversion();
+      const measures = await sentMeasure();
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('subscription:ws-1'),
+      );
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
+        '',
+      );
+      await vi.waitFor(() => expect(measures()).toHaveLength(1));
+      expect(measures()[0][3]).toEqual({ event_id: hex });
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('sends no event id when no workspace was remembered', async () => {
+      seedConsent({ marketing: true });
+      sessionStorage.clear();
+      const { rememberCheckoutValue, reportPurchaseConversion } =
+        await import('../googleAdsLoader');
+      rememberCheckoutValue(9990, 'brl');
+      reportPurchaseConversion();
+      const measures = await sentMeasure();
+      expect(measures()).toHaveLength(1);
+      expect(measures()[0]).toHaveLength(3);
+    });
+  });
 });
