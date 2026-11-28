@@ -185,3 +185,64 @@ Deno.test("thrown timeout goes back to pending; other throws are network", async
   assertEquals(n.marks[0].patch.last_error, "network");
   assert(!JSON.stringify(n.marks).includes("a@b.co"));
 });
+
+Deno.test("deadline: stops and releases the remaining claims", async () => {
+  let t = NOW.getTime();
+  const h = harness([row(1), row(2), row(3)], {
+    deadlineMs: 1000,
+    now: () => new Date(t),
+    post: (b) => {
+      h.posts.push(b);
+      t += 2000;
+      return Promise.resolve({ status: 200, retryAfter: null });
+    },
+  });
+  const r = await runOpenAiCapiCron(h.deps);
+  assertEquals(h.posts.length, 1);
+  assertEquals(r.sent, 1);
+  assertEquals(r.deferred, 2);
+  assertEquals(h.marks.slice(1), [
+    { id: 2, patch: { status: "pending", claimed_at: null } },
+    { id: 3, patch: { status: "pending", claimed_at: null } },
+  ]);
+});
+
+Deno.test("isolation: a throwing isGranted does not strand the next row; run reports failure", async () => {
+  const h = harness([row(1), row(2)], {
+    isGranted: (id) => (id.endsWith("1") ? Promise.reject(new Error("db")) : Promise.resolve(true)),
+  });
+  let threw = false;
+  try {
+    await runOpenAiCapiCron(h.deps);
+  } catch {
+    threw = true;
+  }
+  assert(threw);
+  assertEquals(h.posts.length, 1);
+  assertEquals(h.marks[0], { id: 1, patch: { status: "pending", claimed_at: null } });
+  assertEquals(h.marks[1].patch.status, "sent");
+});
+
+Deno.test("isolation: a throwing mark is swallowed on the fallback too", async () => {
+  const h = harness([row(1), row(2)], {
+    mark: (id) => (id === 1 ? Promise.reject(new Error("db")) : Promise.resolve()),
+  });
+  let threw = false;
+  try {
+    await runOpenAiCapiCron(h.deps);
+  } catch {
+    threw = true;
+  }
+  assert(threw);
+  assertEquals(h.posts.length, 2);
+});
+
+Deno.test("build error: failed build_error, never posted", async () => {
+  const bad = { ...row(1), occurred_at: "x", user_id: null as unknown as string };
+  const h = harness([bad]);
+  const r = await runOpenAiCapiCron(h.deps);
+  assertEquals(h.posts.length, 0);
+  assertEquals(r.failed, 1);
+  assertEquals(h.marks[0].patch.last_error, "build_error");
+  assertEquals(h.marks[0].patch.status, "failed");
+});

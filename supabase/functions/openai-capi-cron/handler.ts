@@ -7,6 +7,7 @@ import { buildCapiEvent, type ClaimedRow } from "../_shared/openai-ads.ts";
 
 export const BATCH_LIMIT = 50;
 export const MAX_ATTEMPTS = 20;
+export const DEFAULT_DEADLINE_MS = 100_000;
 const MAX_BACKOFF_MS = 6 * 3_600_000;
 
 export interface RowPatch {
@@ -26,6 +27,8 @@ export interface CapiDeps {
   now(): Date;
   send: boolean;
   configured: boolean;
+  /** Time budget of one run; past it the rest of the claim goes back to pending. Default 100s. */
+  deadlineMs?: number;
 }
 
 export interface CapiReport {
@@ -55,71 +58,112 @@ function errorCode(e: unknown): string {
   return name === "TimeoutError" || name === "AbortError" ? "timeout" : "network";
 }
 
+/** Hands unprocessed claims back to pending (best effort: the 10-minute lease is the backstop). */
+async function release(deps: CapiDeps, rows: ClaimedRow[], report: CapiReport): Promise<void> {
+  for (const rest of rows) {
+    try {
+      await deps.mark(rest.id, { status: "pending", claimed_at: null });
+    } catch {
+      // swallowed: the lease expiry returns it
+    }
+    report.deferred++;
+  }
+}
+
 export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
   const report: CapiReport = { sent: 0, failed: 0, retried: 0, deferred: 0 };
   if (!deps.configured) return { ...report, skipped: "not_configured" };
   if (!deps.send) return { ...report, skipped: "switch_off" };
 
+  const started = deps.now().getTime();
+  const deadlineMs = deps.deadlineMs ?? DEFAULT_DEADLINE_MS;
   const rows = await deps.claim(BATCH_LIMIT);
+  let rowErrors = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (!(await deps.isGranted(row.user_id))) {
-      await deps.mark(row.id, { status: "skipped", last_error: "consent_revoked", claimed_at: null });
-      continue;
-    }
-
-    const attempts = row.attempts + 1;
-    let status = 0;
-    let retryAfter: string | null = null;
-    let code: string | null = null;
-    try {
-      const event = await buildCapiEvent(row);
-      const res = await deps.post({ integration_source: "mesaas", events: [event] });
-      status = res.status;
-      retryAfter = res.retryAfter;
-    } catch (e) {
-      code = errorCode(e);
-    }
-
-    const now = deps.now();
-    if (code === null && status >= 200 && status < 300) {
-      await deps.mark(row.id, {
-        status: "sent",
-        attempts,
-        sent_at: now.toISOString(),
-        last_error: null,
-        claimed_at: null,
-      });
-      report.sent++;
-      continue;
-    }
-
-    const retryable = code !== null || status === 429 || status >= 500;
-    const lastError = code ?? `http_${status}`;
-    if (!retryable || attempts >= MAX_ATTEMPTS) {
-      await deps.mark(row.id, { status: "failed", attempts, last_error: lastError, claimed_at: null });
-      report.failed++;
-    } else {
-      const wait = (status === 429 ? retryAfterMs(retryAfter, now) : null) ?? backoffMs(attempts);
-      await deps.mark(row.id, {
-        status: "pending",
-        attempts,
-        next_attempt_at: new Date(now.getTime() + wait).toISOString(),
-        last_error: lastError,
-        claimed_at: null,
-      });
-      report.retried++;
-    }
-
-    if (status === 429) {
-      // Rate limited: stop and hand the unprocessed claims back instead of waiting out the lease.
-      for (const rest of rows.slice(i + 1)) {
-        await deps.mark(rest.id, { status: "pending", claimed_at: null });
-        report.deferred++;
-      }
+    if (deps.now().getTime() - started > deadlineMs) {
+      await release(deps, rows.slice(i), report);
       break;
     }
+    try {
+      const stop = await processRow(deps, row, report);
+      if (stop) {
+        // Rate limited: stop and hand the unprocessed claims back instead of waiting out the lease.
+        await release(deps, rows.slice(i + 1), report);
+        break;
+      }
+    } catch {
+      // One row's DB failure must not strand the rest. Details stay out of logs and errors.
+      rowErrors++;
+      try {
+        await deps.mark(row.id, { status: "pending", claimed_at: null });
+      } catch {
+        // swallowed: the lease expiry returns it
+      }
+    }
   }
+  if (rowErrors > 0) throw new Error(`openai-capi-cron: ${rowErrors} row(s) hit a database error`);
   return report;
+}
+
+/** Returns true when the run must stop (429). */
+async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): Promise<boolean> {
+  if (!(await deps.isGranted(row.user_id))) {
+    await deps.mark(row.id, { status: "skipped", last_error: "consent_revoked", claimed_at: null });
+    return false;
+  }
+
+  let event;
+  try {
+    event = await buildCapiEvent(row);
+  } catch {
+    await deps.mark(row.id, { status: "failed", last_error: "build_error", claimed_at: null });
+    report.failed++;
+    return false;
+  }
+
+  const attempts = row.attempts + 1;
+  let status = 0;
+  let retryAfter: string | null = null;
+  let code: string | null = null;
+  try {
+    const res = await deps.post({ integration_source: "mesaas", events: [event] });
+    status = res.status;
+    retryAfter = res.retryAfter;
+  } catch (e) {
+    code = errorCode(e);
+  }
+
+  const now = deps.now();
+  if (code === null && status >= 200 && status < 300) {
+    // A re-send after a failed mark is safe: OpenAI dedups on the same event id.
+    await deps.mark(row.id, {
+      status: "sent",
+      attempts,
+      sent_at: now.toISOString(),
+      last_error: null,
+      claimed_at: null,
+    });
+    report.sent++;
+    return false;
+  }
+
+  const retryable = code !== null || status === 429 || status >= 500;
+  const lastError = code ?? `http_${status}`;
+  if (!retryable || attempts >= MAX_ATTEMPTS) {
+    await deps.mark(row.id, { status: "failed", attempts, last_error: lastError, claimed_at: null });
+    report.failed++;
+  } else {
+    const wait = (status === 429 ? retryAfterMs(retryAfter, now) : null) ?? backoffMs(attempts);
+    await deps.mark(row.id, {
+      status: "pending",
+      attempts,
+      next_attempt_at: new Date(now.getTime() + wait).toISOString(),
+      last_error: lastError,
+      claimed_at: null,
+    });
+    report.retried++;
+  }
+  return status === 429;
 }
