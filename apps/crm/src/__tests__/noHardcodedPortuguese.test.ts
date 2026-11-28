@@ -37,6 +37,7 @@ const ALLOWED_DIRS = [
   'pages/termos-de-uso',
   'pages/politica-privacidade',
   'pages/afiliados',
+  'pages/reels',
   'pages/marketing',
   'pages/en',
 ];

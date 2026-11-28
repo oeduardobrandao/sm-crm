@@ -7,7 +7,7 @@
  * message, which is also why no opt-in is collected anywhere for this.
  */
 
-export type WhatsAppContext = 'onboarding' | 'guide' | 'dashboard';
+export type WhatsAppContext = 'onboarding' | 'guide' | 'dashboard' | 'reels';
 
 /** wa.me rejects anything but digits: no `+`, no spaces, no punctuation. */
 const DIGITS_ONLY = /^\d+$/;
@@ -38,6 +38,8 @@ const TAIL: Record<WhatsAppContext, string> = {
   onboarding: 'Acabei de criar minha conta no Mesaas e queria ajuda pra configurar.',
   guide: 'Acabei de criar minha conta no Mesaas e queria ajuda pra configurar.',
   dashboard: 'Queria falar com vocês sobre o Mesaas.',
+  reels:
+    'Postei um vídeo sobre o Mesaas e queria pedir meu reembolso. Segue o link, o print das views e o e-mail da minha conta:',
 };
 
 /**

@@ -47,6 +47,7 @@ export const APP_ROUTE_PREFIXES = [
   'ajuda',
   'importar',
   'afiliados',
+  'reels',
 ] as const;
 
 export interface RouteMeta {
