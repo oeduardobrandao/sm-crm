@@ -333,7 +333,14 @@ export default function LoginPage() {
     if (signupMarket) captureEvent('signup_completed', { market: signupMarket });
     else captureEvent('signup_completed');
     trackMetaEvent('CompleteRegistration');
-    trackOpenAiAdsEvent({ name: 'registration_completed', data: { type: 'customer_action' } });
+    // No session yet while email confirmation is pending, so the identity comes from the form.
+    trackOpenAiAdsEvent(
+      { name: 'registration_completed', data: { type: 'customer_action' } },
+      {
+        identity: { email, name: nome, externalId: data?.user?.id ?? null },
+        ...(data?.user?.id ? { eventId: `registration:${data.user.id}` } : {}),
+      },
+    );
     // With email confirmation disabled signUp returns a live session, so the
     // user goes straight to the trial step. When it is enabled there is no
     // session yet and the check-your-email screen still applies.

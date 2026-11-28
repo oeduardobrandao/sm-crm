@@ -42,6 +42,7 @@ import {
   writeCrispSessionCache,
 } from '../lib/crispSession';
 import { getConsent } from '../lib/consent';
+import { setOpenAiAdsIdentity } from '../lib/openaiAdsLoader';
 import { useConsent } from '../lib/useConsent';
 import { purgeSupportStorage } from '../lib/legacyStorage';
 import { applyAccountLanguageFallback } from '../lib/signupMarket';
@@ -503,6 +504,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     profileNomeRef.current = profile?.nome;
   }, [profile?.nome]);
+
+  // The ChatGPT ads pixel hashes the signed-in person's own email, phone, name and id onto its
+  // conversion events (openaiAdsLoader). Plain values stay in memory there; null on sign-out.
+  const profileTelefone = typeof profile?.telefone === 'string' ? profile.telefone : null;
+  useEffect(() => {
+    setOpenAiAdsIdentity(
+      userId
+        ? {
+            email: user?.email ?? null,
+            phone: profileTelefone,
+            name: profile?.nome ?? null,
+            externalId: userId,
+          }
+        : null,
+    );
+  }, [userId, user?.email, profile?.nome, profileTelefone]);
 
   // Crisp identification, split out from the profile-hydration effect above
   // on purpose: that effect is keyed on [sessionReady, userId] so an email or

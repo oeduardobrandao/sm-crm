@@ -7,6 +7,7 @@ import {
   REVERSE_TRIAL_OFFER_KEY,
 } from '@/services/billing';
 import { captureEvent } from '@/lib/analytics';
+import { trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
 import { TRIAL_OFFER_EXEMPT_PREFIXES } from './useTrialOfferRedirect';
 
 export interface ReverseTrialStartState {
@@ -70,6 +71,7 @@ export function useReverseTrialStart(
       .then((result) => {
         if (!result.started) return;
         captureEvent('reverse_trial_started', { source: 'signup' });
+        trackOpenAiAdsEvent({ name: 'trial_started', data: { type: 'plan_enrollment' } });
         void queryClient.invalidateQueries({ queryKey: ['billing'] });
         void queryClient.invalidateQueries({ queryKey: ['workspace-limits'] });
         void queryClient.invalidateQueries({ queryKey: ['workspace-usage'] });

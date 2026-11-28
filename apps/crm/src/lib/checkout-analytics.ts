@@ -1,4 +1,5 @@
 import { captureEvent } from './analytics';
+import { trackOpenAiAdsEvent } from './openaiAdsLoader';
 import type { BillingInterval, CheckoutSource } from '@/services/billing';
 
 /**
@@ -25,4 +26,5 @@ export function captureCheckoutStarted(
     { plan_id: planId, billing_interval: interval, source, provider, ...extra },
     { sendInstantly: true },
   );
+  trackOpenAiAdsEvent({ name: 'checkout_started', data: { type: 'contents' } });
 }

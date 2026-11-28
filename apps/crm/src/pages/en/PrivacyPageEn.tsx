@@ -52,7 +52,7 @@ const COOKIE_ROWS: [string, string, string][] = [
   ],
   [
     'Advertising',
-    'Google Ads, Meta Pixel and the ChatGPT ads pixel (OpenAI), all in the United States: pages visited, the ad click that brought you (gclid, fbclid, oppref), signups and subscriptions after it, and identifiers stored in your browser (Google and Meta cookies up to 90 days, OpenAI cookies up to 30 days).',
+    'Google Ads, Meta Pixel and the ChatGPT ads pixel (OpenAI), all in the United States: pages visited, the ad click that brought you (gclid, fbclid, oppref), signups and subscriptions after it, and identifiers stored in your browser (Google and Meta cookies up to 90 days, OpenAI cookies up to 30 days). With signups, checkouts, trials and subscriptions, OpenAI also receives your own email, phone, name and user ID, hashed (SHA-256), so the ad can be matched to you.',
     'On by default on our US site unless your browser sends Global Privacy Control. You can turn it off with "Do Not Sell or Share My Personal Information" or in Cookie settings.',
   ],
 ];
@@ -262,11 +262,12 @@ const sections: LegalSectionEn[] = [
         <p>
           We do not sell personal information for money. However, our site uses advertising pixels
           from Google, Meta and OpenAI. They receive identifiers and internet activity (pages
-          visited, the ad click that brought you, signups and subscriptions) so we can measure our
-          ads and show them to people who visited our site. Under California law and other US state
-          laws this may be a "sale" or "sharing" of personal information for cross-context
-          behavioral advertising (targeted advertising). In the last 12 months we disclosed these
-          two categories, identifiers and internet activity, to these advertising partners.
+          visited, the ad click that brought you, signups and subscriptions, and for OpenAI your own
+          email, phone, name and user ID in hashed form) so we can measure our ads and show them to
+          people who visited our site. Under California law and other US state laws this may be a
+          "sale" or "sharing" of personal information for cross-context behavioral advertising
+          (targeted advertising). In the last 12 months we disclosed these two categories,
+          identifiers and internet activity, to these advertising partners.
         </p>
         <p>
           We never send client content, media, payment information or data from connected social

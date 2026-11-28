@@ -13,6 +13,7 @@ import {
   REVERSE_TRIAL_OFFER_KEY,
 } from '@/services/billing';
 import { captureEvent } from '@/lib/analytics';
+import { trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
 import { isTrialOfferEligible } from '@/pages/configuracao/cobranca/plan-display';
 import { isNativeApp } from '@/native/platform';
 
@@ -86,6 +87,7 @@ export function TrialNudgeCard() {
           toast.error(t('reverseTrial.nudge.error'));
         } else {
           captureEvent('reverse_trial_started', { source: 'nudge' });
+          trackOpenAiAdsEvent({ name: 'trial_started', data: { type: 'plan_enrollment' } });
           toast.success(t('reverseTrial.welcome.title'));
         }
         void queryClient.invalidateQueries({ queryKey: ['billing'] });
