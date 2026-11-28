@@ -1,0 +1,226 @@
+# ChatGPT ads: Conversions API (server-side events)
+
+Status: awaiting approval · 2026-11-28 · Part B of the Ads Manager warnings work (Part A = PR #902)
+
+## Intent
+
+Count the ChatGPT-ad conversions the browser pixel misses. The pixel only reports a
+subscription when the checkout return page loads in the same browser with the pixel reachable.
+It misses tabs closed before the return, checkouts finished on another device, and ad blockers
+that block `bzr.openai.com`. Our server already knows when these conversions happen, so it
+reports them to OpenAI's Conversions API too. OpenAI deduplicates the two channels by event id.
+Clearing the "no recent server-to-server events" warning comes as a side effect; it is not the
+goal.
+
+## Goals
+
+- Send `registration_completed`, `trial_started` (reverse trial) and `subscription_created`
+  from the server, once per conversion, with the same dedup id the pixel sends.
+- Only for people whose consent state would let the pixel fire (decision: option A, consent
+  only). The server sends exactly when the browser pixel would have been allowed to.
+- Carry the click id (`oppref`) and the pixel's browser id (`obref`) so OpenAI can attribute
+  the conversion to the ad click, plus the person's own hashed email, phone, name and user id.
+
+## Non-goals
+
+- Counting people who declined advertising cookies (option B, "legitimate interest"): rejected,
+  it reverses what the banner promises.
+- Renewals, upgrades, and a re-subscription after churn: only a workspace's first subscription
+  counts (decided). The pixel's re-subscription event carries the same id, so OpenAI drops it too.
+- Meta CAPI or Google offline conversions. The outbox could host them later; not now.
+- IP address and user agent. Supabase Auth signups never pass through our code, so we don't
+  have them at signup, and capturing them would mean a new signup path.
+
+## Anti-goals (failure even if it "works")
+
+- Any event for someone without consent, or after a revoke the server has learned about.
+- Using one person's consent or identity for another person's conversion.
+- Any data about the agency's clients, or any raw (unhashed) contact data, leaving our servers.
+- Double counting: a server event that OpenAI cannot pair with the pixel event for the same
+  conversion.
+- A failing OpenAI call that breaks or delays a Stripe/Pagar.me webhook, a checkout or signup.
+
+## Constraints found in the code
+
+- Cookie consent lives only in the browser (`localStorage consent_v1`, `lib/consent.ts`).
+  `profiles.marketing_opt_in` is the e-mail checkbox, not this. The iOS app always records
+  `marketing: false` and never loads ad tags (ATT). The US site defaults `marketing: true`
+  (`usConsentDefault.ts`, opt-out) unless GPC is on.
+- The `oppref` value is never stored. `lib/acquisition.ts` and `workspace_acquisition` keep
+  only the param name. The SDK keeps the value in the `__oppref` cookie (30 days) and the
+  browser id in `__obref`, both on our origin.
+- Subscription history: `workspace_subscriptions` keeps `stripe_subscription_id` /
+  `pagarme_subscription_id`, and `ever_subscribed_at` was backfilled for historical Stripe
+  subscriptions and is written by Pagar.me (Stripe does not write it going forward).
+- `start_reverse_trial` is a SQL RPC called from the browser (`auth.uid()` is the actor).
+- `billing-checkout` and `pagarme-checkout` both know the authenticated caller.
+- Signup metadata is stripped by BEFORE INSERT triggers (`stash_signup_acquisition` removes
+  `acq`, bridged through `acquisition_pending`); the same pattern fits a new `ads` key.
+- Edge handlers that mutate state bound their remote I/O (`AbortSignal.timeout`).
+- Prod and staging share one Stripe account; only prod has the pixel.
+
+## Approaches considered
+
+1. **Outbox table + cron (chosen).** Billing code and triggers insert one row per conversion
+   into `openai_ads_events`, unique by its dedup key. A cron drains the queue, checks consent at
+   send time, builds the payload and retries failures. One place for the OpenAI code; webhooks
+   only do a local insert. Cost: a table, a function, a cron; events arrive up to ~15 min late.
+2. **Inline calls from each webhook.** No queue, but a failed call either loses the event or
+   forces a whole-webhook redelivery, the trial RPC cannot call out, and the logic spreads over
+   four places.
+3. **Triggers calling a function via `pg_net`.** No cron, but failures are silent and retries
+   are hard to build.
+
+Picked 1: the only one with reliable retries and a consent check at send time.
+
+## Design
+
+### Consent on the server
+
+**`ads_consent`** (service role only; one row per user):
+`user_id uuid PK → auth.users ON DELETE CASCADE`, `granted boolean not null`,
+`oppref text null`, `obref text null`, `updated_at timestamptz`.
+
+- **At signup:** new metadata key `ads` (`{ granted, oppref?, obref? }`), stripped from
+  `raw_user_meta_data` (and `auth.identities.identity_data`) like `acq`, bridged through a
+  pending table if the user row is needed. Values length-capped and charset-checked.
+  `granted` = the browser's `getConsent()?.marketing === true` at submit, so a US visitor on
+  the default counts as consented exactly as the pixel treats them (decided).
+- **While signed in:** RPC `set_ads_consent(p_granted boolean, p_oppref text, p_obref text)`
+  (SECURITY DEFINER, `authenticated`, acts on `auth.uid()` only). A revoke sets
+  `granted = false` and nulls both ids.
+- **Integration point (Codex P2):** a small effect in `AuthContext`, keyed on `userId` and
+  `useConsent()`, not `consentEffects` (which has no user lifecycle). It calls the RPC only
+  when the device's marketing choice differs from the value this device last synced for this
+  user (`localStorage mesaas:ads-consent-synced:<uid>`), so devices never flip each other on
+  every boot; a device only reports its own changes. On failure it keeps the old synced value
+  and retries on the next consent change or boot. Never on native (`isNativeApp()`): the app's
+  forced "no" is not a user choice and must not revoke what was granted on the web.
+- **Revoking while signed out (Codex P1, guarantee narrowed):** the browser cannot tell which
+  account to update, so a signed-out revoke is stored as a pending revoke on the device and
+  sent by the effect at the next sign-in on that device, before anything else. Grants made
+  while signed out are not applied to whoever signs in next (only signup and signed-in changes
+  grant). The guarantee is therefore: a revoke is honored from the moment the server learns it
+  (immediately when signed in, at next sign-in otherwise). Events already queued for that user
+  are skipped from then on. The privacy text says revoking stops new sending, which holds.
+
+### Outbox
+
+**`openai_ads_events`** (service role only), the outbox and the "sent once" marker:
+`id bigserial`, `event_key text UNIQUE` (plain constraint, so `ON CONFLICT` can target it),
+`event_type text`, `user_id uuid` (the actor: whose consent and identity apply),
+`workspace_id uuid null`, `amount_cents int null`, `currency text null`,
+`occurred_at timestamptz`,
+`status text` (`pending` | `processing` | `sent` | `skipped` | `failed`),
+`claimed_at timestamptz null`, `attempts int default 0` (network attempts only),
+`next_attempt_at timestamptz default now()`, `last_error text`, `sent_at timestamptz null`,
+`created_at`. No contact data is stored here: identity is read at send time.
+
+Event keys (the pixel sends `sha256(key)` as `event_id`; the server sends the same hash as `id`):
+
+| Event | Key | Enqueued by | `user_id` (actor) |
+|---|---|---|---|
+| `registration_completed` | `registration:<user_id>` | AFTER INSERT trigger on `auth.users`, non-invited signups only (same rule as acquisition) | the new user |
+| `trial_started` | `trial:<workspace_id>` | inside `start_reverse_trial`, when it actually starts a trial | `auth.uid()` |
+| `subscription_created` | `subscription:<workspace_id>` | `stripe-webhook` `checkout.session.completed`; `pagarme-checkout` after the first-bind write | Stripe: `metadata.mesaas_user_id` set on the Checkout Session by `billing-checkout`; Pagar.me: the authenticated caller |
+
+- Actor rule (Codex P0): always the person who acted, never a looked-up owner. No actor (an
+  admin action, a legacy session without the metadata) → no event.
+- **First subscription only (Codex P1):** enqueue only when the workspace had no subscription
+  before this one: no `workspace_subscriptions` row with a different provider subscription id
+  and `ever_subscribed_at` null before this bind. A historical workspace that churns and comes
+  back is therefore never enqueued, with no seed needed.
+- `subscription_created` is enqueued when the subscription is created (trialing or active),
+  the same moment the pixel fires on the checkout return. Amount = the plan's charged price in
+  minor units (Stripe: price × quantity of the subscription item; Pagar.me: `amount_cents`), in
+  the workspace's billing currency.
+- Enqueue is `INSERT … ON CONFLICT (event_key) DO NOTHING` and never throws into the caller:
+  a failure is logged and the webhook, checkout or RPC carries on.
+
+### Sender: `openai-capi-cron`
+
+- Edge function, cron auth via `x-cron-secret`, deployed `--no-verify-jwt`, scheduled every
+  15 minutes by its own migration (after the function is deployed).
+- Secrets `OPENAI_CAPI_KEY`, `OPENAI_PIXEL_ID`, and kill switch `OPENAI_CAPI_SEND` (`on` |
+  anything else = off, read per run, no deploy to change). Off or keys unset → returns
+  `skipped` and touches nothing. Queueing runs regardless, so turning it on later still sends
+  what is under 7 days old.
+- **Claim (Codex P1):** RPC `openai_ads_claim(p_limit int)` takes rows with
+  `status = 'pending' AND next_attempt_at <= now()`, or `processing` with `claimed_at` older
+  than 10 minutes (stale lease), using `FOR UPDATE SKIP LOCKED`, sets `processing` +
+  `claimed_at`, returns them. Two concurrent runs never get the same row. Every exit path
+  writes a final or `pending` state.
+- For each claimed row:
+  1. Consent row missing or `granted = false` → back to `pending`, `next_attempt_at` +1 hour,
+     `attempts` unchanged (consent waits don't spend the network budget).
+  2. `occurred_at` older than 6 days 20 hours (margin under OpenAI's 7 days) → `skipped`.
+  3. Otherwise POST one event to `https://bzr.openai.com/v1/events?pid=<OPENAI_PIXEL_ID>`
+     (`Authorization: Bearer <OPENAI_CAPI_KEY>`, `integration_source: "mesaas"`) with
+     `AbortSignal.timeout(10_000)`:
+     - `id` = sha256 hex of `event_key`; `type`; `timestamp_ms` = `occurred_at`;
+       `action_source: "web"`; `source_url: "https://www.mesaas.com.br/"` (origin only);
+     - `oppref` from `ads_consent` when present;
+     - `user`: `obref`, `emails_sha256`, `phone_numbers_sha256`, `external_ids_sha256`
+       (user id), `first_names_sha256`, `last_names_sha256` (one-item lists, omitted if empty);
+     - `data`: `{ type: 'customer_action' }`, `{ type: 'plan_enrollment' }`, or
+       `{ type: 'plan_enrollment', amount, currency }`.
+  4. 2xx → `sent`. **429** → `pending`, `next_attempt_at` = `Retry-After` or exponential
+     backoff, `attempts + 1`; stop the run (Codex P1). Other 4xx → `failed` with the code
+     (payload or auth problem; logged, not retried). 5xx, timeout or network → `pending`,
+     backoff, `attempts + 1`; after 20 attempts → `failed`.
+- Retrying after an ambiguous timeout is safe: OpenAI dedups on the same `id` (first wins).
+- One event per request: volume is low and one bad event would fail a whole batch.
+- Normalization and hashing in `_shared/openai-ads.ts`, mirroring the browser's
+  `normalizeAdsEmail/Phone/Name`; a parity test runs the same fixtures on both sides.
+- Never logs contact data, hashes, or the API key; errors go out generic.
+- API contract (endpoint, plural `*_sha256` lists, `integration_source`, data types) is from
+  OpenAI's docs (developers.openai.com/ads/conversions-api, supported-events). They don't state
+  a dedup window; the plan includes one `validate_only: true` call in prod before switching on.
+
+### Browser changes
+
+- **Signup** (`LoginPage`): send `ads: { granted, oppref?, obref? }` in the signUp metadata.
+  `oppref` from the loader's captured click id or the `__oppref` cookie; `obref` from the
+  `__obref` cookie; both only when granted.
+- **Consent sync**: the `AuthContext` effect above.
+- **Pixel event ids (Codex P1):**
+  - `trial_started` in `useReverseTrialStart` and `TrialNudgeCard`: `trial:<workspace_id>`,
+    from the active workspace id `useAuth()` already exposes.
+  - `subscription_created`: `reportPurchaseConversion(workspaceId)` takes the id from its two
+    callers (`CobrancaPage`, `DashboardPage`, both inside the auth tree) and sends
+    `subscription:<workspace_id>`. Without an id it sends no `eventId` (as today).
+  - `billing-checkout` adds `mesaas_user_id` to the Checkout Session metadata.
+
+### Retention and privacy
+
+- `ads_consent`: ids nulled on revoke; row deleted with the user.
+- `openai_ads_events`: rows in `sent`/`skipped`/`failed` deleted after 90 days by the cron.
+- Privacy pages (LGPD, Política, EN): these events are also sent by our server, with the same
+  data and the same consent; a revoke made while signed out takes effect at the next sign-in.
+- CLAUDE.md: env vars, deploy order, `--no-verify-jwt` list.
+
+### Deploy order (Codex P1: never send before the browser ids are live)
+
+1. Migration (tables, triggers, RPCs, metadata stripping, `start_reverse_trial` enqueue).
+   Must precede the frontend: without the stash trigger an `ads` key would stay in
+   `raw_user_meta_data`.
+2. Deploy `openai-capi-cron` with secrets (`--env-file`, never the command line),
+   `OPENAI_CAPI_SEND` **off**; redeploy `billing-checkout`, `stripe-webhook`,
+   `pagarme-checkout`.
+3. Cron schedule migration (runs, finds the switch off, does nothing).
+4. Merge (frontend) and wait for the Vercel production deploy.
+5. One `validate_only` call, then `OPENAI_CAPI_SEND=on`.
+
+Rollback: `OPENAI_CAPI_SEND` off first, then frontend, then functions; tables can stay.
+
+## Decisions by the product owner
+
+1. US opt-out default counts as consent for server events, same as for the pixel.
+2. Only the first subscription per workspace counts; re-subscriptions after churn do not.
+
+## Left to the builder
+
+- Batch size and the exact claim RPC SQL.
+- Where in `pagarme-checkout` the first-bind enqueue sits (after the CAS write succeeds).
+- Test layout: Deno tests for the sender and payload, a psql entitlement suite for the
+  triggers/RPCs/grants, Vitest for the browser changes.
