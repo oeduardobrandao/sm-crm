@@ -333,7 +333,7 @@ begin;
         raise exception 'grants: % has wrong EXECUTE grants', fn;
       end if;
     end loop;
-    foreach fn in array array['reverse_trial_offer()', 'start_reverse_trial(text)'] loop
+    foreach fn in array array['reverse_trial_offer()', 'start_reverse_trial(text,text)'] loop
       if has_function_privilege('anon', 'public.' || fn, 'EXECUTE')
          or not has_function_privilege('authenticated', 'public.' || fn, 'EXECUTE') then
         raise exception 'grants: % has wrong EXECUTE grants', fn;

@@ -392,6 +392,7 @@ Deno.test("buildCheckoutSessionParams always pins currency and locale", async ()
   const base = {
     customerId: "cus_1",
     workspaceId: "ws-1",
+    userId: "user-1",
     planId: "pro",
     priceId: "price_1",
     trial: { kind: "days" as const, days: 30 },
@@ -409,6 +410,7 @@ Deno.test("buildCheckoutSessionParams always pins currency and locale", async ()
     mode: "subscription",
     customer: "cus_1",
     client_reference_id: "ws-1",
+    metadata: { workspace_id: "ws-1", mesaas_user_id: "user-1" },
     line_items: [{ price: "price_1", quantity: 1 }],
     subscription_data: {
       metadata: { workspace_id: "ws-1", plan_id: "pro" },
@@ -454,4 +456,19 @@ Deno.test("lockedCurrencyMismatch: the lock must return the currency every refus
   // Anything that is not a known currency is a mismatch (fail closed).
   assertEquals(lockedCurrencyMismatch("usd", null), true);
   assertEquals(lockedCurrencyMismatch("brl", "eur"), true);
+});
+
+Deno.test("boundByColumns: only the checkout session carries the binder, never null", async () => {
+  const { boundByColumns } = await import("../_shared/billing-logic.ts");
+  const uid = "0b7c3c5e-0d3a-4c1e-9a39-3f2c1d9a7b11";
+  assertEquals(boundByColumns({ metadata: { workspace_id: "w", mesaas_user_id: uid } }), {
+    bound_by_user_id: uid,
+  });
+  // customer.subscription.updated and friends: no session -> key absent.
+  assertEquals(boundByColumns(null), {});
+  assertEquals("bound_by_user_id" in boundByColumns(null), false);
+  // Session without the key (created before this change) or with garbage: key absent.
+  assertEquals(boundByColumns({ metadata: { workspace_id: "w" } }), {});
+  assertEquals(boundByColumns({ metadata: null }), {});
+  assertEquals(boundByColumns({ metadata: { mesaas_user_id: "not-a-uuid" } }), {});
 });

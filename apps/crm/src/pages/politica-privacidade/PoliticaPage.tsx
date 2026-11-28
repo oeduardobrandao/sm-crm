@@ -213,7 +213,10 @@ export default function PoliticaPage() {
                     é ativado com o seu consentimento. Os dados são processados nos Estados Unidos,
                     o que constitui uma transferência internacional de dados pessoais para fora do
                     Brasil, realizada em conformidade com a LGPD. Não enviamos conteúdo nem dados de
-                    clientes, mídias ou dados de pagamento.
+                    clientes, mídias ou dados de pagamento. Esses mesmos eventos também são enviados
+                    pelo nosso servidor, com os mesmos dados e o mesmo consentimento. Se você
+                    revogar sem estar logado, a revogação vale a partir do próximo login neste
+                    navegador.
                   </li>
                   <li>
                     <strong>Loops</strong> · envio de e-mails de marketing e de ciclo de vida. Os

@@ -297,6 +297,7 @@ Deno.test("buildPagarmeSubscriptionColumns: provider flip and amount mirror in O
     currentPeriodEnd: "2026-09-11T00:00:00Z",
     everSubscribedAt: "2026-01-01T00:00:00Z",
     nowIso: "2026-08-12T12:00:00.000Z",
+    boundByUserId: "user-1",
   });
   assertEquals(cols, {
     provider: "pagarme",
@@ -314,6 +315,7 @@ Deno.test("buildPagarmeSubscriptionColumns: provider flip and amount mirror in O
     switched_from_trialing: null,
     switch_checked_at: null,
     ever_subscribed_at: "2026-01-01T00:00:00Z",
+    bound_by_user_id: "user-1",
     failed_payment_count: 0,
     past_due_since: null,
     next_payment_attempt: null,
@@ -337,6 +339,7 @@ Deno.test("buildPagarmeSubscriptionColumns: markers do switch no MESMO payload +
     currentPeriodEnd: "2026-09-16T00:00:00Z",
     everSubscribedAt: "2026-01-01T00:00:00Z",
     nowIso: "2026-08-12T12:00:00.000Z",
+    boundByUserId: "user-1",
     switchedFromStripeSubscriptionId: "sub_s1",
     switchedFromPlanId: "start",
     switchedFromCancelAtPeriodEnd: true,

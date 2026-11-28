@@ -2,6 +2,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@17";
 import { stripe, cryptoProvider } from "../_shared/stripe.ts";
 import {
+  boundByColumns,
   extractInvoiceSubscriptionId,
   resolvePlanFromPriceId,
   statusToPlanId,
@@ -254,6 +255,8 @@ async function syncSubscription(
     cancel_at_period_end: sub.cancel_at_period_end ?? false,
     ...amountCols,
     ...recovery,
+    // Authorized binder, from the checkout session only (see boundByColumns).
+    ...boundByColumns(session),
     updated_at: new Date().toISOString(),
   };
 

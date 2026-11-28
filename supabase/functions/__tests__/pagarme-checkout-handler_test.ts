@@ -10,7 +10,7 @@ const NOW = new Date("2026-08-12T12:00:00.000Z");
 const WS = "22222222-2222-2222-2222-222222222222";
 const ATTEMPT_ID = "at-1";
 
-const CTX = { workspaceId: WS, userEmail: "owner@agencia.com", userName: "Dona Owner" };
+const CTX = { workspaceId: WS, userId: "user-1", userEmail: "owner@agencia.com", userName: "Dona Owner" };
 
 const REQ: PagarmeCheckoutRequest = {
   planId: "start",
@@ -499,6 +499,7 @@ Deno.test("happy path, no trial: order, idempotency key, single-statement bind, 
   assertEquals(bind.amount_cents, 113880);
   assertEquals(bind.installments, 12);
   assertEquals(bind.ever_subscribed_at, "2026-01-01T00:00:00Z"); // retained, not overwritten
+  assertEquals(bind.bound_by_user_id, CTX.userId); // authorized binder for the ads queue
 
   // CAS: the bind is pinned to the ownership coordinates observed at gate-read time —
   // the row was a churned Stripe row with NO subscription id, so the pin is

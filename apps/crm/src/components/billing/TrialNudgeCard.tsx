@@ -81,13 +81,17 @@ export function TrialNudgeCard() {
     if (!offer.eligible) return null;
     const handleStartReverseTrial = async () => {
       setStarting(true);
+      const workspaceId = profile?.conta_id;
       try {
         const result = await startReverseTrial('nudge');
         if (!result.started) {
           toast.error(t('reverseTrial.nudge.error'));
         } else {
           captureEvent('reverse_trial_started', { source: 'nudge' });
-          trackOpenAiAdsEvent({ name: 'trial_started', data: { type: 'plan_enrollment' } });
+          trackOpenAiAdsEvent(
+            { name: 'trial_started', data: { type: 'plan_enrollment' } },
+            workspaceId ? { eventId: `trial:${workspaceId}` } : undefined,
+          );
           toast.success(t('reverseTrial.welcome.title'));
         }
         void queryClient.invalidateQueries({ queryKey: ['billing'] });

@@ -293,6 +293,7 @@ Deno.serve(async (req: Request) => {
       buildCheckoutSessionParams({
         customerId,
         workspaceId,
+        userId: user.id,
         planId,
         priceId,
         trial,
