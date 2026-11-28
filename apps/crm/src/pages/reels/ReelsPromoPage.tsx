@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { AtSign, Clapperboard, Eye, Mail, Sparkles } from 'lucide-react';
+import { AtSign, Clapperboard, Eye, Mail, MessageCircle, Sparkles } from 'lucide-react';
 import { CookiePreferencesLink } from '@/components/consent/CookiePreferencesLink';
+import { buildWhatsAppSupportUrl } from '@/lib/whatsapp';
 
 /**
  * Promoção "Reel do Mesaas": quem assina e posta um Reel ou TikTok mostrando o Mesaas recebe
@@ -21,6 +22,12 @@ export const REELS_PROMO = {
 
 const [TIER_LOW, TIER_HIGH] = REELS_PROMO.tiers;
 
+/** Pedido de reembolso vai pelo WhatsApp do suporte. Sem o número no build, cai no e-mail. */
+const WHATSAPP_URL = buildWhatsAppSupportUrl({ context: 'reels' });
+const REFUND_URL =
+  WHATSAPP_URL ??
+  `mailto:${REELS_PROMO.email}?subject=${encodeURIComponent('Reembolso pelo Reel do Mesaas')}`;
+
 const STEPS = [
   {
     icon: Clapperboard,
@@ -38,9 +45,9 @@ const STEPS = [
     body: `Com ${TIER_LOW.views} visualizações, ${TIER_LOW.back} do seu último pagamento volta para você. Com ${TIER_HIGH.views}, volta ${TIER_HIGH.back}.`,
   },
   {
-    icon: Mail,
-    title: 'Peça o seu reembolso por e-mail',
-    body: `Mande para ${REELS_PROMO.email} o link do vídeo, um print com o número de views e o e-mail da sua conta no Mesaas.`,
+    icon: WHATSAPP_URL ? MessageCircle : Mail,
+    title: WHATSAPP_URL ? 'Peça o seu reembolso pelo WhatsApp' : 'Peça o seu reembolso por e-mail',
+    body: `Mande ${WHATSAPP_URL ? 'para o nosso WhatsApp' : `para ${REELS_PROMO.email}`} o link do vídeo, um print com o número de views e o e-mail da sua conta no Mesaas.`,
   },
 ];
 
@@ -140,10 +147,11 @@ export default function ReelsPromoPage() {
           </p>
           <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
-              href={`mailto:${REELS_PROMO.email}?subject=${encodeURIComponent('Reembolso pelo Reel do Mesaas')}`}
+              href={REFUND_URL}
+              {...(WHATSAPP_URL ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
               className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Pedir meu reembolso
+              {WHATSAPP_URL ? 'Pedir reembolso pelo WhatsApp' : 'Pedir meu reembolso'}
             </a>
             <a
               href={REELS_PROMO.instagramUrl}
@@ -194,9 +202,20 @@ export default function ReelsPromoPage() {
               Privacidade
             </a>
             <CookiePreferencesLink className={`text-left ${footerLink}`} />
-            <a href={`mailto:${REELS_PROMO.email}`} className={footerLink}>
-              {REELS_PROMO.email}
-            </a>
+            {WHATSAPP_URL ? (
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={footerLink}
+              >
+                WhatsApp
+              </a>
+            ) : (
+              <a href={`mailto:${REELS_PROMO.email}`} className={footerLink}>
+                {REELS_PROMO.email}
+              </a>
+            )}
           </nav>
         </div>
       </footer>
