@@ -273,5 +273,16 @@ describe('openaiAdsLoader', () => {
       );
       expect(calls().some(([, arg]) => (arg as { user?: unknown })?.user)).toBe(false);
     });
+
+    it('never sends the previous person when the identity changes while hashing', async () => {
+      seedConsent({ marketing: true });
+      const { trackOpenAiAdsEvent, setOpenAiAdsIdentity } = await import('../openaiAdsLoader');
+      setOpenAiAdsIdentity(IDENTITY);
+      trackOpenAiAdsEvent({ name: 'checkout_started', data: { type: 'contents' } });
+      const { calls } = readyFrame(frames()[0]);
+      setOpenAiAdsIdentity(null);
+      await vi.waitFor(() => expect(calls().at(-1)?.[1]).toBe('checkout_started'));
+      expect(calls().some(([, arg]) => (arg as { user?: unknown })?.user)).toBe(false);
+    });
   });
 });

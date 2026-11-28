@@ -53,6 +53,8 @@ let revoked = false;
 let clickId: string | undefined;
 let listening = false;
 let identity: OpenAiAdsIdentity | null = null;
+/** Bumped on every identity change, so a hash started for the previous person is discarded. */
+let identityGeneration = 0;
 /** The hashed `user` last sent to the SDK through `init`, so it is re-sent only on change. */
 let sentUserKey: string | null = null;
 
@@ -196,6 +198,7 @@ export function disableOpenAiAds(): void {
  */
 export function setOpenAiAdsIdentity(next: OpenAiAdsIdentity | null): void {
   identity = next;
+  identityGeneration += 1;
   if (!next && sentUserKey !== null) {
     sentUserKey = null;
     oaiq('init', initOptions({}));
@@ -278,6 +281,8 @@ export function trackOpenAiAdsEvent(
   loadOpenAiAds();
   const stillConsented = () => !revoked && getConsent()?.marketing === true;
   const who = opts?.identity ?? identity;
+  // Only the ambient (signed-in) identity can go stale mid-hash; an explicit one is the caller's.
+  const generation = opts?.identity ? null : identityGeneration;
   if (!who && !opts?.eventId) {
     oaiq('measure', event.name, event.data);
     return;
@@ -297,6 +302,8 @@ export function trackOpenAiAdsEvent(
       eventId = null;
     }
     if (!stillConsented()) return;
+    // Signed out or switched account while hashing: never hand the SDK the previous person.
+    if (generation !== null && generation !== identityGeneration) user = null;
     const key = user ? JSON.stringify(user) : null;
     // User data is request-scoped in the SDK: `init` again with the full user, then measure.
     if (user && key !== sentUserKey) {
