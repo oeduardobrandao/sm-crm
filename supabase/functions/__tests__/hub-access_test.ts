@@ -4,6 +4,7 @@ import {
   hubAccessDenied,
   resolveHubAccess,
   sha256Hex,
+  STAFF_READ_ONLY,
 } from "../_shared/hub-token.ts";
 import { buildCorsHeaders } from "../_shared/cors.ts";
 import { hubAccessRpc } from "./hub-access-mock.ts";
@@ -374,4 +375,156 @@ Deno.test("resolveHubToken: a token that is not a uuid (22P02) stays an invalid 
   // deno-lint-ignore no-explicit-any
   const r = await resolveHubAccess(malformed as any, new Request("http://x"), "abc", new Date().toISOString());
   assertEquals(r, { ok: false, reason: "invalid" });
+});
+
+// ── Staff access (agency team opening a client's Hub under their own identity, read only) ──
+
+const STAFF_WIRE = { user_id: "u-1", nome: "Bia da Equipe" };
+const STAFF = { userId: "u-1", nome: "Bia da Equipe" };
+const methodReq = (method: string, headers: Record<string, string> = {}) =>
+  new Request("http://x", { method, headers });
+const staffCtx = (over: Record<string, unknown> = {}) => ({
+  require_login: false, person: null, staff: STAFF_WIRE, staff_denied: false, ...over,
+});
+
+Deno.test("staff session, GET, switch off: ok, person null, staff set", async () => {
+  const { db } = makeDb({ access: staffCtx() });
+  const r = await resolveHubAccess(db, methodReq("GET", { "x-hub-session": "s" }), TOKEN, NOW);
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.person, null);
+    assertEquals(r.staff, STAFF);
+    assertEquals(r.requireLogin, false);
+  }
+});
+
+Deno.test("staff session satisfies require_login and x-hub-app: 1", async () => {
+  const { db } = makeDb({ access: staffCtx({ require_login: true }) });
+  const r = await resolveHubAccess(
+    db, methodReq("GET", { "x-hub-session": "s", [HUB_APP_HEADER]: "1" }), TOKEN, NOW,
+  );
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.staff, STAFF);
+    assertEquals(r.requireLogin, true);
+  }
+});
+
+Deno.test("staff session, POST / PATCH / PUT / DELETE: staff_read_only", async () => {
+  for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
+    const { db } = makeDb({ access: staffCtx() });
+    const r = await resolveHubAccess(db, methodReq(method, { "x-hub-session": "s" }), TOKEN, NOW);
+    assertEquals(r, { ok: false, reason: "staff_read_only" }, method);
+  }
+});
+
+Deno.test("staff session: HEAD and OPTIONS are never refused", async () => {
+  for (const method of ["HEAD", "OPTIONS"]) {
+    const { db } = makeDb({ access: staffCtx() });
+    const r = await resolveHubAccess(db, methodReq(method, { "x-hub-session": "s" }), TOKEN, NOW);
+    assert(r.ok, method);
+  }
+});
+
+Deno.test("client person session, POST: ok (unchanged)", async () => {
+  const { db } = makeDb({ access: { require_login: true, person: PERSON, staff: null, staff_denied: false } });
+  const r = await resolveHubAccess(db, methodReq("POST", { "x-hub-session": "abc" }), TOKEN, NOW);
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.person, PERSON);
+    assertEquals(r.staff, null);
+  }
+});
+
+Deno.test("staff_denied, switch off, no app header: login_required", async () => {
+  const { db } = makeDb({ access: { require_login: false, person: null, staff: null, staff_denied: true } });
+  assertEquals(
+    await resolveHubAccess(db, methodReq("GET", { "x-hub-session": "s" }), TOKEN, NOW),
+    { ok: false, reason: "login_required" },
+  );
+});
+
+Deno.test("staff_denied beats a read-only refusal: a denied staff POST is login_required", async () => {
+  const { db } = makeDb({ access: staffCtx({ staff_denied: true }) });
+  assertEquals(
+    await resolveHubAccess(db, methodReq("POST", { "x-hub-session": "s" }), TOKEN, NOW),
+    { ok: false, reason: "login_required" },
+  );
+});
+
+Deno.test("no session, switch off: ok, person null, staff null (unchanged)", async () => {
+  const { db } = makeDb();
+  const r = await resolveHubAccess(db, req(), TOKEN, NOW);
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.person, null);
+    assertEquals(r.staff, null);
+    assertEquals(r.requireLogin, false);
+  }
+});
+
+Deno.test("paused workspace with a staff session: still paused", async () => {
+  const { db, calls } = makeDb({ paused: true, access: staffCtx() });
+  assertEquals(
+    await resolveHubAccess(db, methodReq("POST", { "x-hub-session": "s" }), TOKEN, NOW),
+    { ok: false, reason: "paused", agencyName: "Agência Sol" },
+  );
+  assertEquals(accessCalls(calls).length, 0);
+});
+
+Deno.test("hubAccessDenied('staff_read_only'): 403 with code staff_read_only and no rate-limit debit", async () => {
+  let debited = 0;
+  const rateLimit = async () => { debited++; return true; };
+  const res = await hubAccessDenied(STAFF_READ_ONLY, {
+    db: {},
+    req: new Request("http://x", { method: "POST", headers: { "x-hub-session": "s", "x-forwarded-for": "1.1.1.1" } }),
+    json,
+    rateLimit,
+  });
+  assertEquals(STAFF_READ_ONLY, "staff_read_only");
+  assertEquals(res.status, 403);
+  const body = await res.json();
+  assertEquals(body.code, "staff_read_only");
+  assertEquals(typeof body.error, "string");
+  assertEquals(debited, 0);
+});
+
+Deno.test("an RPC answer without staff keys (old database) behaves as before", async () => {
+  const old = (access: unknown) => makeDb({ access });
+  // switch off, person: same as before, staff null
+  const a = await resolveHubAccess(old({ require_login: false, person: PERSON }).db, methodReq("POST", { "x-hub-session": "s" }), TOKEN, NOW);
+  assert(a.ok);
+  if (a.ok) {
+    assertEquals(a.person, PERSON);
+    assertEquals(a.staff, null);
+  }
+  // switch on, no person: login_required
+  assertEquals(
+    await resolveHubAccess(old({ require_login: true, person: null }).db, req(), TOKEN, NOW),
+    { ok: false, reason: "login_required" },
+  );
+});
+
+Deno.test("malformed staff / staff_denied data fails closed (reason error)", async () => {
+  const bad: unknown[] = [
+    { require_login: false, person: null, staff: "x" },
+    { require_login: false, person: null, staff: [] },
+    { require_login: false, person: null, staff: { user_id: 1, nome: "A" } },
+    { require_login: false, person: null, staff: { user_id: "u" } },
+    { require_login: false, person: null, staff: null, staff_denied: "yes" },
+  ];
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    for (const access of bad) {
+      const { db } = makeDb({ access });
+      assertEquals(
+        await resolveHubAccess(db, req(), TOKEN, NOW),
+        { ok: false, reason: "error" },
+        JSON.stringify(access),
+      );
+    }
+  } finally {
+    console.error = orig;
+  }
 });

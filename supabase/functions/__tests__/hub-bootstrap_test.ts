@@ -922,3 +922,58 @@ Deno.test("missing or unknown language value -> 'pt'", async () => {
     assertEquals(body.language, "pt");
   }
 });
+
+// --- viewer (staff access to the Hub) -------------------------------------------------
+
+const STAFF_SESSION = "staff-session-token";
+const staffReq = () =>
+  new Request(`https://x/?workspace=dk-marketing-medico&token=${TOKEN}`, {
+    method: "GET",
+    headers: { "x-hub-session": STAFF_SESSION },
+  });
+
+Deno.test("bootstrap as staff: viewer staff with the name, person null, touchToken not called, touchSession called", async () => {
+  const db = makeDb(GATED_TOKEN_ROW, { nome: "Vanessa" }, null, {
+    require_login: true,
+    person: null,
+    staff: { user_id: "user-uuid-secret", nome: "Bia" },
+    staff_denied: false,
+  });
+  const touches = { token: [] as string[], session: [] as string[] };
+  const res = await loginHandler(db, touches)(staffReq());
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.viewer, { kind: "staff", nome: "Bia" });
+  assertEquals(body.person, null);
+  assertEquals(body.cliente_nome, "Vanessa");
+  assert(!JSON.stringify(body).includes("user-uuid-secret"), "the user id never reaches the wire");
+  assertEquals(touches.token, [], "a staff view is not the client's visit");
+  assertEquals(touches.session, [await sha256Hex(STAFF_SESSION)]);
+});
+
+Deno.test("bootstrap as a client person and as no session: viewer client, touchToken called as before", async () => {
+  const personDb = makeDb(GATED_TOKEN_ROW, { nome: "Vanessa" }, null, {
+    require_login: true,
+    person: PERSON,
+    staff: null,
+    staff_denied: false,
+  });
+  const t1 = { token: [] as string[], session: [] as string[] };
+  const r1 = await loginHandler(personDb, t1)(staffReq());
+  assertEquals(r1.status, 200);
+  const b1 = await r1.json();
+  assertEquals(b1.viewer, { kind: "client" });
+  assertEquals(b1.person, { nome: "Ana", email: "ana@example.com" });
+  assertEquals(t1.token, [TOKEN]);
+  assertEquals(t1.session, [await sha256Hex(STAFF_SESSION)]);
+
+  const anonDb = makeDb(GATED_TOKEN_ROW, { nome: "Vanessa" });
+  const t2 = { token: [] as string[], session: [] as string[] };
+  const r2 = await loginHandler(anonDb, t2)(req());
+  assertEquals(r2.status, 200);
+  const b2 = await r2.json();
+  assertEquals(b2.viewer, { kind: "client" });
+  assertEquals(b2.person, null);
+  assertEquals(t2.token, [TOKEN]);
+  assertEquals(t2.session, []);
+});

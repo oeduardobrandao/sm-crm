@@ -1,6 +1,6 @@
 import { assertEquals, readJson } from "./assert.ts";
 import { createSupabaseQueryMock as createBaseQueryMock } from "../../../test/shared/supabaseMock.ts";
-import { withHubAccess } from "./hub-access-mock.ts";
+import { callsBeyondAccess, STAFF_ACCESS, withHubAccess } from "./hub-access-mock.ts";
 import { createHubIdeiasHandler } from "../hub-ideias/handler.ts";
 
 // Hub functions now resolve access through hub_access_context (client login).
@@ -408,4 +408,34 @@ Deno.test("hub-ideias: POST /:id/audio/transcribe retries", async () => {
   }));
   assertEquals(res.status, 200);
   assertEquals((await readJson(res)).transcript, "De novo");
+});
+
+Deno.test("hub-ideias: a staff session DELETE of a file gets 403 staff_read_only and reaches no write", async () => {
+  const db = withHubAccess(createBaseQueryMock(), STAFF_ACCESS);
+  setupToken(db);
+  db.queue("ideias", "select", { data: OWN, error: null });
+  db.queue("ideia_files", "select", { data: { id: 7 }, error: null });
+  db.queue("ideia_files", "delete", { data: null, error: null });
+  let rateLimitCalls = 0;
+  let storageCalls = 0;
+  const handler = createHubIdeiasHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now: () => "2026-06-26T12:00:00.000Z",
+    signPutUrl: async (key: string) => { storageCalls++; return `https://put.example.com/${key}`; },
+    signGetUrl: async (key: string) => { storageCalls++; return `https://get.example.com/${key}`; },
+    headObject: async () => { storageCalls++; return { contentLength: 5000, contentType: null }; },
+    rateLimit: async () => { rateLimitCalls++; return true; },
+    transcribe: null,
+    randomUUID: () => "fixed-uuid",
+  });
+  const res = await handler(new Request(
+    "https://x.test/hub-ideias/11111111-1111-1111-1111-111111111111/files/42?token=t",
+    { method: "DELETE", headers: { "x-hub-session": "staff-sess" } },
+  ));
+  assertEquals(res.status, 403);
+  assertEquals((await readJson(res)).code, "staff_read_only");
+  assertEquals(callsBeyondAccess(db.calls), []);
+  assertEquals(rateLimitCalls, 0);
+  assertEquals(storageCalls, 0);
 });

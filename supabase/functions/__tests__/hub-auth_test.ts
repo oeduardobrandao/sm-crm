@@ -792,7 +792,7 @@ Deno.test("app_hubs, valid session: returns the RPC's object unchanged", async (
   assertEquals(await res.json(), payload);
   assertEquals(appCalls(t.db, "hub_app_hubs"), [{
     fn: "hub_app_hubs",
-    params: { p_session_hash: await sha256Hex(SESSION) },
+    params: { p_session_hash: await sha256Hex(SESSION), p_staff_entries_only: false },
   }]);
 });
 
@@ -886,19 +886,59 @@ Deno.test("HUB_APP_LOGIN off: app_verify_code answers { ok: false }, no limit, n
   }
 });
 
-Deno.test("HUB_APP_LOGIN off: app_hubs answers the login_required 401, no RPC, no hub-badsession debit", async () => {
+Deno.test("app_hubs, switch off, staff session: 200 with the RPC object; the RPC got p_staff_entries_only true", async () => {
+  const payload = { person_email: "bia@agencia.com", hubs: [{ cliente_id: 1, state: "open", token: "t", kind: "staff" }] };
+  for (const appLogin of OFF_VALUES) {
+    const t = setup({ appLogin, appHubs: { data: payload, error: null } });
+    const res = await t.handler(appHubs());
+    assertEquals(res.status, 200, String(appLogin));
+    assertEquals(await res.json(), payload);
+    assertEquals(appCalls(t.db, "hub_app_hubs"), [{
+      fn: "hub_app_hubs",
+      params: { p_session_hash: await sha256Hex(SESSION), p_staff_entries_only: true },
+    }]);
+    assertEquals(t.db.rpcCalls.length, 1);
+    assertEquals(t.limits, [], "no rate-limit debit on the staff path either");
+  }
+});
+
+Deno.test("app_hubs, switch off, client session (RPC null) or no header: the 401 bytes of a missing session, no rate-limit debit", async () => {
   const none = setup();
   const expected = await bytes(await none.handler(appHubs({})));
+  assertEquals(expected.status, 401);
+  assertEquals(JSON.parse(expected.body).code, "login_required");
   for (const appLogin of OFF_VALUES) {
-    const t = setup({ appLogin });
-    const res = await t.handler(appHubs());
-    const b = await bytes(res);
-    assertEquals(b.status, 401, String(appLogin));
-    assertEquals(JSON.parse(b.body).code, "login_required");
-    assertEquals(b, expected, "same bytes as a missing session");
+    // Client session: the RPC answers null for staff-only mode.
+    const t = setup({ appLogin, appHubs: { data: null, error: null } });
+    const b = await bytes(await t.handler(appHubs()));
+    assertEquals(b, expected, `null: ${String(appLogin)}`);
     assertEquals(t.limits, []);
-    assertEquals(t.db.rpcCalls.length, 0);
+    assertEquals(appCalls(t.db, "hub_app_hubs").length, 1);
+
+    // RPC error: same bytes, nothing logged that carries the token or hash.
+    await silenceErrors(async (logged) => {
+      const e = setup({ appLogin, appHubs: { data: null, error: { code: "XX000", message: "x" } } });
+      const be = await bytes(await e.handler(appHubs()));
+      assertEquals(be, expected, `error: ${String(appLogin)}`);
+      assertEquals(e.limits, []);
+      const text = JSON.stringify(logged);
+      assert(!text.includes(SESSION) && !text.includes(await sha256Hex(SESSION)));
+    });
+
+    // No header, or one over the length cap: no RPC.
+    for (const headers of [{}, { "x-hub-session": "a".repeat(201) }]) {
+      const n = setup({ appLogin });
+      assertEquals(await bytes(await n.handler(appHubs(headers))), expected);
+      assertEquals(n.limits, []);
+      assertEquals(n.db.rpcCalls.length, 0);
+    }
   }
+});
+
+Deno.test("app_hubs, switch on: RPC called with p_staff_entries_only false", async () => {
+  const t = setup();
+  assertEquals((await t.handler(appHubs())).status, 200);
+  assertEquals(appCalls(t.db, "hub_app_hubs")[0].params.p_staff_entries_only, false);
 });
 
 Deno.test("HUB_APP_LOGIN off does not affect the web actions", async () => {

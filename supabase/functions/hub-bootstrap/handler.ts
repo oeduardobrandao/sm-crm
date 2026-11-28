@@ -163,7 +163,9 @@ export function createHubBootstrapHandler(deps: HubBootstrapHandlerDeps) {
     // Sliding window: keep an in-use link alive. Throttled inside the SQL function.
     // Defence in depth — index.ts already swallows errors, but a handler-level catch
     // guarantees no renewal fault can ever reach the client.
+    // A staff view is not the client's visit: the link stays untouched.
     const touch = async () => {
+      if (access.staff) return;
       try {
         await deps.touchToken(token);
       } catch {
@@ -171,10 +173,10 @@ export function createHubBootstrapHandler(deps: HubBootstrapHandlerDeps) {
       }
     };
 
-    // Client-login session renewal; only when the request carried a live session.
-    // The hash is the same value resolveHubAccess looked up (never logged).
+    // Session renewal; only when the request carried a live person or staff session (the SQL
+    // ignores staff_only sessions). The hash is the same value resolveHubAccess looked up (never logged).
     const touchSess = async () => {
-      if (!access.person) return;
+      if (!access.person && !access.staff) return;
       try {
         const raw = req.headers.get(HUB_SESSION_HEADER);
         if (raw) await deps.touchSession(await sha256Hex(raw));
@@ -257,6 +259,8 @@ export function createHubBootstrapHandler(deps: HubBootstrapHandlerDeps) {
       hub_theme: buildHubTheme(conta, brandCustomization),
       // The wire person never carries the internal id.
       person: access.person ? { nome: access.person.nome, email: access.person.email } : null,
+      // Who is looking. Never the staff user id: only the display name.
+      viewer: access.staff ? { kind: "staff", nome: access.staff.nome } : { kind: "client" },
       require_login: access.requireLogin,
     });
   };

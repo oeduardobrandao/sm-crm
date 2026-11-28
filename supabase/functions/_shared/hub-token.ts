@@ -98,12 +98,21 @@ const MAX_SESSION_LENGTH = 200;
 
 export interface HubPerson { id: string; nome: string; email: string }
 
+/** An agency team member opening the Hub under their own identity (read only). */
+export interface HubStaff { userId: string; nome: string }
+
+/** Failure reason of a staff session that tried to write. Staff are read only. */
+export const STAFF_READ_ONLY = "staff_read_only";
+
 export type HubAccess =
-  | { ok: true; token: HubToken; person: HubPerson | null; requireLogin: boolean }
-  | { ok: false; reason: "invalid" | "login_required" | "error" }
+  | { ok: true; token: HubToken; person: HubPerson | null; staff: HubStaff | null; requireLogin: boolean }
+  | { ok: false; reason: "invalid" | "login_required" | "error" | typeof STAFF_READ_ONLY }
   | { ok: false; reason: "paused"; agencyName: string | null };
 
-export type HubAccessDeniedReason = "invalid" | "login_required" | "error" | "paused";
+export type HubAccessDeniedReason = "invalid" | "login_required" | "error" | "paused" | typeof STAFF_READ_ONLY;
+
+// Methods a staff session may send. Everything else is refused before the handler runs.
+const STAFF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // Hand-off of a paused workspace's agency name from resolveHubAccess to
 // hubAccessDenied. Every hub-* handler calls
@@ -122,6 +131,15 @@ function parseHubPerson(v: unknown): HubPerson | null | undefined {
   const p = v as Record<string, unknown>;
   if (typeof p.id !== "string" || typeof p.nome !== "string" || typeof p.email !== "string") return undefined;
   return { id: p.id, nome: p.nome, email: p.email };
+}
+
+// undefined = malformed. A missing key (database older than the staff migration) is null.
+function parseHubStaff(v: unknown): HubStaff | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) return undefined;
+  const p = v as Record<string, unknown>;
+  if (typeof p.user_id !== "string" || typeof p.nome !== "string") return undefined;
+  return { userId: p.user_id, nome: p.nome };
 }
 
 /**
@@ -166,13 +184,20 @@ export async function resolveHubAccess(
     }
     const d = data as Record<string, unknown>;
     const person = parseHubPerson(d.person);
-    if (typeof d.require_login !== "boolean" || person === undefined) {
+    const staff = parseHubStaff(d.staff);
+    const staffDenied = d.staff_denied === undefined ? false : d.staff_denied;
+    if (typeof d.require_login !== "boolean" || person === undefined || staff === undefined || typeof staffDenied !== "boolean") {
       console.error("[hub-access] hub_access_context returned malformed data");
       return { ok: false, reason: "error" };
     }
     const appMode = req.headers.get(HUB_APP_HEADER) === "1";
-    if ((d.require_login || appMode) && !person) return { ok: false, reason: "login_required" };
-    return { ok: true, token: hubToken, person, requireLogin: d.require_login };
+    // A staff session the database refused (no access to this client) is a logged-out visitor,
+    // even with "Exigir login" off and no app header.
+    if (staffDenied) return { ok: false, reason: "login_required" };
+    // Staff only read. Decided here, by method, so no hub-* handler can forget it.
+    if (staff && !STAFF_SAFE_METHODS.has(req.method.toUpperCase())) return { ok: false, reason: STAFF_READ_ONLY };
+    if ((d.require_login || appMode) && !person && !staff) return { ok: false, reason: "login_required" };
+    return { ok: true, token: hubToken, person, staff, requireLogin: d.require_login };
   } catch (err) {
     console.error("[hub-access] unexpected failure", err);
     return { ok: false, reason: "error" };
@@ -218,6 +243,10 @@ export async function hubAccessDenied(
     return ctx.json({ error: "Login necessário.", code: "login_required" }, 401);
   }
   if (reason === "error") return ctx.json({ error: "Erro interno." }, 500);
+  // No rate-limit debit: a staff member hitting a write is a client bug, not a guessing attempt.
+  if (reason === STAFF_READ_ONLY) {
+    return ctx.json({ error: "Acesso da equipe é somente leitura.", code: STAFF_READ_ONLY }, 403);
+  }
   const ok = await ctx.rateLimit(ctx.db, `hub-badtoken:${getClientIP(ctx.req)}`, 30, 600);
   if (!ok) return ctx.json({ error: "Muitas tentativas. Aguarde alguns minutos." }, 429);
   return ctx.json({ error: "Link inválido." }, 404);
