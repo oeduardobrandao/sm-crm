@@ -258,8 +258,12 @@ AS $$
   -- staff_only vencida fica 7 dias: o hub_access_context a responde como recusada (staff_denied)
   -- em vez de visita anônima.
   DELETE FROM hub_sessions WHERE staff_only AND expires_at < now() - interval '7 days';
+  -- Órfãs: só sessões comuns. Uma staff_only nunca sai antes do prazo acima, mesmo que o dono
+  -- deixe de ser da equipe: viva ou vencida ela responde staff_denied, e apagada viraria visita
+  -- anônima, com escrita, num Hub sem "Exigir login".
   DELETE FROM hub_sessions s
-   WHERE NOT EXISTS (SELECT 1 FROM hub_client_people p WHERE p.email = s.email)
+   WHERE NOT s.staff_only
+     AND NOT EXISTS (SELECT 1 FROM hub_client_people p WHERE p.email = s.email)
      AND public._hub_staff_user(s.email) IS NULL;
 $$;
 
@@ -459,6 +463,59 @@ BEGIN
 END;
 $$;
 
+-- hub_people_remove: corpo de 20261214000001; a limpeza de sessões poupa as de equipe.
+CREATE OR REPLACE FUNCTION public.hub_people_remove(p_person_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_conta_id uuid;
+  v_cliente_id bigint;
+  v_email text;
+BEGIN
+  SELECT p.cliente_id INTO v_cliente_id FROM hub_client_people p WHERE p.id = p_person_id;
+  IF v_cliente_id IS NULL THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+  v_conta_id := public._hub_people_guard(v_cliente_id);
+
+  PERFORM pg_advisory_xact_lock(hashtextextended('hub_people:' || v_cliente_id::text, 0));
+
+  IF coalesce((SELECT s.require_login FROM hub_client_settings s WHERE s.cliente_id = v_cliente_id), false)
+     AND (SELECT count(*) FROM hub_client_people p WHERE p.cliente_id = v_cliente_id) <= 1 THEN
+    RAISE EXCEPTION 'last_person';
+  END IF;
+
+  DELETE FROM hub_client_people p WHERE p.id = p_person_id RETURNING p.email INTO v_email;
+  IF v_email IS NULL THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM clientes c WHERE c.id = v_cliente_id AND lower(btrim(c.email)) = v_email) THEN
+    INSERT INTO hub_client_settings (cliente_id, conta_id, auto_added_email)
+    VALUES (v_cliente_id, v_conta_id, v_email)
+    ON CONFLICT (cliente_id) DO UPDATE SET auto_added_email = EXCLUDED.auto_added_email;
+  END IF;
+
+  -- A sessão é por e-mail: quem saiu da lista de todos os clientes perde o acesso já.
+  -- Quem segue na lista de outro cliente mantém a sessão.
+  -- Sessão de equipe fica: a staff_only nunca é apagada aqui (apagada, a aba do CRM viraria
+  -- visita anônima com escrita num Hub sem "Exigir login") e a de e-mail + código de quem é da
+  -- equipe segue valendo como equipe, a mesma regra do hub_login_cleanup.
+  DELETE FROM hub_sessions s
+   WHERE s.email = v_email
+     AND NOT s.staff_only
+     AND NOT EXISTS (SELECT 1 FROM hub_client_people p WHERE p.email = s.email)
+     AND public._hub_staff_user(s.email) IS NULL;
+
+  INSERT INTO audit_log (conta_id, actor_user_id, action, resource_type, resource_id, metadata)
+  VALUES (v_conta_id, auth.uid(), 'hub_people.remove', 'hub_client_people', p_person_id::text,
+          jsonb_build_object('cliente_id', v_cliente_id, 'email', v_email));
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public._hub_app_email_eligible(text)                FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public._hub_app_claimable(text)                     FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.hub_app_login_verify(text, text, text)       FROM PUBLIC, anon, authenticated;
@@ -475,3 +532,5 @@ GRANT EXECUTE ON FUNCTION public.hub_session_touch(text)                   TO se
 GRANT EXECUTE ON FUNCTION public.hub_app_email_lang(text)                  TO service_role;
 GRANT EXECUTE ON FUNCTION public.hub_app_hubs(text, boolean)               TO service_role;
 GRANT EXECUTE ON FUNCTION public.hub_staff_session_start(text)             TO authenticated;
+REVOKE ALL ON FUNCTION public.hub_people_remove(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.hub_people_remove(uuid) TO authenticated;

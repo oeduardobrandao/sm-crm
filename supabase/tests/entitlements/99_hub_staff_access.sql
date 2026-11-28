@@ -497,6 +497,33 @@ begin
   assert not exists (select 1 from hub_app_login_codes where email = 'old@x.test'), 'cleanup: old app code removed';
   assert not exists (select 1 from hub_login_codes where email = 'old@x.test'), 'cleanup: old link code removed';
 
+  -- a staff_only row is never deleted early: not by the orphan rule (owner is no longer staff),
+  -- not by hub_people_remove. Deleted, the CRM tab would become an anonymous, writable visit.
+  declare v_p1 uuid; v_p2 uuid;
+  begin
+    insert into hub_sessions (token_hash, email, expires_at, staff_only) values
+      (repeat('ad', 32), 'ghost@x.test', now() + interval '1 hour', true);
+    perform pg_temp.svc('select public.hub_login_cleanup()');
+    assert exists (select 1 from hub_sessions where token_hash = repeat('ad', 32)), 'cleanup: live staff_only of a non-staff email kept';
+    assert (pg_temp.svc(format('select public.hub_access_context(%s, %L)', ca, repeat('ad', 32)))::jsonb ->> 'staff_denied') = 'true', 'cleanup: that session is denied, not anonymous';
+
+    insert into hub_client_people (cliente_id, conta_id, nome, email) values (cc, v_w1, 'Staff', 'staff@s2.test') returning id into v_p1;
+    insert into hub_client_people (cliente_id, conta_id, nome, email) values (cc, v_w1, 'Gone', 'gone@x.test') returning id into v_p2;
+    insert into hub_sessions (token_hash, email, expires_at, staff_only) values
+      (repeat('ae', 32), 'staff@s2.test', now() + interval '1 hour', true),
+      (repeat('af', 32), 'gone@x.test', now() + interval '1 hour', true),
+      (repeat('b0', 32), 'gone@x.test', now() + interval '1 day', false);
+    perform pg_temp.as_user(u_own, format('select public.hub_people_remove(%L)', v_p1));
+    assert exists (select 1 from hub_sessions where token_hash = repeat('ae', 32)), 'remove: member staff_only session kept';
+    assert exists (select 1 from hub_sessions where token_hash = hs), 'remove: member email+code session kept (still staff)';
+    assert (pg_temp.svc(format('select public.hub_access_context(%s, %L)', cc, hs))::jsonb -> 'staff') <> 'null'::jsonb, 'remove: that session is staff on the client now';
+    perform pg_temp.as_user(u_own, format('select public.hub_people_remove(%L)', v_p2));
+    assert not exists (select 1 from hub_sessions where token_hash = repeat('b0', 32)), 'remove: client session of a removed person deleted';
+    assert exists (select 1 from hub_sessions where token_hash = repeat('af', 32)), 'remove: staff_only row kept even for a non-staff email';
+    assert (pg_temp.svc(format('select public.hub_access_context(%s, %L)', cc, repeat('af', 32)))::jsonb ->> 'staff_denied') = 'true', 'remove: and it is denied';
+    delete from hub_sessions where token_hash in (repeat('ad', 32), repeat('ae', 32), repeat('af', 32));
+  end;
+
   -- ===== hub_session_touch =====
   insert into hub_sessions (token_hash, email, expires_at, last_used_at, staff_only)
     values (repeat('a', 63) || '1', 'staff@s2.test', now() + interval '5 hours', now() - interval '3 days', true);
