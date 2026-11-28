@@ -102,6 +102,7 @@ const MarketingRoute = lazy(async () => {
 const AfiliadosPage = lazy(() => import('./pages/afiliados/AfiliadosPage'));
 const AfiliadoPainelPage = lazy(() => import('./pages/afiliados/AfiliadoPainelPage'));
 const AfiliadoEntrarPage = lazy(() => import('./pages/afiliados/AfiliadoEntrarPage'));
+const ReelsPromoPage = lazy(() => import('./pages/reels/ReelsPromoPage'));
 
 // Protected pages
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'));
@@ -274,6 +275,7 @@ export default function App() {
               <Route path="/afiliados/painel" element={<AfiliadoPainelPage />} />
               {/* Legado: links de acesso de 180 dias enviados antes do link mágico. */}
               <Route path="/afiliados/painel/:token" element={<AfiliadoPainelPage />} />
+              <Route path="/reels" element={<ReelsPromoPage />} />
               <Route path="/configurar-senha" element={<ConfigurarSenhaPage />} />
               <Route path="/politica-de-privacidade" element={<PoliticaPage />} />
               <Route path="/termos-de-uso" element={<TermosPage />} />
