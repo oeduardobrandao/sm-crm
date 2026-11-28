@@ -76,7 +76,7 @@ export function captureOpenAiClickId(): void {
 /** Metadata the signup sends so the server can attribute a conversion (consent + OpenAI ids). */
 export type SignupAds = { granted: boolean; oppref?: string; obref?: string };
 
-function readCookie(name: string): string | undefined {
+export function readCookie(name: string): string | undefined {
   try {
     if (typeof document === 'undefined') return undefined;
     for (const part of document.cookie.split(';')) {
@@ -97,10 +97,15 @@ function readCookie(name: string): string | undefined {
  * the ad click id (captured landing value or the SDK's `__oppref` cookie) and browser id
  * (`__obref`). Read at submit time; missing ids are omitted.
  */
-export function signupAdsMetadata(): SignupAds {
-  if (getConsent()?.marketing !== true) return { granted: false };
+export function currentOpenAiIds(): { oppref?: string; obref?: string } {
   const oppref = clickId ?? readCookie('__oppref');
   const obref = readCookie('__obref');
+  return { ...(oppref ? { oppref } : {}), ...(obref ? { obref } : {}) };
+}
+
+export function signupAdsMetadata(): SignupAds {
+  if (getConsent()?.marketing !== true) return { granted: false };
+  const { oppref, obref } = currentOpenAiIds();
   return { granted: true, ...(oppref ? { oppref } : {}), ...(obref ? { obref } : {}) };
 }
 

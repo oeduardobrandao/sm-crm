@@ -1,4 +1,5 @@
 import type { Consent } from './consent';
+import { currentOpenAiIds } from './openaiAdsLoader';
 
 /** Last marketing choice the server holds for this user: 'true' | 'false'. */
 export const SYNCED_KEY = (uid: string) => `mesaas:ads-consent-synced:${uid}`;
@@ -31,43 +32,28 @@ function remove(key: string): void {
   }
 }
 
-function readCookie(name: string): string | null {
-  try {
-    for (const part of document.cookie.split(';')) {
-      const eq = part.indexOf('=');
-      if (eq > 0 && part.slice(0, eq).trim() === name) {
-        return decodeURIComponent(part.slice(eq + 1).trim()) || null;
-      }
-    }
-  } catch {
-    // Blocked cookies or malformed value.
-  }
-  return null;
-}
+export type AdsConsentSnapshot = { userId: string | null; marketing: boolean | null };
 
-/**
- * Mirrors the browser's marketing consent into the server (`set_ads_consent`), which the
- * Conversions API sender checks before sending anything. Background work: it never throws and
- * never toasts. A failed call leaves the stored state untouched, so the next run retries.
- *
- * Browser-only: call it from an effect, never during render or at module scope.
- */
-export async function syncAdsConsent(args: {
+export interface AdsConsentSyncArgs {
   userId: string | null;
   consent: Consent | null;
   native: boolean;
+  /** What the previous run saw, or null on the first run. Only a change seen here can grant. */
+  prev: AdsConsentSnapshot | null;
   rpc: Rpc;
-}): Promise<void> {
-  const { userId, consent, native, rpc } = args;
+}
+
+async function run(args: AdsConsentSyncArgs): Promise<void> {
+  const { userId, consent, native, prev, rpc } = args;
   if (native) return;
+  const marketing = consent ? consent.marketing === true : null;
 
   if (!userId) {
-    // A revoke made signed out cannot reach the server yet; remember it for the next sign-in.
-    if (consent?.marketing === false) {
-      if (read(PENDING_REVOKE_KEY) === null) {
-        write(PENDING_REVOKE_KEY, JSON.stringify({ at: new Date().toISOString() }));
-      }
-    } else if (consent?.marketing === true) {
+    // Only a change to "no" made while signed out is owed to the server; being signed out with
+    // an old "no" (a sign-out transition, a reload) is not a new revoke.
+    if (prev && prev.marketing !== false && marketing === false) {
+      write(PENDING_REVOKE_KEY, JSON.stringify({ at: new Date().toISOString() }));
+    } else if (marketing === true) {
       remove(PENDING_REVOKE_KEY);
     }
     return;
@@ -80,16 +66,40 @@ export async function syncAdsConsent(args: {
       write(SYNCED_KEY(userId), 'false');
     }
     // No stored choice on this device: nothing to say, the server keeps what it has.
-    if (!consent) return;
-    const marketing = consent.marketing === true;
-    if (read(SYNCED_KEY(userId)) === String(marketing)) return;
-    await rpc(
-      marketing,
-      marketing ? readCookie('__oppref') : null,
-      marketing ? readCookie('__obref') : null,
-    );
-    write(SYNCED_KEY(userId), String(marketing));
+    if (marketing === null) return;
+    if (marketing === false) {
+      if (read(SYNCED_KEY(userId)) === 'false') return;
+      await rpc(false, null, null);
+      write(SYNCED_KEY(userId), 'false');
+      return;
+    }
+    // A grant is only ever the signed-in person's own change. A grant made signed out, or one
+    // already stored when someone signs in, is never applied to that account.
+    if (prev && prev.userId === userId && prev.marketing !== true) {
+      const { oppref, obref } = currentOpenAiIds();
+      await rpc(true, oppref ?? null, obref ?? null);
+      write(SYNCED_KEY(userId), 'true');
+    }
   } catch {
     // Retry on the next run.
   }
+}
+
+let chain: Promise<void> = Promise.resolve();
+let latest: AdsConsentSyncArgs | null = null;
+
+/**
+ * Mirrors the browser's marketing consent into the server (`set_ads_consent`), which the
+ * Conversions API sender checks before sending anything. Background work: it never throws and
+ * never toasts; a failed call leaves the stored state untouched and the next run retries.
+ * Runs are serialized, and each one uses the arguments of the latest call, so a grant followed
+ * quickly by a revoke ends on the revoke.
+ *
+ * Browser-only: call it from an effect, never during render or at module scope.
+ */
+export function syncAdsConsent(args: AdsConsentSyncArgs): Promise<void> {
+  latest = args;
+  const next = chain.then(() => (latest ? run(latest) : undefined));
+  chain = next.catch(() => {});
+  return next;
 }

@@ -5,6 +5,9 @@ import { PENDING_REVOKE_KEY, SYNCED_KEY, syncAdsConsent } from '../adsConsentSyn
 const consent = (marketing: boolean): Consent =>
   ({ analytics: false, support: false, marketing, decidedAt: 'x' }) as Consent;
 
+type Args = Parameters<typeof syncAdsConsent>[0];
+type Rpc = Args['rpc'];
+
 describe('syncAdsConsent', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -12,11 +15,17 @@ describe('syncAdsConsent', () => {
     document.cookie = '__obref=; max-age=0; path=/';
   });
 
-  const run = (over: Partial<Parameters<typeof syncAdsConsent>[0]>, rpc = vi.fn(async () => {})) =>
-    syncAdsConsent({ userId: 'u1', consent: null, native: false, rpc, ...over }).then(() => rpc);
+  const run = (over: Partial<Args>, rpc: Rpc = vi.fn(async () => {})) =>
+    syncAdsConsent({ userId: 'u1', consent: null, native: false, prev: null, rpc, ...over }).then(
+      () => rpc as ReturnType<typeof vi.fn>,
+    );
 
   it('does nothing in the native app', async () => {
-    const rpc = await run({ native: true, consent: consent(true) });
+    const rpc = await run({
+      native: true,
+      consent: consent(true),
+      prev: { userId: 'u1', marketing: false },
+    });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -25,53 +34,65 @@ describe('syncAdsConsent', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('sends a grant once with the cookie ids, then stays quiet', async () => {
+  it('a stored grant at sign-in is not applied to the account', async () => {
+    const rpc = await run({ consent: consent(true), prev: { userId: null, marketing: true } });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SYNCED_KEY('u1'))).toBeNull();
+    await run({ consent: consent(true), prev: null }, rpc);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('the same user flipping null to true grants with the cookie ids', async () => {
     document.cookie = '__oppref=op1; path=/';
     document.cookie = '__obref=ob1; path=/';
-    const rpc = await run({ consent: consent(true) });
+    const rpc = await run({ consent: consent(true), prev: { userId: 'u1', marketing: null } });
     expect(rpc).toHaveBeenCalledWith(true, 'op1', 'ob1');
     expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('true');
-    await run({ consent: consent(true) }, rpc);
+  });
+
+  it('a revoke sends nulls and records it, once', async () => {
+    localStorage.setItem(SYNCED_KEY('u1'), 'true');
+    const rpc = await run({ consent: consent(false), prev: { userId: 'u1', marketing: true } });
+    expect(rpc).toHaveBeenCalledWith(false, null, null);
+    expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
+    await run({ consent: consent(false), prev: { userId: 'u1', marketing: false } }, rpc);
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it('sends nulls for the ids on a revoke and records it', async () => {
-    localStorage.setItem(SYNCED_KEY('u1'), 'true');
-    const rpc = await run({ consent: consent(false) });
-    expect(rpc).toHaveBeenCalledWith(false, null, null);
+  it('a signed-out revoke is remembered and sent first at the next sign-in, without a grant', async () => {
+    const rpc = await run({
+      userId: null,
+      consent: consent(false),
+      prev: { userId: null, marketing: true },
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PENDING_REVOKE_KEY)).toContain('"at"');
+    await run({ consent: consent(true), prev: { userId: null, marketing: true } }, rpc);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual([false]);
+    expect(localStorage.getItem(PENDING_REVOKE_KEY)).toBeNull();
     expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
   });
 
-  it('remembers a signed-out revoke and sends it first at the next sign-in', async () => {
-    const rpc = await run({ userId: null, consent: consent(false) });
-    expect(rpc).not.toHaveBeenCalled();
-    expect(localStorage.getItem(PENDING_REVOKE_KEY)).toContain('"at"');
-    localStorage.setItem(SYNCED_KEY('u1'), 'true');
-    await run({ consent: consent(true) }, rpc);
-    expect(rpc.mock.calls.map((c) => c[0])).toEqual([false, true]);
+  it('signing out with consent already false creates no pending revoke', async () => {
+    await run({ userId: null, consent: consent(false), prev: { userId: 'u1', marketing: false } });
+    await run({ userId: null, consent: consent(false), prev: null });
     expect(localStorage.getItem(PENDING_REVOKE_KEY)).toBeNull();
-    expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('true');
   });
 
   it('a signed-out grant after a signed-out revoke clears the pending revoke', async () => {
-    await run({ userId: null, consent: consent(false) });
-    await run({ userId: null, consent: consent(true) });
+    await run({ userId: null, consent: consent(false), prev: { userId: null, marketing: true } });
+    await run({ userId: null, consent: consent(true), prev: { userId: null, marketing: false } });
     expect(localStorage.getItem(PENDING_REVOKE_KEY)).toBeNull();
-  });
-
-  it('signed out with no stored consent leaves a pending revoke alone', async () => {
-    await run({ userId: null, consent: consent(false) });
-    await run({ userId: null, consent: null });
-    expect(localStorage.getItem(PENDING_REVOKE_KEY)).not.toBeNull();
   });
 
   it('a rejected rpc leaves the state untouched, so it retries', async () => {
     const failing = vi.fn(async () => {
       throw new Error('boom');
     });
-    await run({ consent: consent(true) }, failing);
+    const prev = { userId: 'u1', marketing: false };
+    await run({ consent: consent(true), prev }, failing);
     expect(localStorage.getItem(SYNCED_KEY('u1'))).toBeNull();
-    const ok = await run({ consent: consent(true) });
+    const ok = await run({ consent: consent(true), prev });
     expect(ok).toHaveBeenCalledTimes(1);
   });
 
@@ -83,5 +104,27 @@ describe('syncAdsConsent', () => {
     await run({ consent: consent(true) }, failing);
     expect(localStorage.getItem(PENDING_REVOKE_KEY)).not.toBeNull();
     expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it('serializes runs: a grant then a quick revoke ends on the revoke', async () => {
+    const order: boolean[] = [];
+    const rpc: Rpc = async (g) => {
+      await new Promise((r) => setTimeout(r, 5));
+      order.push(g);
+    };
+    const base = { userId: 'u1', native: false, rpc } as const;
+    const a = syncAdsConsent({
+      ...base,
+      consent: consent(true),
+      prev: { userId: 'u1', marketing: false },
+    });
+    const b = syncAdsConsent({
+      ...base,
+      consent: consent(false),
+      prev: { userId: 'u1', marketing: true },
+    });
+    await Promise.all([a, b]);
+    expect(order.at(-1)).toBe(false);
+    expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
   });
 });
