@@ -18,6 +18,10 @@
 --   7. anon e authenticated não leem as três tabelas nem executam
 --      _openai_ads_enqueue; authenticated executa set_ads_consent, anon não.
 --   8. cadastro sem a chave ads: sem linha de consentimento, evento skipped.
+--   9. subscription_created pelo trigger de workspace_subscriptions: INSERT com id +
+--      bound_by_user_id enfileira uma linha (valor e moeda em maiúsculas); bind posterior
+--      com ever_subscribed_at, troca de id, switch Stripe -> Pagar.me ou sem
+--      bound_by_user_id não enfileira; segundo bind do mesmo workspace segue com uma linha.
 --
 -- Os inserts em auth.users rodam como postgres (ver 99_workspace_acquisition.sql).
 
@@ -208,6 +212,85 @@ begin
   if v_e.status is distinct from 'skipped' or v_e.last_error <> 'no_consent' then
     raise exception 'case 8: event must be skipped/no_consent: %', to_jsonb(v_e);
   end if;
+end;
+$$;
+
+-- 9. subscription_created.
+do $$
+declare
+  v_u uuid := gen_random_uuid();
+  v_ws1 uuid; v_ws2 uuid; v_ws3 uuid; v_ws4 uuid; v_ws5 uuid;
+  v_e record;
+  v_n bigint;
+begin
+  insert into auth.users (id, email, raw_user_meta_data)
+    values (v_u, 'ads-sub@example.com', jsonb_build_object('empresa', 'Sub Co',
+      'ads', jsonb_build_object('granted', true, 'oppref', 'opp_s')));
+  v_ws1 := et_make_workspace('free');
+  v_ws2 := et_make_workspace('free');
+  v_ws3 := et_make_workspace('free');
+  v_ws4 := et_make_workspace('free');
+  v_ws5 := et_make_workspace('free');
+
+  -- (a) INSERT com id + bound_by_user_id.
+  insert into public.workspace_subscriptions (workspace_id, stripe_subscription_id, bound_by_user_id, amount_cents, currency)
+    values (v_ws1, 'sub_a', v_u, 4990, 'brl');
+  select * into v_e from public.openai_ads_events where event_key = 'subscription:' || v_ws1;
+  if v_e.id is null or v_e.event_type <> 'subscription_created' or v_e.status <> 'pending'
+     or v_e.user_id <> v_u or v_e.workspace_id <> v_ws1 then
+    raise exception 'case 9a: event wrong: %', to_jsonb(v_e);
+  end if;
+  if v_e.amount_cents is distinct from 4990 or v_e.currency is distinct from 'BRL' then
+    raise exception 'case 9a: amount/currency wrong: %', to_jsonb(v_e);
+  end if;
+
+  -- (b) row com ever_subscribed_at: bind posterior não enfileira.
+  insert into public.workspace_subscriptions (workspace_id, ever_subscribed_at) values (v_ws2, now());
+  update public.workspace_subscriptions
+     set stripe_subscription_id = 'sub_b', bound_by_user_id = v_u where workspace_id = v_ws2;
+  if exists (select 1 from public.openai_ads_events where event_key = 'subscription:' || v_ws2) then
+    raise exception 'case 9b: resubscribe must not enqueue';
+  end if;
+
+  -- (c) OLD já tinha id e NEW o troca.
+  insert into public.workspace_subscriptions (workspace_id, stripe_subscription_id) values (v_ws3, 'sub_c1');
+  update public.workspace_subscriptions
+     set stripe_subscription_id = 'sub_c2', bound_by_user_id = v_u where workspace_id = v_ws3;
+  if exists (select 1 from public.openai_ads_events where event_key = 'subscription:' || v_ws3) then
+    raise exception 'case 9c: id change must not enqueue';
+  end if;
+
+  -- (d) switch Stripe -> Pagar.me.
+  insert into public.workspace_subscriptions (workspace_id) values (v_ws4);
+  update public.workspace_subscriptions
+     set pagarme_subscription_id = 'sub_d', bound_by_user_id = v_u,
+         switched_from_stripe_subscription_id = 'sub_old' where workspace_id = v_ws4;
+  if exists (select 1 from public.openai_ads_events where event_key = 'subscription:' || v_ws4) then
+    raise exception 'case 9d: switch must not enqueue';
+  end if;
+
+  -- (e) bind sem bound_by_user_id; depois um UPDATE com ele não enfileira (OLD já tem id).
+  insert into public.workspace_subscriptions (workspace_id) values (v_ws5);
+  update public.workspace_subscriptions set pagarme_subscription_id = 'sub_e' where workspace_id = v_ws5;
+  if exists (select 1 from public.openai_ads_events where event_key = 'subscription:' || v_ws5) then
+    raise exception 'case 9e: bind without bound_by_user_id must not enqueue';
+  end if;
+
+  -- Primeiro bind por UPDATE (linha criada vazia, como o pagarme-checkout faz) enfileira.
+  delete from public.workspace_subscriptions where workspace_id = v_ws5;
+  insert into public.workspace_subscriptions (workspace_id) values (v_ws5);
+  update public.workspace_subscriptions
+     set pagarme_subscription_id = 'sub_e2', bound_by_user_id = v_u, amount_cents = 59880, currency = 'brl'
+   where workspace_id = v_ws5;
+  if (select count(*) from public.openai_ads_events where event_key = 'subscription:' || v_ws5) <> 1 then
+    raise exception 'case 9: first bind by UPDATE must enqueue once';
+  end if;
+
+  -- (f) segundo bind do mesmo workspace: continua uma linha.
+  update public.workspace_subscriptions
+     set stripe_subscription_id = 'sub_a2', bound_by_user_id = v_u where workspace_id = v_ws1;
+  select count(*) into v_n from public.openai_ads_events where event_key = 'subscription:' || v_ws1;
+  if v_n <> 1 then raise exception 'case 9f: second bind must keep one row, got %', v_n; end if;
 end;
 $$;
 rollback;

@@ -40,6 +40,8 @@ const DB_TIMEOUT_MS = 10_000;
 
 export interface CheckoutContext {
   workspaceId: string;
+  /** Authenticated user doing the checkout: recorded as the authorized binder. */
+  userId: string;
   userEmail: string;
   userName: string | null;
 }
@@ -601,6 +603,7 @@ export function createPagarmeCheckoutHandler(deps: {
           currentPeriodEnd: temporal.current_period_end,
           everSubscribedAt: (row?.ever_subscribed_at as string | null) ?? nowIso,
           nowIso,
+          boundByUserId: ctx.userId,
           switchedFromStripeSubscriptionId: isSwitch
             ? (row!.stripe_subscription_id as string)
             : null,

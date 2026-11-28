@@ -71,6 +71,7 @@ Deno.serve(async (req: Request) => {
     const result = await handle(
       {
         workspaceId,
+        userId: user.id,
         userEmail: user.email,
         userName: (profile.nome as string | null) ?? null,
       },

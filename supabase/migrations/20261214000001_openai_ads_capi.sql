@@ -317,3 +317,43 @@ CREATE TRIGGER on_auth_identity_ads_strip
   BEFORE INSERT OR UPDATE OF identity_data ON auth.identities
   FOR EACH ROW
   EXECUTE FUNCTION public.strip_identity_ads();
+
+-- (8) subscription_created: enfileirado na mesma transação do bind da assinatura.
+-- Só a primeira assinatura do workspace (sem ever_subscribed_at nem id anterior), por quem
+-- autorizou o bind (bound_by_user_id), e nunca num switch Stripe -> Pagar.me.
+ALTER TABLE public.workspace_subscriptions
+  ADD COLUMN IF NOT EXISTS bound_by_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL;
+
+CREATE OR REPLACE FUNCTION public.workspace_subscriptions_openai_ads()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  BEGIN
+    IF (NEW.stripe_subscription_id IS NOT NULL OR NEW.pagarme_subscription_id IS NOT NULL)
+       AND NEW.bound_by_user_id IS NOT NULL
+       AND NEW.switched_from_stripe_subscription_id IS NULL
+       AND (TG_OP = 'INSERT'
+            OR (OLD.stripe_subscription_id IS NULL
+                AND OLD.pagarme_subscription_id IS NULL
+                AND OLD.ever_subscribed_at IS NULL)) THEN
+      PERFORM public._openai_ads_enqueue(
+        'subscription:' || NEW.workspace_id::text, 'subscription_created',
+        NEW.bound_by_user_id, NEW.workspace_id, NEW.amount_cents, upper(NEW.currency));
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'subscription ads enqueue skipped for workspace %: %', NEW.workspace_id, SQLERRM;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.workspace_subscriptions_openai_ads() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_workspace_subscriptions_openai_ads ON public.workspace_subscriptions;
+CREATE TRIGGER trg_workspace_subscriptions_openai_ads
+  AFTER INSERT OR UPDATE ON public.workspace_subscriptions
+  FOR EACH ROW
+  EXECUTE FUNCTION public.workspace_subscriptions_openai_ads();

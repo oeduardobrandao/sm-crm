@@ -280,6 +280,8 @@ export function buildPagarmeSubscriptionColumns(args: {
   currentPeriodEnd: string | null;
   everSubscribedAt: string;
   nowIso: string;
+  /** Usuario autenticado que autorizou o bind (fila subscription_created da OpenAI). */
+  boundByUserId: string;
   switchedFromStripeSubscriptionId?: string | null;
   switchedFromPlanId?: string | null;
   /** cancel_at_period_end OBSERVADO do mensal Stripe fonte no momento do switch (Codex P1-2):
@@ -310,6 +312,7 @@ export function buildPagarmeSubscriptionColumns(args: {
     switched_from_trialing: args.switchedFromTrialing ?? null,
     switch_checked_at: null,
     ever_subscribed_at: args.everSubscribedAt,
+    bound_by_user_id: args.boundByUserId,
     // Fresh takeover clears ALL dunning state (mirroring buildRecoveryEpisode): a Stripe row
     // that churned mid-dunning must not leak its past_due_since into the first pagarme episode.
     failed_payment_count: 0,

@@ -320,6 +320,8 @@ export function checkoutLocale(currency: BillingCurrency): "en" | "pt-BR" {
 export function buildCheckoutSessionParams(args: {
   customerId: string;
   workspaceId: string;
+  /** Authenticated buyer; echoed back on checkout.session.completed as the authorized binder. */
+  userId: string;
   planId: string;
   priceId: string;
   trial: CheckoutTrial;
@@ -332,6 +334,7 @@ export function buildCheckoutSessionParams(args: {
     mode: "subscription" as const,
     customer: args.customerId,
     client_reference_id: args.workspaceId,
+    metadata: { workspace_id: args.workspaceId, mesaas_user_id: args.userId },
     line_items: [{ price: args.priceId, quantity: 1 }],
     subscription_data: {
       metadata: { workspace_id: args.workspaceId, plan_id: args.planId },
@@ -350,4 +353,19 @@ export function buildCheckoutSessionParams(args: {
     currency: args.currency,
     locale: checkoutLocale(args.currency),
   };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `bound_by_user_id` column for a Stripe bind. Only checkout.session.completed (session
+ * non-null) is the authorized bind and carries `mesaas_user_id`; later subscription events
+ * get an empty object so the column is never overwritten with null. A non-UUID value is
+ * ignored rather than failing the whole subscription write.
+ */
+export function boundByColumns(
+  session: { metadata?: Record<string, string> | null } | null,
+): { bound_by_user_id?: string } {
+  const id = session?.metadata?.mesaas_user_id;
+  return typeof id === "string" && UUID_RE.test(id) ? { bound_by_user_id: id } : {};
 }
