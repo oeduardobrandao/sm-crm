@@ -22,10 +22,12 @@
 --      bound_by_user_id enfileira uma linha (valor e moeda em maiúsculas); bind posterior
 --      com ever_subscribed_at, troca de id, switch Stripe -> Pagar.me ou sem
 --      bound_by_user_id não enfileira; segundo bind do mesmo workspace segue com uma linha.
---  10. trial_started pelo trigger de workspaces: start_reverse_trial de um dono elegível
---      enfileira uma linha trial:<ws> do usuário; segunda chamada segue com uma; UPDATE
---      direto como service role (sem auth.uid()) não enfileira; sem consentimento do ator
---      a linha de trial e a de assinatura nascem skipped/no_consent.
+--  10. trial_started pelo trigger de workspaces: start_reverse_trial(p_source, 'web') de um
+--      dono elegível enfileira uma linha trial:<ws> do usuário; segunda chamada segue com
+--      uma; sem dica (app nativo, bundle antigo) ou com dica desconhecida não enfileira
+--      nada, nem logo depois de uma chamada 'web' na mesma transação; UPDATE direto como
+--      service role (sem auth.uid()) não enfileira; sem consentimento do ator a linha de
+--      trial e a de assinatura nascem skipped/no_consent.
 --  11. openai_ads_claim: devolve só linhas due de quem tem consentimento, com email, nome e
 --      telefone, marca processing; segundo claim não devolve; processing com 15 min é
 --      reclamado; pending com 8 dias vira skipped/expired; sent com 100 dias é apagado;
@@ -321,28 +323,37 @@ $$;
 -- 10. trial_started.
 do $$
 declare
-  v_u uuid := gen_random_uuid();
+  v_u uuid := gen_random_uuid();    -- web
+  v_u0 uuid := gen_random_uuid();   -- sem dica
+  v_uj uuid := gen_random_uuid();   -- dica desconhecida
   v_nc uuid := gen_random_uuid();
   v_ws uuid;
+  v_ws0 uuid;
+  v_wsj uuid;
   v_ws_nc uuid;
   v_e record;
   v_n bigint;
   v_res jsonb;
+  v_x uuid;
 begin
   perform et_grant_hosted_parity();
   update platform_settings
      set value = jsonb_build_object('enabled', true, 'enabled_at', now() - interval '1 hour')
    where key = 'reverse_trial_enabled';
 
-  insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, raw_user_meta_data)
-    values (v_u, v_u || '@et.test', now(), now(), jsonb_build_object('empresa', 'Trial Co',
-      'ads', jsonb_build_object('granted', true, 'oppref', 'opp_t')));
+  foreach v_x in array array[v_u, v_u0, v_uj] loop
+    insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, raw_user_meta_data)
+      values (v_x, v_x || '@et.test', now(), now(), jsonb_build_object('empresa', 'Trial Co',
+        'ads', jsonb_build_object('granted', true, 'oppref', 'opp_t')));
+    update profiles set active_workspace_id = conta_id, nome = 'Ana Silva' where id = v_x;
+  end loop;
   select p.conta_id into v_ws from profiles p where p.id = v_u;
-  update profiles set active_workspace_id = v_ws, nome = 'Ana Silva' where id = v_u;
+  select p.conta_id into v_ws0 from profiles p where p.id = v_u0;
+  select p.conta_id into v_wsj from profiles p where p.id = v_uj;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  v_res := start_reverse_trial('signup');
+  v_res := start_reverse_trial('signup', 'web');
   execute 'reset role';
   if not coalesce((v_res ->> 'started')::boolean, false) then
     raise exception 'case 10: trial did not start: %', v_res;
@@ -355,13 +366,38 @@ begin
 
   -- segunda chamada: segue uma linha.
   execute 'set local role authenticated';
-  perform start_reverse_trial('signup');
+  perform start_reverse_trial('signup', 'web');
   execute 'reset role';
   select count(*) into v_n from public.openai_ads_events where event_key = 'trial:' || v_ws;
   if v_n <> 1 then raise exception 'case 10: second start must keep one row, got %', v_n; end if;
 
-  -- UPDATE direto sem auth.uid(): nada.
+  -- sem dica, na mesma transação de uma chamada 'web': o teste começa, nada é enfileirado.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_u0, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  v_res := start_reverse_trial('signup');
+  execute 'reset role';
+  if not coalesce((v_res ->> 'started')::boolean, false) then
+    raise exception 'case 10: no-hint trial did not start: %', v_res;
+  end if;
+  if exists (select 1 from public.openai_ads_events where event_key = 'trial:' || v_ws0) then
+    raise exception 'case 10: a trial start without the web hint must not enqueue';
+  end if;
+
+  -- dica desconhecida: idem.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_uj, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  v_res := start_reverse_trial('signup', 'ios');
+  execute 'reset role';
+  if not coalesce((v_res ->> 'started')::boolean, false) then
+    raise exception 'case 10: junk-hint trial did not start: %', v_res;
+  end if;
+  if exists (select 1 from public.openai_ads_events where event_key = 'trial:' || v_wsj) then
+    raise exception 'case 10: a trial start with an unknown hint must not enqueue';
+  end if;
+
+  -- UPDATE direto sem auth.uid(): nada, mesmo com a dica web.
   perform set_config('request.jwt.claims', '{}', true);
+  perform set_config('mesaas.ads_client', 'web', true);
   insert into auth.users (id, email, raw_user_meta_data)
     values (v_nc, v_nc || '@et.test', jsonb_build_object('empresa', 'Svc Co'));
   select p.conta_id into v_ws_nc from profiles p where p.id = v_nc;
@@ -370,7 +406,7 @@ begin
     raise exception 'case 10: service-role update must not enqueue';
   end if;
 
-  -- ator sem consentimento: trial e assinatura nascem skipped/no_consent.
+  -- ator sem consentimento (dica web): trial e assinatura nascem skipped/no_consent.
   perform set_config('request.jwt.claims', json_build_object('sub', v_nc, 'role', 'authenticated')::text, true);
   update workspaces set reverse_trial_started_at = null where id = v_ws_nc;
   update workspaces set reverse_trial_started_at = now() where id = v_ws_nc;
@@ -384,6 +420,7 @@ begin
   if v_e.id is null or v_e.status <> 'skipped' or v_e.last_error <> 'no_consent' then
     raise exception 'case 10: subscription without consent must be skipped/no_consent: %', to_jsonb(v_e);
   end if;
+  perform set_config('mesaas.ads_client', '', true);
 end;
 $$;
 

@@ -24,14 +24,16 @@
 --     on_auth_user_created_workspace (o profile já existe). Nenhuma falha
 --     aqui derruba o cadastro.
 -- (8) subscription_created: trigger em workspace_subscriptions (bound_by_user_id).
--- (9) trial_started: trigger em workspaces (reverse_trial_started_at sai de nulo).
+-- (9) trial_started: trigger em workspaces (reverse_trial_started_at sai de nulo), só para
+--     início marcado como web por start_reverse_trial(p_source, p_client).
 -- (10) openai_ads_claim: purge, expiração e claim com lease para o sender.
 --
 -- Tabelas e funções internas só para o service_role. REVOKE nomeado de
 -- anon/authenticated: REVOKE FROM PUBLIC não os remove.
 --
 -- Rollback: DROP TRIGGER dos três triggers devolve o cadastro ao estado
--- anterior; tabelas e funções podem ficar.
+-- anterior; tabelas e funções podem ficar (start_reverse_trial(text, text) também:
+-- bundles antigos chamam só com p_source).
 
 -- (1) ads_consent
 CREATE TABLE IF NOT EXISTS public.ads_consent (
@@ -362,8 +364,12 @@ CREATE TRIGGER trg_workspace_subscriptions_openai_ads
   EXECUTE FUNCTION public.workspace_subscriptions_openai_ads();
 
 -- (9) trial_started: enfileirado quando o teste reverso começa (reverse_trial_started_at
--- sai de nulo). Só com auth.uid() (o dono que chamou start_reverse_trial); escrita sem
--- usuário (service role, cron, SQL) não enfileira. Nunca derruba o UPDATE do workspace.
+-- sai de nulo). Falha fechado: só quando o início veio marcado como web, isto é, quando
+-- start_reverse_trial recebeu p_client = 'web' (o bundle web manda; o app iOS e bundles
+-- antigos não). O app nativo nunca compartilha dado com rede de anúncios sem ATT da Apple,
+-- então teste iniciado no app não é enviado. Também só com auth.uid() (o dono que chamou
+-- start_reverse_trial); escrita sem usuário (service role, cron, SQL) não enfileira. Nunca
+-- derruba o UPDATE do workspace.
 CREATE OR REPLACE FUNCTION public.workspaces_openai_ads_trial()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -376,7 +382,8 @@ BEGIN
   BEGIN
     IF OLD.reverse_trial_started_at IS NULL
        AND NEW.reverse_trial_started_at IS NOT NULL
-       AND v_uid IS NOT NULL THEN
+       AND v_uid IS NOT NULL
+       AND current_setting('mesaas.ads_client', true) IS NOT DISTINCT FROM 'web' THEN
       PERFORM public._openai_ads_enqueue(
         'trial:' || NEW.id::text, 'trial_started', v_uid, NEW.id, NULL, NULL);
     END IF;
@@ -394,6 +401,83 @@ CREATE TRIGGER trg_workspaces_openai_ads_trial
   AFTER UPDATE OF reverse_trial_started_at ON public.workspaces
   FOR EACH ROW
   EXECUTE FUNCTION public.workspaces_openai_ads_trial();
+
+-- (9b) start_reverse_trial ganha p_client (padrão nulo, então chamadas antigas seguem
+-- iguais). Corpo idêntico ao de 20261130000001, mais a gravação de mesaas.ads_client local à
+-- transação antes do UPDATE: 'web' só quando p_client = 'web', vazio em qualquer outro caso
+-- (sempre grava, para um 'web' anterior na mesma transação não vazar para esta chamada). A
+-- assinatura antiga sai antes: com as duas, o PostgREST não escolheria entre elas para
+-- {p_source}.
+DROP FUNCTION IF EXISTS public.start_reverse_trial(text);
+
+create or replace function public.start_reverse_trial(p_source text, p_client text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_ws uuid;
+  w record;
+  v_enabled boolean;
+  v_ends timestamptz;
+begin
+  if v_uid is null or p_source is null or p_source not in ('signup', 'nudge') then
+    return jsonb_build_object('started', false, 'ends_at', null, 'reason', 'not_eligible');
+  end if;
+
+  v_ws := get_my_conta_id();
+  if v_ws is null then
+    return jsonb_build_object('started', false, 'ends_at', null, 'reason', 'not_eligible');
+  end if;
+
+  perform 1 from profiles where id = v_uid for update;
+  select * into w from workspaces where id = v_ws for update;
+  if not found then
+    return jsonb_build_object('started', false, 'ends_at', null, 'reason', 'not_eligible');
+  end if;
+
+  -- teste ja em andamento: devolve o mesmo fim (so para o dono)
+  if w.plan_source = 'trial' and w.reverse_trial_started_at is not null
+     and exists (select 1 from workspace_members m
+                  where m.workspace_id = v_ws and m.user_id = v_uid and m.role = 'owner') then
+    return jsonb_build_object('started', true, 'ends_at', w.reverse_trial_ends_at);
+  end if;
+
+  select enabled into v_enabled from _reverse_trial_switch();
+  if not coalesce(v_enabled, false) then
+    return jsonb_build_object('started', false, 'ends_at', null, 'reason', 'disabled');
+  end if;
+
+  if not reverse_trial_eligible(v_ws, v_uid, p_source) then
+    return jsonb_build_object('started', false, 'ends_at', null, 'reason', 'not_eligible');
+  end if;
+
+  v_ends := now() + interval '14 days';
+
+  -- lida pelo trigger trg_workspaces_openai_ads_trial (só 'web' enfileira trial_started)
+  perform set_config('mesaas.ads_client', case when p_client = 'web' then 'web' else '' end, true);
+
+  update workspaces
+     set plan_id = 'pro',
+         plan_source = 'trial',
+         reverse_trial_started_at = now(),
+         reverse_trial_ends_at = v_ends,
+         reverse_trial_plan_id = 'pro',
+         trial_offer_seen_at = coalesce(trial_offer_seen_at, now())
+   where id = v_ws;
+
+  update profiles
+     set reverse_trial_used_at = coalesce(reverse_trial_used_at, now())
+   where id = v_uid;
+
+  return jsonb_build_object('started', true, 'ends_at', v_ends);
+end;
+$$;
+
+revoke all on function public.start_reverse_trial(text, text) from public, anon;
+grant execute on function public.start_reverse_trial(text, text) to authenticated, service_role;
 
 -- (10) openai_ads_claim: o sender (edge function, service_role) reclama o lote por aqui.
 -- Em ordem: (a) apaga linhas terminais com mais de 90 dias (retenção); (b) expira as não

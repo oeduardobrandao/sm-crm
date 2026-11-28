@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { isNativeApp } from '../native/platform';
 import type { ReverseTrialOutcome, ReverseTrialState } from '../lib/reverseTrial';
 import { toBillingCurrency, type BillingCurrency } from '../lib/planPrice';
 
@@ -308,11 +309,16 @@ export interface StartReverseTrialResult {
   reason?: 'not_eligible' | 'disabled';
 }
 
-/** `start_reverse_trial(p_source)`. Idempotent server-side: a running trial is returned. */
+/**
+ * `start_reverse_trial(p_source, p_client)`. Idempotent server-side: a running trial is returned.
+ * `p_client: 'web'` is sent only outside the iOS app: it is what lets the server count the trial
+ * for ChatGPT ads (an app trial is never shared with an ad network, Apple ATT).
+ */
 export async function startReverseTrial(
   source: 'signup' | 'nudge',
 ): Promise<StartReverseTrialResult> {
-  const { data, error } = await supabase.rpc('start_reverse_trial', { p_source: source });
+  const args = isNativeApp() ? { p_source: source } : { p_source: source, p_client: 'web' };
+  const { data, error } = await supabase.rpc('start_reverse_trial', args);
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
   const result: StartReverseTrialResult = {

@@ -549,7 +549,22 @@ describe('billing service', () => {
         started: true,
         endsAt: '2026-12-08T17:00:00Z',
       });
-      expect(rpc).toHaveBeenCalledWith('start_reverse_trial', { p_source: 'nudge' });
+      expect(rpc).toHaveBeenCalledWith('start_reverse_trial', {
+        p_source: 'nudge',
+        p_client: 'web',
+      });
+    });
+
+    it('startReverseTrial sends no client hint inside the native app', async () => {
+      const w = window as unknown as { Capacitor?: unknown };
+      w.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+      try {
+        rpc.mockResolvedValue({ data: { started: true, ends_at: null }, error: null });
+        await startReverseTrial('signup');
+        expect(rpc).toHaveBeenCalledWith('start_reverse_trial', { p_source: 'signup' });
+      } finally {
+        delete w.Capacitor;
+      }
     });
 
     it('startReverseTrial passes the refusal reason through', async () => {
