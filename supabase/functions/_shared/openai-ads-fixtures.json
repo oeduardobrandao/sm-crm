@@ -1,0 +1,28 @@
+{
+  "email": [
+    ["  Test@Example.com ", "test@example.com"],
+    ["a@b.co", "a@b.co"],
+    ["no-at-sign", null],
+    ["   ", null],
+    [null, null]
+  ],
+  "phone": [
+    ["(11) 98765-4321", "5511987654321"],
+    ["14155552671", "14155552671"],
+    ["+14155552671", "14155552671"],
+    ["+55 11 98765-4321", "5511987654321"],
+    ["011 98765-4321", "5511987654321"],
+    ["1234", null],
+    ["", null],
+    [null, null]
+  ],
+  "name": [
+    ["O'Connor", "oconnor"],
+    ["José", "josé"],
+    ["  Maria  ", "maria"],
+    ["Anne-Marie", "annemarie"],
+    ["...", null],
+    ["", null],
+    [null, null]
+  ]
+}
