@@ -16,8 +16,9 @@ goal.
 
 - Send `registration_completed`, `trial_started` (reverse trial) and `subscription_created`
   from the server, once per conversion, with the same dedup id the pixel sends.
-- Only for people whose consent state would let the pixel fire (decision: option A, consent
-  only). The server sends exactly when the browser pixel would have been allowed to.
+- Only for people whose consent state would let the pixel fire at the moment of the
+  conversion (decision: option A, consent only). A later grant does not release an earlier
+  conversion; a later revoke stops anything not yet sent.
 - Carry the click id (`oppref`) and the pixel's browser id (`obref`) so OpenAI can attribute
   the conversion to the ad click, plus the person's own hashed email, phone, name and user id.
 
@@ -127,19 +128,26 @@ Event keys (the pixel sends `sha256(key)` as `event_id`; the server sends the sa
 | Event | Key | Enqueued by | `user_id` (actor) |
 |---|---|---|---|
 | `registration_completed` | `registration:<user_id>` | AFTER INSERT trigger on `auth.users`, non-invited signups only (same rule as acquisition) | the new user |
-| `trial_started` | `trial:<workspace_id>` | inside `start_reverse_trial`, when it actually starts a trial | `auth.uid()` |
+| `trial_started` | `trial:<workspace_id>` | AFTER UPDATE trigger on `workspaces` when `reverse_trial_started_at` goes from null to a value with `auth.uid()` set (i.e. `start_reverse_trial`), same transaction | `auth.uid()` |
 | `subscription_created` | `subscription:<workspace_id>` | AFTER INSERT/UPDATE trigger on `workspace_subscriptions` when a provider subscription id goes from null to a value, in the same transaction as the bind | the new column `workspace_subscriptions.bound_by_user_id`, written in the same statement as the bind: Stripe from `metadata.mesaas_user_id` (set on the Checkout Session by `billing-checkout`), Pagar.me from the authenticated caller |
 
 - Actor rule (Codex P0): always the person who acted, never a looked-up owner. No actor (an
   admin action, a legacy session without the metadata) → no event.
 - **First subscription only (Codex P1):** enqueue only when the workspace had no subscription
-  before this one: no `workspace_subscriptions` row with a different provider subscription id
-  and `ever_subscribed_at` null before this bind. A historical workspace that churns and comes
+  before this one: the row is new (INSERT; one row per workspace), or, on UPDATE, the previous
+  row had no `stripe_subscription_id`, no `pagarme_subscription_id` and no
+  `ever_subscribed_at`. Any earlier marker blocks it. A Stripe-to-Pagar.me switch
+  (`switched_from_stripe_subscription_id` set) never enqueues. A historical workspace that churns and comes
   back is therefore never enqueued, with no seed needed.
 - `subscription_created` is enqueued when the subscription is created (trialing or active),
   the same moment the pixel fires on the checkout return. Amount = the plan's charged price in
   minor units (Stripe: price × quantity of the subscription item; Pagar.me: `amount_cents`), in
   the workspace's billing currency.
+- **Consent at the moment of the conversion (Codex P1, third review):** the enqueue looks up
+  the actor's `ads_consent`; without `granted = true` at that moment the row is written as
+  `skipped` (`last_error = 'no_consent'`), so a later grant never releases an earlier
+  conversion. Registration reads the consent the same signup just stored. The claim still
+  requires `granted = true`, so a later revoke still stops pending rows.
 - **Atomic enqueue (Codex P1):** every enqueue is a trigger or runs inside the RPC that makes
   the change, so the conversion and its outbox row commit together. No webhook does a separate
   insert that a crash could skip. The enqueue is `INSERT … ON CONFLICT (event_key) DO NOTHING`
@@ -165,7 +173,7 @@ Event keys (the pixel sends `sha256(key)` as `event_id`; the server sends the sa
   than 10 minutes (stale lease), using `FOR UPDATE SKIP LOCKED`, and only those whose user has
   `ads_consent.granted = true`, read with `FOR SHARE` on the consent row in the same
   statement. It sets `processing` + `claimed_at` and returns the rows with their consent ids.
-  Rows without consent stay `pending` untouched (no attempt spent; `next_attempt_at` +1 hour).
+  Rows whose consent was revoked after enqueue are already skipped by `set_ads_consent(false)`.
   Two concurrent runs never get the same row. Every exit path writes a final or `pending`
   state.
 - **Revoke vs. an event already being sent (Codex P0, partly accepted):** a revoke committed
@@ -234,7 +242,7 @@ Event keys (the pixel sends `sha256(key)` as `event_id`; the server sends the sa
 
 ### Deploy order (Codex P1: never send before the browser ids are live)
 
-1. Migration (tables, triggers, RPCs, metadata stripping, `start_reverse_trial` enqueue).
+1. Migration (tables, triggers, RPCs, metadata stripping, trial trigger).
    Must precede the frontend: without the stash trigger an `ads` key would stay in
    `raw_user_meta_data`.
 2. Deploy `openai-capi-cron` with secrets (`--env-file`, never the command line),
