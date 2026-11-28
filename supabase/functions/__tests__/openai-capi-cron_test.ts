@@ -238,7 +238,7 @@ Deno.test("isolation: a throwing mark is swallowed on the fallback too", async (
 });
 
 Deno.test("build error: failed build_error, never posted", async () => {
-  const bad = { ...row(1), occurred_at: "x", user_id: null as unknown as string };
+  const bad = { ...row(1), nome: 5 as unknown as string };
   const h = harness([bad]);
   const r = await runOpenAiCapiCron(h.deps);
   assertEquals(h.posts.length, 0);
