@@ -208,9 +208,11 @@ export default function PoliticaPage() {
                   <li>
                     <strong>Pixel de anúncios do ChatGPT (OpenAI)</strong> · medição dos nossos
                     anúncios no ChatGPT (quais anúncios trouxeram visitas, cadastros e assinaturas).
-                    Só é ativado com o seu consentimento. Os dados são processados nos Estados
-                    Unidos, o que constitui uma transferência internacional de dados pessoais para
-                    fora do Brasil, realizada em conformidade com a LGPD. Não enviamos conteúdo de
+                    Junto com cadastros, checkouts, testes e assinaturas, envia o seu próprio
+                    e-mail, telefone, nome e identificador de usuário apenas como hash (SHA-256). Só
+                    é ativado com o seu consentimento. Os dados são processados nos Estados Unidos,
+                    o que constitui uma transferência internacional de dados pessoais para fora do
+                    Brasil, realizada em conformidade com a LGPD. Não enviamos conteúdo nem dados de
                     clientes, mídias ou dados de pagamento.
                   </li>
                   <li>

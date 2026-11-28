@@ -14,10 +14,37 @@ const CHANNEL = 'mesaas-oaiq';
  */
 export type OpenAiAdsEvent =
   | { name: 'registration_completed'; data: { type: 'customer_action' } }
+  | { name: 'checkout_started'; data: { type: 'contents'; amount?: number; currency?: string } }
+  | { name: 'trial_started'; data: { type: 'plan_enrollment' } }
   | {
       name: 'subscription_created';
       data: { type: 'plan_enrollment'; amount?: number; currency?: string };
     };
+
+/**
+ * The signed-in person's own contact data, in plain text and in memory only. It is hashed
+ * (SHA-256, OpenAI's normalization) only when a conversion event goes out with consent, and
+ * never read from the page: the SDK still runs in the empty frame.
+ */
+export interface OpenAiAdsIdentity {
+  email?: string | null;
+  phone?: string | null;
+  /** Full name; split into first and last name. */
+  name?: string | null;
+  /** Our user id, sent hashed as `external_id_sha256`. */
+  externalId?: string | null;
+}
+
+type HashedUser = Partial<
+  Record<
+    | 'email_sha256'
+    | 'phone_number_sha256'
+    | 'external_id_sha256'
+    | 'first_name_sha256'
+    | 'last_name_sha256',
+    string
+  >
+>;
 
 let frame: HTMLIFrameElement | null = null;
 let frameReady = false;
@@ -25,6 +52,11 @@ let pending: unknown[][] = [];
 let revoked = false;
 let clickId: string | undefined;
 let listening = false;
+let identity: OpenAiAdsIdentity | null = null;
+/** Bumped on every identity change, so a hash started for the previous person is discarded. */
+let identityGeneration = 0;
+/** The hashed `user` last sent to the SDK through `init`, so it is re-sent only on change. */
+let sentUserKey: string | null = null;
 
 /**
  * Reads the ChatGPT ad click id (`?oppref=`) from the landing URL, into memory only. Called at
@@ -110,16 +142,22 @@ export function loadOpenAiAds(): void {
   frame = el;
   frameReady = false;
   pending = [];
+  sentUserKey = null;
 
-  oaiq('init', {
-    pixelId: OPENAI_PIXEL_ID,
-    debug: import.meta.env.DEV,
-    ...(clickId ? { oppref: clickId } : {}),
-  });
+  oaiq('init', initOptions());
   oaiq('consent', true);
   oaiq('measure', 'page_viewed', { type: 'contents' });
 
   document.body.appendChild(el);
+}
+
+function initOptions(user?: HashedUser): Record<string, unknown> {
+  return {
+    pixelId: OPENAI_PIXEL_ID,
+    debug: import.meta.env.DEV,
+    ...(clickId ? { oppref: clickId } : {}),
+    ...(user ? { user } : {}),
+  };
 }
 
 /** Same as loadOpenAiAds but off the critical path; re-reads consent when it fires. */
@@ -148,15 +186,131 @@ export function disableOpenAiAds(): void {
     oaiq('consent', false);
   }
   clickId = undefined;
+  sentUserKey = null;
   purgeMarketingStorage();
+}
+
+/**
+ * Sets (or, with null, clears) the signed-in person whose hashed contact data rides on later
+ * conversion events. Called by AuthContext on every user/profile change. Signing out also
+ * replaces the user the SDK holds with an empty one, so the next person on this page load is
+ * never matched to the previous one.
+ */
+export function setOpenAiAdsIdentity(next: OpenAiAdsIdentity | null): void {
+  identity = next;
+  identityGeneration += 1;
+  if (!next && sentUserKey !== null) {
+    sentUserKey = null;
+    oaiq('init', initOptions({}));
+  }
+}
+
+/** OpenAI: trim, lowercase. */
+export function normalizeAdsEmail(raw: string | null | undefined): string | null {
+  const v = raw?.trim().toLowerCase();
+  return v && v.includes('@') ? v : null;
+}
+
+/**
+ * OpenAI: digits only, with the country code, no leading `+` or zeroes, 8 to 15 digits.
+ * Profiles store a Brazilian phone as typed (`(11) 98765-4321`, no country code) and a US one
+ * already as digits with its `1`. So 10 or 11 digits without `+` are read as Brazilian unless
+ * they are an 11-digit number starting with `1` that is not a Brazilian mobile (`1X9...`). A
+ * wrong guess only hashes a number that matches no one.
+ */
+export function normalizeAdsPhone(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  let digits = trimmed.replace(/\D/g, '');
+  if (!trimmed.startsWith('+')) {
+    digits = digits.replace(/^0+/, '');
+    const usLike = digits.length === 11 && digits[0] === '1' && !/^1[1-9]9/.test(digits);
+    if ((digits.length === 10 || digits.length === 11) && !usLike) digits = `55${digits}`;
+  }
+  digits = digits.replace(/^0+/, '');
+  return digits.length >= 8 && digits.length <= 15 ? digits : null;
+}
+
+/** OpenAI: lowercase, no whitespace or ASCII punctuation, accents kept. */
+export function normalizeAdsName(raw: string | null | undefined): string | null {
+  const v = raw
+    ?.toLowerCase()
+    .replace(/[\s!-/:-@[-`{-~]/g, '')
+    .trim();
+  return v || null;
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The SDK's `init` `user` object, or null when there is nothing to send or no WebCrypto. */
+export async function hashOpenAiAdsIdentity(who: OpenAiAdsIdentity): Promise<HashedUser | null> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  const words = (who.name ?? '').trim().split(/\s+/).filter(Boolean);
+  const plain: Array<[keyof HashedUser, string | null]> = [
+    ['email_sha256', normalizeAdsEmail(who.email)],
+    ['phone_number_sha256', normalizeAdsPhone(who.phone)],
+    ['external_id_sha256', who.externalId?.trim() || null],
+    ['first_name_sha256', words.length ? normalizeAdsName(words[0]) : null],
+    ['last_name_sha256', words.length > 1 ? normalizeAdsName(words[words.length - 1]) : null],
+  ];
+  const user: HashedUser = {};
+  for (const [key, value] of plain) {
+    if (value) user[key] = await sha256Hex(value);
+  }
+  return Object.keys(user).length ? user : null;
 }
 
 /**
  * Sends a ChatGPT ads conversion event. A no-op without marketing consent; loads the pixel first
  * when the idle load has not fired yet.
+ *
+ * The person's hashed email, phone, name and user id go with it (OpenAI's "advanced matching",
+ * done by us with only their own data): `opts.identity` when given (signup, before a session
+ * exists), else the signed-in identity from setOpenAiAdsIdentity. `opts.eventId` is the
+ * deduplication key OpenAI pairs with a Conversions API event of the same name; it goes out as
+ * its SHA-256 hex, so the server side must send `sha256(eventId)` as the event `id`.
  */
-export function trackOpenAiAdsEvent(event: OpenAiAdsEvent): void {
+export function trackOpenAiAdsEvent(
+  event: OpenAiAdsEvent,
+  opts?: { identity?: OpenAiAdsIdentity; eventId?: string },
+): void {
   if (!OPENAI_PIXEL_ID || getConsent()?.marketing !== true) return;
   loadOpenAiAds();
-  oaiq('measure', event.name, event.data);
+  const stillConsented = () => !revoked && getConsent()?.marketing === true;
+  const who = opts?.identity ?? identity;
+  // Only the ambient (signed-in) identity can go stale mid-hash; an explicit one is the caller's.
+  const generation = opts?.identity ? null : identityGeneration;
+  if (!who && !opts?.eventId) {
+    oaiq('measure', event.name, event.data);
+    return;
+  }
+  void (async () => {
+    let user: HashedUser | null = null;
+    let eventId: string | null = null;
+    try {
+      if (who) user = await hashOpenAiAdsIdentity(who);
+      // Hashed too: the raw key can carry our user id, which the privacy policy says only goes
+      // out hashed. A Conversions API event reproduces it with the same SHA-256.
+      if (opts?.eventId && typeof crypto !== 'undefined' && crypto.subtle) {
+        eventId = await sha256Hex(opts.eventId);
+      }
+    } catch {
+      user = null;
+      eventId = null;
+    }
+    if (!stillConsented()) return;
+    // Signed out or switched account while hashing: never hand the SDK the previous person.
+    if (generation !== null && generation !== identityGeneration) user = null;
+    const key = user ? JSON.stringify(user) : null;
+    // User data is request-scoped in the SDK: `init` again with the full user, then measure.
+    if (user && key !== sentUserKey) {
+      oaiq('init', initOptions(user));
+      sentUserKey = key;
+    }
+    if (eventId) oaiq('measure', event.name, event.data, { event_id: eventId });
+    else oaiq('measure', event.name, event.data);
+  })();
 }

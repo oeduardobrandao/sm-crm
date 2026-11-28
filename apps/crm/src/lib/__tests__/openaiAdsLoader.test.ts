@@ -174,4 +174,115 @@ describe('openaiAdsLoader', () => {
       { type: 'plan_enrollment', amount: 9700, currency: 'BRL' },
     ]);
   });
+
+  describe("advanced matching with the person's own data", () => {
+    const IDENTITY = {
+      email: '  Test@Example.com ',
+      phone: '(11) 98765-4321',
+      name: "José  O'Connor",
+      externalId: 'user-1',
+    };
+    const HASHED = {
+      email_sha256: '973dfe463ec85785f5f95af5ba3906eedb2d931c24e69824a89ea65dba4e813b',
+      phone_number_sha256: '029c7290f14c4516673508635f0519db95f7daf42057fd0e4ad1de84c5408a66',
+      external_id_sha256: 'c6c289e49e9c05b2145860387b73bcb18df43fb09a1e4a4a9713c76c88bb541b',
+      first_name_sha256: 'd994e1d001886fe5b45b1267bd1fa2b752ac50742579bd3dad7b2a2aa0ed6866',
+      last_name_sha256: '7a0fbfdf40cbeb97429bdb88f512cecd27f0d44b7e57986ab578423bb61936ac',
+    };
+    // sha256('registration:user-1')
+    const REG_ID_SHA256 = '16c7402314f0c8581bddf1721df87c85fc97873a3241d91890502e0ab8bfacd8';
+    const flush = () => new Promise((r) => setTimeout(r, 100));
+
+    it('normalizes phones the way OpenAI documents, reading 10/11 bare digits as Brazilian', async () => {
+      const { normalizeAdsPhone } = await import('../openaiAdsLoader');
+      expect(normalizeAdsPhone('(11) 98765-4321')).toBe('5511987654321');
+      expect(normalizeAdsPhone('11987654321')).toBe('5511987654321');
+      expect(normalizeAdsPhone('(21) 3456-7890')).toBe('552134567890');
+      expect(normalizeAdsPhone('+55 11 98765-4321')).toBe('5511987654321');
+      // US numbers are stored as digits with their country code (setupHelpers).
+      expect(normalizeAdsPhone('14155552671')).toBe('14155552671');
+      expect(normalizeAdsPhone('+1 (415) 555-2671')).toBe('14155552671');
+      expect(normalizeAdsPhone('123')).toBeNull();
+      expect(normalizeAdsPhone('')).toBeNull();
+    });
+
+    it('normalizes names: lowercase, no spaces or ASCII punctuation, accents kept', async () => {
+      const { normalizeAdsName } = await import('../openaiAdsLoader');
+      expect(normalizeAdsName("O'Connor")).toBe('oconnor');
+      expect(normalizeAdsName('José')).toBe('josé');
+      expect(normalizeAdsName('Mary Jane')).toBe('maryjane');
+    });
+
+    it('hashes email, phone, id and first/last name to lowercase SHA-256 hex', async () => {
+      const { hashOpenAiAdsIdentity } = await import('../openaiAdsLoader');
+      expect(await hashOpenAiAdsIdentity(IDENTITY)).toEqual(HASHED);
+      expect(await hashOpenAiAdsIdentity({ email: 'no-at-sign' })).toBeNull();
+    });
+
+    it('re-inits with the hashed user, then measures with the event_id', async () => {
+      seedConsent({ marketing: true });
+      const { trackOpenAiAdsEvent } = await import('../openaiAdsLoader');
+      trackOpenAiAdsEvent(
+        { name: 'registration_completed', data: { type: 'customer_action' } },
+        { identity: IDENTITY, eventId: 'registration:user-1' },
+      );
+      const { calls } = readyFrame(frames()[0]);
+      await vi.waitFor(() => expect(calls().at(-1)?.[1]).toBe('registration_completed'));
+      const all = calls();
+      expect(all.slice(-2)).toEqual([
+        ['init', { pixelId: PIXEL_ID, debug: false, user: HASHED }],
+        [
+          'measure',
+          'registration_completed',
+          { type: 'customer_action' },
+          { event_id: REG_ID_SHA256 },
+        ],
+      ]);
+      // Never the plain values.
+      expect(JSON.stringify(all)).not.toMatch(/example\.com|98765|Connor|user-1/i);
+    });
+
+    it('uses the signed-in identity, sends the user once, and clears it on sign-out', async () => {
+      seedConsent({ marketing: true });
+      const { trackOpenAiAdsEvent, setOpenAiAdsIdentity } = await import('../openaiAdsLoader');
+      setOpenAiAdsIdentity(IDENTITY);
+      trackOpenAiAdsEvent({ name: 'checkout_started', data: { type: 'contents' } });
+      const { calls } = readyFrame(frames()[0]);
+      await vi.waitFor(() => expect(calls().at(-1)?.[1]).toBe('checkout_started'));
+      trackOpenAiAdsEvent({ name: 'trial_started', data: { type: 'plan_enrollment' } });
+      await vi.waitFor(() => expect(calls().at(-1)?.[1]).toBe('trial_started'));
+      const inits = calls().filter(([cmd]) => cmd === 'init');
+      expect(inits).toHaveLength(2); // the load's own init + one with the user
+      expect(calls().at(-1)).toEqual(['measure', 'trial_started', { type: 'plan_enrollment' }]);
+      setOpenAiAdsIdentity(null);
+      expect(calls().at(-1)).toEqual(['init', { pixelId: PIXEL_ID, debug: false, user: {} }]);
+    });
+
+    it('drops the event if marketing is revoked while hashing', async () => {
+      seedConsent({ marketing: true });
+      const { trackOpenAiAdsEvent, disableOpenAiAds } = await import('../openaiAdsLoader');
+      trackOpenAiAdsEvent(
+        { name: 'trial_started', data: { type: 'plan_enrollment' } },
+        { identity: IDENTITY },
+      );
+      const { calls } = readyFrame(frames()[0]);
+      disableOpenAiAds();
+      await flush();
+      expect(calls().some(([cmd, name]) => cmd === 'measure' && name === 'trial_started')).toBe(
+        false,
+      );
+      expect(calls().some(([, arg]) => (arg as { user?: unknown })?.user)).toBe(false);
+    });
+
+    it('never sends the previous person when the identity changes while hashing', async () => {
+      seedConsent({ marketing: true });
+      const { trackOpenAiAdsEvent, setOpenAiAdsIdentity } = await import('../openaiAdsLoader');
+      setOpenAiAdsIdentity(IDENTITY);
+      trackOpenAiAdsEvent({ name: 'checkout_started', data: { type: 'contents' } });
+      const { calls } = readyFrame(frames()[0]);
+      setOpenAiAdsIdentity(null);
+      await vi.waitFor(() => expect(calls().at(-1)?.[1]).toBe('checkout_started'));
+      expect(calls().some(([, arg]) => (arg as { user?: unknown })?.user)).toBe(false);
+    });
+  });
 });
