@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Consent } from '../consent';
-import { PENDING_REVOKE_KEY, SYNCED_KEY, syncAdsConsent } from '../adsConsentSync';
+import {
+  PENDING_REVOKE_KEY,
+  REVOKE_RETRY_DELAYS_MS,
+  SYNCED_KEY,
+  resetAdsConsentSyncForTests,
+  syncAdsConsent,
+} from '../adsConsentSync';
 
 const consent = (marketing: boolean): Consent =>
   ({ analytics: false, support: false, marketing, decidedAt: 'x' }) as Consent;
@@ -10,6 +16,7 @@ type Rpc = Args['rpc'];
 
 describe('syncAdsConsent', () => {
   beforeEach(() => {
+    resetAdsConsentSyncForTests();
     localStorage.clear();
     document.cookie = '__oppref=; max-age=0; path=/';
     document.cookie = '__obref=; max-age=0; path=/';
@@ -126,5 +133,70 @@ describe('syncAdsConsent', () => {
     await Promise.all([a, b]);
     expect(order.at(-1)).toBe(false);
     expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
+  });
+
+  describe('failed revoke retry', () => {
+    afterEach(() => {
+      resetAdsConsentSyncForTests();
+      vi.useRealTimers();
+    });
+
+    const flush = async () => {
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    };
+
+    it('retries a failed revoke on a timer within the session, then records it', async () => {
+      vi.useFakeTimers();
+      const rpc = vi
+        .fn<Rpc>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(undefined);
+      await run({ consent: consent(false), prev: { userId: 'u1', marketing: true } }, rpc);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(SYNCED_KEY('u1'))).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(REVOKE_RETRY_DELAYS_MS[0]);
+      await flush();
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(rpc).toHaveBeenLastCalledWith(false, null, null);
+      expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
+
+      await vi.advanceTimersByTimeAsync(REVOKE_RETRY_DELAYS_MS[1] * 10);
+      expect(rpc).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries as soon as the browser comes back online', async () => {
+      vi.useFakeTimers();
+      const rpc = vi
+        .fn<Rpc>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(undefined);
+      await run({ consent: consent(false), prev: { userId: 'u1', marketing: true } }, rpc);
+      window.dispatchEvent(new Event('online'));
+      await flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem(SYNCED_KEY('u1'))).toBe('false');
+    });
+
+    it('stops after the bounded backoff', async () => {
+      vi.useFakeTimers();
+      const rpc = vi.fn<Rpc>().mockRejectedValue(new Error('down'));
+      await run({ consent: consent(false), prev: { userId: 'u1', marketing: true } }, rpc);
+      for (const d of REVOKE_RETRY_DELAYS_MS) {
+        await vi.advanceTimersByTimeAsync(d);
+        await flush();
+      }
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(rpc).toHaveBeenCalledTimes(1 + REVOKE_RETRY_DELAYS_MS.length);
+    });
+
+    it('never retries a failed grant, and a retry never grants', async () => {
+      vi.useFakeTimers();
+      const rpc = vi.fn<Rpc>().mockRejectedValue(new Error('down'));
+      await run({ consent: consent(true), prev: { userId: 'u1', marketing: false } }, rpc);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
   });
 });

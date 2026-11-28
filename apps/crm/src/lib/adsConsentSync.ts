@@ -43,8 +43,59 @@ export interface AdsConsentSyncArgs {
   rpc: Rpc;
 }
 
+let chain: Promise<void> = Promise.resolve();
+let latest: AdsConsentSyncArgs | null = null;
+
+/** Backoff for a failed revoke, in ms. A grant is never retried here: failing leaves "no". */
+export const REVOKE_RETRY_DELAYS_MS = [5_000, 30_000, 120_000, 600_000];
+let revokeAttempt = 0;
+let revokeTimer: ReturnType<typeof setTimeout> | null = null;
+let onlineListener: (() => void) | null = null;
+
+function clearRevokeRetry(): void {
+  revokeAttempt = 0;
+  if (revokeTimer !== null) clearTimeout(revokeTimer);
+  revokeTimer = null;
+  if (onlineListener) window.removeEventListener('online', onlineListener);
+  onlineListener = null;
+}
+
+/** Re-runs the latest arguments as a no-change run, so only an owed revoke can be sent. */
+function retryRevoke(): void {
+  if (revokeTimer !== null) clearTimeout(revokeTimer);
+  revokeTimer = null;
+  if (onlineListener) window.removeEventListener('online', onlineListener);
+  onlineListener = null;
+  if (!latest) return;
+  const marketing = latest.consent ? latest.consent.marketing === true : null;
+  void syncAdsConsent({ ...latest, prev: { userId: latest.userId, marketing } });
+}
+
+/**
+ * A revoke that failed (offline, a 5xx) must not wait for the next boot: the server would keep
+ * sending this session's conversions. Retry on a bounded backoff and as soon as the browser
+ * comes back online.
+ */
+function scheduleRevokeRetry(): void {
+  if (revokeTimer !== null || revokeAttempt >= REVOKE_RETRY_DELAYS_MS.length) return;
+  const delay = REVOKE_RETRY_DELAYS_MS[revokeAttempt];
+  revokeAttempt += 1;
+  revokeTimer = setTimeout(retryRevoke, delay);
+  if (typeof window !== 'undefined' && !onlineListener) {
+    onlineListener = retryRevoke;
+    window.addEventListener('online', onlineListener);
+  }
+}
+
+/** Test hook: forget any scheduled revoke retry. */
+export function resetAdsConsentSyncForTests(): void {
+  clearRevokeRetry();
+  latest = null;
+}
+
 async function run(args: AdsConsentSyncArgs): Promise<void> {
   const { userId, consent, native, prev, rpc } = args;
+  let revoking = false;
   if (native) return;
   const marketing = consent ? consent.marketing === true : null;
 
@@ -61,16 +112,21 @@ async function run(args: AdsConsentSyncArgs): Promise<void> {
 
   try {
     if (read(PENDING_REVOKE_KEY) !== null) {
+      revoking = true;
       await rpc(false, null, null);
       remove(PENDING_REVOKE_KEY);
       write(SYNCED_KEY(userId), 'false');
+      clearRevokeRetry();
+      revoking = false;
     }
     // No stored choice on this device: nothing to say, the server keeps what it has.
     if (marketing === null) return;
     if (marketing === false) {
       if (read(SYNCED_KEY(userId)) === 'false') return;
+      revoking = true;
       await rpc(false, null, null);
       write(SYNCED_KEY(userId), 'false');
+      clearRevokeRetry();
       return;
     }
     // A grant is only ever the signed-in person's own change. A grant made signed out, or one
@@ -81,12 +137,10 @@ async function run(args: AdsConsentSyncArgs): Promise<void> {
       write(SYNCED_KEY(userId), 'true');
     }
   } catch {
-    // Retry on the next run.
+    // A failed revoke retries on a timer; anything else retries on the next run.
+    if (revoking) scheduleRevokeRetry();
   }
 }
-
-let chain: Promise<void> = Promise.resolve();
-let latest: AdsConsentSyncArgs | null = null;
 
 /**
  * Mirrors the browser's marketing consent into the server (`set_ads_consent`), which the
