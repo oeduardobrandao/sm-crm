@@ -4,6 +4,7 @@
  * hashes or response bodies: last_error holds only a short code.
  */
 import { buildCapiEvent, type ClaimedRow } from "../_shared/openai-ads.ts";
+import type { CronFailureDetail } from "../_shared/notify.ts";
 
 export const BATCH_LIMIT = 50;
 export const MAX_ATTEMPTS = 20;
@@ -37,6 +38,45 @@ export interface CapiReport {
   failed: number;
   retried: number;
   deferred: number;
+  /** Rows marked failed in this run, by short code (e.g. http_400, build_error). */
+  failedByCode: Record<string, number>;
+  /** Set when OpenAI answered 401/403: the run stopped and the row went back to pending. */
+  authError?: "http_401" | "http_403";
+}
+
+/** Constant messages so the triage signature dedups across runs. */
+export const AUTH_ERROR_MESSAGE = "openai-capi-cron: OpenAI rejected the API key (401/403)";
+export const FAILED_ROWS_MESSAGE = "openai-capi-cron: conversions marked failed";
+
+/**
+ * Turns a run report into a triage alert, or null when nothing needs attention. Holds only
+ * counts and short codes: never the key, a row id, an event key, a user id, contact data or a hash.
+ */
+export function alertFor(report: CapiReport): CronFailureDetail | null {
+  if (!report.authError && report.failed === 0) return null;
+  const errors: Array<{ error: string }> = [];
+  if (report.authError) errors.push({ error: AUTH_ERROR_MESSAGE });
+  if (report.failed > 0) errors.push({ error: FAILED_ROWS_MESSAGE });
+  return {
+    failed: report.failed,
+    errors,
+    context: {
+      ...(report.authError ? { auth_error: report.authError } : {}),
+      failed_by_code: { ...report.failedByCode },
+      sent: report.sent,
+      retried: report.retried,
+      deferred: report.deferred,
+    },
+  };
+}
+
+function isAuthStatus(status: number): status is 401 | 403 {
+  return status === 401 || status === 403;
+}
+
+function countFailed(report: CapiReport, code: string): void {
+  report.failed++;
+  report.failedByCode[code] = (report.failedByCode[code] ?? 0) + 1;
 }
 
 function backoffMs(attempts: number): number {
@@ -71,7 +111,7 @@ async function release(deps: CapiDeps, rows: ClaimedRow[], report: CapiReport): 
 }
 
 export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
-  const report: CapiReport = { sent: 0, failed: 0, retried: 0, deferred: 0 };
+  const report: CapiReport = { sent: 0, failed: 0, retried: 0, deferred: 0, failedByCode: {} };
   if (!deps.configured) return { ...report, skipped: "not_configured" };
   if (!deps.send) return { ...report, skipped: "switch_off" };
 
@@ -89,7 +129,8 @@ export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
     try {
       const stop = await processRow(deps, row, report);
       if (stop) {
-        // Rate limited: stop and hand the unprocessed claims back instead of waiting out the lease.
+        // Rate limited or key rejected: stop and hand the unprocessed claims back instead of
+        // waiting out the lease (with a bad key every further POST would fail the same way).
         await release(deps, rows.slice(i + 1), report);
         break;
       }
@@ -107,7 +148,7 @@ export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
   return report;
 }
 
-/** Returns true when the run must stop (429). */
+/** Returns true when the run must stop (429, 401, 403). */
 async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): Promise<boolean> {
   if (!(await deps.isGranted(row.user_id))) {
     await deps.mark(row.id, { status: "skipped", last_error: "consent_revoked", claimed_at: null });
@@ -119,7 +160,7 @@ async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): 
     event = await buildCapiEvent(row);
   } catch {
     await deps.mark(row.id, { status: "failed", last_error: "build_error", claimed_at: null });
-    report.failed++;
+    countFailed(report, "build_error");
     return false;
   }
 
@@ -149,11 +190,25 @@ async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): 
     return false;
   }
 
-  const retryable = code !== null || status === 429 || status >= 500;
   const lastError = code ?? `http_${status}`;
+  if (code === null && isAuthStatus(status)) {
+    // A rotated, revoked or mistyped key is an operator problem, not the event's: the row goes
+    // back to pending without spending an attempt, so it retries until the claim's expiry.
+    await deps.mark(row.id, {
+      status: "pending",
+      next_attempt_at: new Date(now.getTime() + backoffMs(row.attempts + 1)).toISOString(),
+      last_error: lastError,
+      claimed_at: null,
+    });
+    report.retried++;
+    report.authError = lastError as "http_401" | "http_403";
+    return true;
+  }
+
+  const retryable = code !== null || status === 429 || status === 408 || status >= 500;
   if (!retryable || attempts >= MAX_ATTEMPTS) {
     await deps.mark(row.id, { status: "failed", attempts, last_error: lastError, claimed_at: null });
-    report.failed++;
+    countFailed(report, lastError);
   } else {
     const wait = (status === 429 ? retryAfterMs(retryAfter, now) : null) ?? backoffMs(attempts);
     await deps.mark(row.id, {

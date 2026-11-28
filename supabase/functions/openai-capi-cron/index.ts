@@ -3,7 +3,7 @@ import { buildCorsHeaders } from "../_shared/cors.ts";
 import { timingSafeEqual } from "../_shared/crypto.ts";
 import { createJsonResponder } from "../_shared/http.ts";
 import { reportCronFailure } from "../_shared/triage.ts";
-import { type CapiDeps, runOpenAiCapiCron } from "./handler.ts";
+import { alertFor, type CapiDeps, runOpenAiCapiCron } from "./handler.ts";
 import type { ClaimedRow } from "../_shared/openai-ads.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -80,6 +80,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
       },
     };
     const result = await runOpenAiCapiCron(deps);
+    // A rejected key or rows marked failed still answer 200 (the run itself worked), but are
+    // logged and triaged. The alert carries counts and short codes only.
+    const alert = alertFor(result);
+    if (alert) {
+      console.error(`[${CRON_NAME}] ${alert.errors?.map((e) => e.error).join("; ")}`, alert.context);
+      await reportCronFailure(svc, CRON_NAME, alert);
+    }
     return json({ success: true, ...result });
   } catch (e) {
     console.error(`[${CRON_NAME}] run failed:`, e instanceof Error ? e.message : String(e));

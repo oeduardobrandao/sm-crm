@@ -1,5 +1,12 @@
 import { assert, assertEquals } from "./assert.ts";
-import { type CapiDeps, runOpenAiCapiCron, type RowPatch } from "../openai-capi-cron/handler.ts";
+import {
+  alertFor,
+  AUTH_ERROR_MESSAGE,
+  type CapiDeps,
+  FAILED_ROWS_MESSAGE,
+  runOpenAiCapiCron,
+  type RowPatch,
+} from "../openai-capi-cron/handler.ts";
 import type { ClaimedRow } from "../_shared/openai-ads.ts";
 
 const NOW = new Date("2026-11-28T12:00:00.000Z");
@@ -245,4 +252,94 @@ Deno.test("build error: failed build_error, never posted", async () => {
   assertEquals(r.failed, 1);
   assertEquals(h.marks[0].patch.last_error, "build_error");
   assertEquals(h.marks[0].patch.status, "failed");
+});
+
+for (const status of [401, 403]) {
+  Deno.test(`${status}: pending without spending an attempt, stops, releases the rest`, async () => {
+    const h = harness([row(1, 2), row(2), row(3)], {
+      post: (b) => {
+        h.posts.push(b);
+        return Promise.resolve({ status, retryAfter: null });
+      },
+    });
+    const r = await runOpenAiCapiCron(h.deps);
+    assertEquals(h.posts.length, 1);
+    assertEquals(h.marks[0], {
+      id: 1,
+      patch: {
+        status: "pending",
+        next_attempt_at: new Date(NOW.getTime() + 8 * 60_000).toISOString(),
+        last_error: `http_${status}`,
+        claimed_at: null,
+      },
+    });
+    assertEquals(h.marks.slice(1), [
+      { id: 2, patch: { status: "pending", claimed_at: null } },
+      { id: 3, patch: { status: "pending", claimed_at: null } },
+    ]);
+    assertEquals(r.failed, 0);
+    assertEquals(r.retried, 1);
+    assertEquals(r.deferred, 2);
+    assertEquals(r.authError, `http_${status}`);
+  });
+
+  Deno.test(`${status} at attempts 19 never fails the row`, async () => {
+    const h = harness([row(1, 19)], { post: () => Promise.resolve({ status, retryAfter: null }) });
+    const r = await runOpenAiCapiCron(h.deps);
+    assertEquals(r.failed, 0);
+    assertEquals(h.marks[0].patch.status, "pending");
+    assertEquals(h.marks[0].patch.attempts, undefined);
+  });
+}
+
+Deno.test("408 is retried, not failed", async () => {
+  const h = harness([row(1)], { post: () => Promise.resolve({ status: 408, retryAfter: null }) });
+  const r = await runOpenAiCapiCron(h.deps);
+  assertEquals(r.failed, 0);
+  assertEquals(h.marks[0].patch.status, "pending");
+  assertEquals(h.marks[0].patch.last_error, "http_408");
+});
+
+Deno.test("alert: none for a clean run", async () => {
+  const h = harness([row(1)]);
+  assertEquals(alertFor(await runOpenAiCapiCron(h.deps)), null);
+  assertEquals(alertFor({ sent: 0, failed: 0, retried: 0, deferred: 0, failedByCode: {}, skipped: "switch_off" }), null);
+});
+
+Deno.test("alert: auth error is reported with a constant message", async () => {
+  const h = harness([row(1), row(2)], { post: () => Promise.resolve({ status: 401, retryAfter: null }) });
+  const alert = alertFor(await runOpenAiCapiCron(h.deps));
+  assert(alert !== null);
+  assertEquals(alert.errors, [{ error: AUTH_ERROR_MESSAGE }]);
+  assertEquals(alert.failed, 0);
+  assertEquals(alert.context?.auth_error, "http_401");
+});
+
+Deno.test("alert: failed rows are counted by code", async () => {
+  let n = 0;
+  const h = harness([row(1), row(2), row(3)], {
+    post: () => Promise.resolve({ status: n++ === 2 ? 200 : 400, retryAfter: null }),
+  });
+  const r = await runOpenAiCapiCron(h.deps);
+  const alert = alertFor(r);
+  assert(alert !== null);
+  assertEquals(alert.errors, [{ error: FAILED_ROWS_MESSAGE }]);
+  assertEquals(alert.failed, 2);
+  assertEquals(alert.context?.failed_by_code, { http_400: 2 });
+  assertEquals(alert.context?.sent, 1);
+});
+
+Deno.test("alert: holds no contact data, ids, event keys or hashes", async () => {
+  const rows = [row(1), row(2)];
+  rows[0].telefone = "+5511999990000";
+  let n = 0;
+  const h = harness(rows, {
+    post: () => Promise.resolve({ status: n++ === 0 ? 400 : 403, retryAfter: null }),
+  });
+  const alert = alertFor(await runOpenAiCapiCron(h.deps));
+  const text = JSON.stringify(alert);
+  for (const needle of ["a@b.co", "Ana", "5511999990000", "registration:", rows[0].user_id, rows[1].user_id]) {
+    assert(!text.includes(needle), `alert leaked ${needle}`);
+  }
+  assert(!/[0-9a-f]{32,}/.test(text), "alert holds a hash");
 });
