@@ -128,8 +128,10 @@ Event keys (the pixel sends `sha256(key)` as `event_id`; the server sends the sa
 | Event | Key | Enqueued by | `user_id` (actor) |
 |---|---|---|---|
 | `registration_completed` | `registration:<user_id>` | AFTER INSERT trigger on `auth.users`, non-invited signups only (same rule as acquisition) | the new user |
-| `trial_started` | `trial:<workspace_id>` | AFTER UPDATE trigger on `workspaces` when `reverse_trial_started_at` goes from null to a value with `auth.uid()` set (i.e. `start_reverse_trial`), same transaction | `auth.uid()` |
+| `trial_started` | `trial:<workspace_id>` | AFTER UPDATE trigger on `workspaces` when `reverse_trial_started_at` goes from null to a value with `auth.uid()` set (i.e. `start_reverse_trial`) and the start is marked as web (`start_reverse_trial(p_source, p_client => 'web')` sets the transaction-local `mesaas.ads_client = 'web'`), same transaction | `auth.uid()` |
 | `subscription_created` | `subscription:<workspace_id>` | AFTER INSERT/UPDATE trigger on `workspace_subscriptions` when a provider subscription id goes from null to a value, in the same transaction as the bind | the new column `workspace_subscriptions.bound_by_user_id`, written in the same statement as the bind: Stripe from `metadata.mesaas_user_id` (set on the Checkout Session by `billing-checkout`), Pagar.me from the authenticated caller |
+
+Trials started in the iOS app are never sent (Apple ATT): the web bundle passes `p_client: 'web'` only when `!isNativeApp()`, and a start without that hint (the app, older bundles, any other value) enqueues nothing, so it fails closed.
 
 - Actor rule (Codex P0): always the person who acted, never a looked-up owner. No actor (an
   admin action, a legacy session without the metadata) → no event.
