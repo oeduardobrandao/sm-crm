@@ -457,3 +457,71 @@ $$;
 
 REVOKE ALL ON FUNCTION public.openai_ads_claim(int) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.openai_ads_claim(int) TO service_role;
+
+-- (8) Exclusão de workspace pelo Admin: ads_consent e openai_ads_events são o
+-- registro de medição de anúncios do usuário, não dado do workspace; o CASCADE
+-- do login apaga as duas. Sem isto admin_delete_workspace_login_deletable as
+-- trata como dado de outro cliente e mantém o login. Corpo igual ao da
+-- 20261208000001, com 'openai_ads_events' na exclusão e 'ads_consent' na lista
+-- de tabelas só do próprio usuário.
+create or replace function public.admin_delete_workspace_login_deletable(
+  p_user uuid,
+  p_conta uuid,
+  p_check_unscoped boolean
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  r record;
+  v_hit boolean;
+begin
+  if exists (select 1 from public.workspace_members where user_id = p_user and workspace_id <> p_conta)
+     or exists (select 1 from public.platform_admins where user_id = p_user) then
+    return false;
+  end if;
+
+  for r in
+    select format('%I.%I', n.nspname, c.relname) as tbl,
+           a.attname::text as usercol,
+           (select w.attname::text from pg_attribute w
+             where w.attrelid = c.oid and w.attnum > 0 and not w.attisdropped
+               and w.attname in ('conta_id', 'workspace_id') and w.atttypid = 'uuid'::regtype
+             order by w.attname limit 1) as wscol,
+           c.relname::text as relname
+      from pg_constraint k
+      join pg_class c on c.oid = k.conrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+     where k.contype = 'f' and k.confdeltype = 'c'
+       and k.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass)
+       and cardinality(k.conkey) = 1
+       and n.nspname = 'public'
+       and c.relname not in ('profiles', 'workspace_members', 'platform_admins', 'openai_ads_events')
+  loop
+    if r.wscol is not null then
+      execute format('select exists (select 1 from %s where %I = $1 and %I is distinct from $2)',
+                     r.tbl, r.usercol, r.wscol)
+        into v_hit using p_user, p_conta;
+    elsif not p_check_unscoped or r.relname in (
+        'banner_dismissals', 'crisp_contacts', 'crisp_sessions', 'kb_video_progress',
+        'loops_contacts', 'notification_email_prefs', 'notification_inapp_prefs',
+        'notification_push_prefs', 'popup_interactions', 'push_devices', 'ads_consent') then
+      v_hit := false;
+    else
+      execute format('select exists (select 1 from %s where %I = $1)', r.tbl, r.usercol)
+        into v_hit using p_user;
+    end if;
+    if v_hit then
+      return false;
+    end if;
+  end loop;
+  return true;
+end;
+$$;
+
+revoke all on function public.admin_delete_workspace_login_deletable(uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.admin_delete_workspace_login_deletable(uuid, uuid, boolean) to service_role;

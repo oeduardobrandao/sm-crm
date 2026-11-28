@@ -220,6 +220,22 @@ begin
   if v_e.status is distinct from 'skipped' or v_e.last_error <> 'no_consent' then
     raise exception 'case 8: event must be skipped/no_consent: %', to_jsonb(v_e);
   end if;
+
+  -- 8b. exclusão de workspace: o registro de anúncios não conta como dado de
+  -- outro workspace (o login continua apagável), mas uma membership real sim.
+  insert into auth.users (id, email) values (v_u6, 'ads6@example.com');
+  select conta_id into v_ws from public.profiles where id = v_u6;
+  insert into public.ads_consent (user_id, granted) values (v_u6, true) on conflict do nothing;
+  insert into public.openai_ads_events (event_key, event_type, user_id, workspace_id)
+    values ('trial:' || v_u6, 'trial_started', v_u6, gen_random_uuid());
+  if not public.admin_delete_workspace_login_deletable(v_u6, v_ws, true) then
+    raise exception 'case 8b: ads rows must not block login deletion';
+  end if;
+  insert into public.workspace_members (workspace_id, user_id, role)
+    values (et_make_workspace('free'), v_u6, 'agent');
+  if public.admin_delete_workspace_login_deletable(v_u6, v_ws, true) then
+    raise exception 'case 8b: a membership elsewhere must still block login deletion';
+  end if;
 end;
 $$;
 
