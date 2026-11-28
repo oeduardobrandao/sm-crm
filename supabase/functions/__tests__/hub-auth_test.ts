@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createHubAuthHandler } from "../hub-auth/handler.ts";
+import { isAppLoginOn } from "../hub-auth/app-actions.ts";
 import { CODE_RE, generateLoginCode, normalizeEmail } from "../hub-auth/logic.ts";
-import { buildLoginCodeEmail } from "../hub-auth/email.ts";
+import { buildAppLoginCodeEmail, buildLoginCodeEmail } from "../hub-auth/email.ts";
 import { sha256Hex } from "../_shared/hub-token.ts";
 
 const NOW = "2026-11-23T12:00:00.000Z";
@@ -28,10 +29,17 @@ interface DbOpts {
   verify?: { data: unknown; error: unknown };
   sessionDelete?: { data: unknown; error: unknown };
   paused?: boolean;
+  appIssue?: { data: unknown; error: unknown };
+  appVerify?: { data: unknown; error: unknown };
+  appHubs?: { data: unknown; error: unknown };
+  appLang?: { data: unknown; error: unknown };
+  /** hub_app_login_issue waits for this before answering. */
+  appIssueGate?: Promise<void>;
 }
 
 function makeDb(opts: DbOpts = {}) {
   const rpcCalls: RpcCall[] = [];
+  const fromCalls: string[] = [];
   const workspace = "workspace" in opts ? opts.workspace : WORKSPACE_ROW;
   const tokenRow = "tokenRow" in opts ? opts.tokenRow : TOKEN_ROW;
   const tokenQuery = {
@@ -41,7 +49,8 @@ function makeDb(opts: DbOpts = {}) {
   };
   return {
     rpcCalls,
-    from: (table: string) => ({
+    fromCalls,
+    from: (table: string) => (fromCalls.push(table), {
       select: () =>
         table === "workspaces"
           ? {
@@ -58,12 +67,22 @@ function makeDb(opts: DbOpts = {}) {
       if (fn === "hub_login_issue") return opts.issue ?? { data: true, error: null };
       if (fn === "hub_login_verify") return opts.verify ?? { data: { ok: true }, error: null };
       if (fn === "hub_session_delete") return opts.sessionDelete ?? { data: null, error: null };
+      if (fn === "hub_app_login_issue") {
+        if (opts.appIssueGate) await opts.appIssueGate;
+        return opts.appIssue ?? { data: true, error: null };
+      }
+      if (fn === "hub_app_login_verify") return opts.appVerify ?? { data: { ok: true }, error: null };
+      if (fn === "hub_app_hubs") {
+        return opts.appHubs ?? { data: { person_email: "ana@h.com", hubs: [] }, error: null };
+      }
+      if (fn === "hub_app_email_lang") return opts.appLang ?? { data: "pt", error: null };
       return { data: null, error: { message: `unexpected rpc ${fn}` } };
     },
   };
 }
 
 type Db = ReturnType<typeof makeDb>;
+type AppSendInput = { to: string; code: string; lang: string };
 type SendInput = {
   to: string;
   code: string;
@@ -77,11 +96,15 @@ function setup(
   opts: DbOpts & {
     rateLimit?: (key: string) => boolean;
     sendCodeEmail?: (input: SendInput) => Promise<void>;
+    sendAppCodeEmail?: (input: AppSendInput) => Promise<void>;
+    /** Value of the HUB_APP_LOGIN secret; defaults to "on" so the app tests run with the switch on. */
+    appLogin?: string | undefined;
   } = {},
 ) {
   const db = makeDb(opts);
   const limits: Array<{ key: string; max: number; win: number }> = [];
   const sent: SendInput[] = [];
+  const appSent: AppSendInput[] = [];
   const deferred: Promise<unknown>[] = [];
   const handler = createHubAuthHandler({
     buildCorsHeaders: () => ({}),
@@ -96,12 +119,16 @@ function setup(
     sendCodeEmail: opts.sendCodeEmail ?? (async (input) => {
       sent.push(input);
     }),
+    sendAppCodeEmail: opts.sendAppCodeEmail ?? (async (input) => {
+      appSent.push(input);
+    }),
     defer: (work) => {
       deferred.push(work);
     },
+    appLoginSwitch: () => ("appLogin" in opts ? opts.appLogin : "on"),
   });
   const flush = () => Promise.all(deferred);
-  return { db, limits, sent, deferred, flush, handler };
+  return { db, limits, sent, appSent, deferred, flush, handler };
 }
 
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -571,3 +598,318 @@ Deno.test("language: missing or unknown workspace language, and an unknown works
   assertEquals(await malformed.json(), { error: "Requisição inválida." });
 });
 
+
+// ---------------------------------------------------------------- app actions
+
+const appReq = (email: unknown) => post({ action: "app_request_code", email });
+const appVerify = (code: unknown, email: unknown = "ana@h.com") =>
+  post({ action: "app_verify_code", email, code });
+const appHubs = (headers: Record<string, string> = { "x-hub-session": SESSION }) =>
+  post({ action: "app_hubs" }, headers);
+const appCalls = (db: Db, fn: string) => db.rpcCalls.filter((c) => c.fn === fn);
+
+async function bytes(res: Response) {
+  return { status: res.status, body: await res.text(), ct: res.headers.get("content-type") };
+}
+
+function silenceErrors<T>(fn: (logged: unknown[][]) => Promise<T>): Promise<T> {
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...args: unknown[]) => logged.push(args);
+  return fn(logged).finally(() => {
+    console.error = orig;
+  });
+}
+
+Deno.test("app_request_code, eligible email: { ok: true }, issue called with normalized email, app email sent through defer", async () => {
+  const t = setup({ appLang: { data: "en", error: null } });
+  const res = await t.handler(appReq(" Ana@H.com "));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true });
+  assertEquals(t.deferred.length, 1);
+  await t.flush();
+  assertEquals(appCalls(t.db, "hub_app_login_issue"), [{
+    fn: "hub_app_login_issue",
+    params: { p_email: "ana@h.com", p_code: CODE },
+  }]);
+  assertEquals(t.appSent, [{ to: "ana@h.com", code: CODE, lang: "en" }]);
+  assertEquals(t.sent.length, 0);
+});
+
+Deno.test("app_request_code, ineligible email: byte-identical status and body, no email", async () => {
+  const listed = setup();
+  const a = await bytes(await listed.handler(appReq("ana@h.com")));
+  await listed.flush();
+  const ineligible = setup({ appIssue: { data: false, error: null } });
+  const b = await bytes(await ineligible.handler(appReq("ninguem@h.com")));
+  await ineligible.flush();
+  assertEquals(b, a);
+  // The issue RPC runs inside defer (timing would leak eligibility): exactly one deferred item
+  // exists for this case too (the next test proves the response does not wait for the RPC).
+  assertEquals(ineligible.deferred.length, 1, "the ineligible case registers one deferred item");
+  assertEquals(listed.deferred.length, 1);
+  assertEquals(appCalls(ineligible.db, "hub_app_login_issue").length, 1);
+  assertEquals(ineligible.appSent.length, 0);
+  assertEquals(appCalls(ineligible.db, "hub_app_email_lang").length, 0, "no lang lookup when nothing is sent");
+});
+
+Deno.test("app_request_code answers without waiting for hub_app_login_issue (it runs inside defer)", async () => {
+  for (const data of [true, false]) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const t = setup({ appIssueGate: gate, appIssue: { data, error: null } });
+    const answered = t.handler(appReq("ana@h.com")).then((r) => r.status);
+    let timer: number | undefined;
+    const winner = await Promise.race([
+      answered,
+      new Promise<string>((r) => (timer = setTimeout(() => r("blocked"), 300))),
+    ]);
+    clearTimeout(timer);
+    assertEquals(winner, 200, "the response waited for the issue RPC");
+    assertEquals(t.deferred.length, 1);
+    release();
+    await t.flush();
+    assertEquals(appCalls(t.db, "hub_app_login_issue").length, 1);
+  }
+});
+
+Deno.test("app_request_code, malformed email: same bytes, no RPC call", async () => {
+  const ok = setup();
+  const a = await bytes(await ok.handler(appReq("ana@h.com")));
+  await ok.flush();
+  for (const bad of ["nope", "", 42, null, undefined, "a@b"]) {
+    const t = setup();
+    const b = await bytes(await t.handler(appReq(bad)));
+    await t.flush();
+    assertEquals(b, a);
+    assertEquals(t.db.rpcCalls.length, 0);
+    assertEquals(t.appSent.length, 0);
+  }
+});
+
+Deno.test("app_request_code, issue RPC error and send failure: same bytes, nothing thrown", async () => {
+  const ok = setup();
+  const a = await bytes(await ok.handler(appReq("ana@h.com")));
+  await ok.flush();
+  await silenceErrors(async (logged) => {
+    const rpcErr = setup({ appIssue: { data: null, error: { code: "42P01", message: `boom ${CODE}` } } });
+    assertEquals(await bytes(await rpcErr.handler(appReq("ana@h.com"))), a);
+    await rpcErr.flush();
+    assertEquals(rpcErr.appSent.length, 0);
+
+    const sendErr = setup({ sendAppCodeEmail: () => Promise.reject(new Error(`resend ${CODE}`)) });
+    assertEquals(await bytes(await sendErr.handler(appReq("ana@h.com"))), a);
+    await sendErr.flush();
+
+    const langErr = setup({ appLang: { data: null, error: { code: "XX000", message: "x" } } });
+    assertEquals(await bytes(await langErr.handler(appReq("ana@h.com"))), a);
+    await langErr.flush();
+    assertEquals(langErr.appSent, [{ to: "ana@h.com", code: CODE, lang: "pt" }], "lang failure falls back to pt");
+
+    const text = JSON.stringify(logged);
+    assert(!text.includes(CODE), "the code never reaches a log call");
+    assert(!text.includes("ana@h.com"));
+  });
+});
+
+Deno.test("app_request_code needs no workspace or token and never calls resolveHubToken", async () => {
+  const t = setup({ workspace: null, tokenRow: null });
+  const res = await t.handler(appReq("ana@h.com"));
+  assertEquals(res.status, 200);
+  await t.flush();
+  assertEquals(t.db.fromCalls, [], "no workspace or token table read");
+  assertEquals(t.appSent.length, 1);
+});
+
+Deno.test("app_request_code: IP limit then email limit answer 429; the IP limit is debited before the email is read", async () => {
+  const byIp = setup({ rateLimit: (k) => !k.startsWith("hub-app-req:ip:") });
+  const r1 = await byIp.handler(appReq("not an email"));
+  assertEquals(r1.status, 429);
+  assertEquals(byIp.limits, [{ key: `hub-app-req:ip:${IP}`, max: 20, win: 3600 }]);
+  assertEquals(byIp.db.rpcCalls.length, 0);
+
+  const byEmail = setup({ rateLimit: (k) => !k.startsWith("hub-app-req:email:") });
+  const r2 = await byEmail.handler(appReq("Ana@H.com"));
+  assertEquals(r2.status, 429);
+  assertEquals(byEmail.limits, [
+    { key: `hub-app-req:ip:${IP}`, max: 20, win: 3600 },
+    { key: "hub-app-req:email:ana@h.com", max: 5, win: 3600 },
+  ]);
+  assertEquals(byEmail.deferred.length, 0);
+  assertEquals(byEmail.db.rpcCalls.length, 0);
+});
+
+Deno.test("app_verify_code, right code: 200 { ok: true, session } and the RPC got sha256Hex(session)", async () => {
+  const t = setup();
+  const res = await t.handler(appVerify(CODE, " Ana@H.com "));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true, session: SESSION });
+  assertEquals(appCalls(t.db, "hub_app_login_verify"), [{
+    fn: "hub_app_login_verify",
+    params: { p_email: "ana@h.com", p_code: CODE, p_session_hash: await sha256Hex(SESSION) },
+  }]);
+  assertEquals(t.limits, [{ key: `hub-app-verify:ip:${IP}`, max: 10, win: 600 }]);
+  assertEquals(t.db.fromCalls, []);
+});
+
+Deno.test("app_verify_code, wrong code and bad shape (5 digits, letters): 200 { ok: false }, no session key", async () => {
+  const wrong = setup({ appVerify: { data: { ok: false }, error: null } });
+  const r = await wrong.handler(appVerify(CODE));
+  assertEquals(r.status, 200);
+  assertEquals(await r.text(), JSON.stringify({ ok: false }));
+  assertEquals(appCalls(wrong.db, "hub_app_login_verify").length, 1);
+
+  for (const [code, email] of [["12345", "ana@h.com"], ["12345a", "ana@h.com"], [123456, "ana@h.com"], [null, "ana@h.com"], [CODE, "nope"]]) {
+    const t = setup();
+    const res = await t.handler(appVerify(code, email));
+    assertEquals(res.status, 200);
+    assertEquals(await res.text(), JSON.stringify({ ok: false }));
+    assertEquals(t.db.rpcCalls.length, 0, "no RPC for a bad shape");
+  }
+
+  const limited = setup({ rateLimit: () => false });
+  assertEquals((await limited.handler(appVerify(CODE))).status, 429);
+});
+
+Deno.test("app_verify_code, RPC error: 500 generic, nothing about the code in the log arguments", async () => {
+  await silenceErrors(async (logged) => {
+    const t = setup({ appVerify: { data: null, error: { code: "XX000", message: `bad ${CODE} ${SESSION}`, details: CODE } } });
+    const res = await t.handler(appVerify(CODE));
+    assertEquals(res.status, 500);
+    assertEquals(await res.json(), { error: "Erro interno." });
+    const text = JSON.stringify(logged);
+    assert(logged.length > 0);
+    assert(!text.includes(CODE) && !text.includes(SESSION) && !text.includes(await sha256Hex(SESSION)));
+    assert(!text.includes("ana@h.com"));
+  });
+});
+
+Deno.test("app_hubs, valid session: returns the RPC's object unchanged", async () => {
+  const payload = { person_email: "ana@h.com", hubs: [{ cliente_id: 1, state: "open", token: "t" }] };
+  const t = setup({ appHubs: { data: payload, error: null } });
+  const res = await t.handler(appHubs());
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), payload);
+  assertEquals(appCalls(t.db, "hub_app_hubs"), [{
+    fn: "hub_app_hubs",
+    params: { p_session_hash: await sha256Hex(SESSION) },
+  }]);
+});
+
+Deno.test("app_hubs, no header / header over 200 chars / RPC null: 401 login_required; with a header the hub-badsession limit is debited", async () => {
+  const none = setup();
+  const r1 = await none.handler(appHubs({}));
+  assertEquals(r1.status, 401);
+  assertEquals((await r1.json()).code, "login_required");
+  assertEquals(none.limits, []);
+  assertEquals(none.db.rpcCalls.length, 0);
+
+  const long = setup();
+  const r2 = await long.handler(appHubs({ "x-hub-session": "a".repeat(201) }));
+  assertEquals(r2.status, 401);
+  assertEquals(long.db.rpcCalls.length, 0);
+  assertEquals(long.limits, [{ key: `hub-badsession:${IP}`, max: 30, win: 600 }]);
+
+  const nul = setup({ appHubs: { data: null, error: null } });
+  const r3 = await nul.handler(appHubs());
+  assertEquals(r3.status, 401);
+  assertEquals((await r3.json()).code, "login_required");
+  assertEquals(nul.limits, [{ key: `hub-badsession:${IP}`, max: 30, win: 600 }]);
+
+  const limited = setup({ appHubs: { data: null, error: null }, rateLimit: () => false });
+  assertEquals((await limited.handler(appHubs())).status, 429);
+
+  await silenceErrors(async () => {
+    const err = setup({ appHubs: { data: null, error: { code: "XX000", message: "x" } } });
+    assertEquals((await err.handler(appHubs())).status, 500);
+  });
+});
+
+Deno.test("the three web actions still require workspace and token", async () => {
+  for (const action of ["request_code", "verify_code"]) {
+    const t = setup();
+    const res = await t.handler(post({ action, email: "ana@h.com", code: CODE }));
+    assertEquals(res.status, 400, action);
+    assertEquals(t.db.rpcCalls.length, 0);
+  }
+  const t = setup();
+  assertEquals((await t.handler(post({ action: "bogus" }))).status, 400);
+  assertEquals((await t.handler(post({ action: "logout" }))).status, 200);
+});
+
+Deno.test("buildAppLoginCodeEmail: subject and body say Mesaas Hub, contain the code, name no agency, pt and en", () => {
+  for (const lang of ["pt", "en"] as const) {
+    const { subject, html } = buildAppLoginCodeEmail({ code: "123456", lang });
+    assertEquals(subject, lang === "pt" ? "Seu código do Mesaas Hub" : "Your Mesaas Hub code");
+    assert(!subject.includes("123456"));
+    assert(html.includes("Mesaas Hub"));
+    assert(html.includes("123456"));
+    assert(!html.includes("Agência Sol"));
+    assert(!html.includes("—"), "no em dashes");
+    assert(!html.includes("portal da"), "not the agency-branded copy");
+  }
+  assert(buildAppLoginCodeEmail({ code: "1", lang: "pt" }).html.includes("10 minutos"));
+  assert(buildAppLoginCodeEmail({ code: "1", lang: "en" }).html.includes("10 minutes"));
+});
+
+Deno.test("isAppLoginOn: only the exact value on enables the app login", () => {
+  assertEquals(isAppLoginOn("on"), true);
+  for (const v of [undefined, "", "off", "ON", "On", "true", "1", " on", "on "]) assertEquals(isAppLoginOn(v), false, String(v));
+});
+
+const OFF_VALUES: Array<string | undefined> = [undefined, "off", "ON", "true", ""];
+
+Deno.test("HUB_APP_LOGIN off: app_request_code answers the same bytes, no limit, no RPC, no defer, no email", async () => {
+  const on = setup();
+  const a = await bytes(await on.handler(appReq("ana@h.com")));
+  await on.flush();
+  for (const appLogin of OFF_VALUES) {
+    const t = setup({ appLogin });
+    const b = await bytes(await t.handler(appReq("ana@h.com")));
+    await t.flush();
+    assertEquals(b, a, String(appLogin));
+    assertEquals(t.limits, [], "no rate-limit debit");
+    assertEquals(t.db.rpcCalls.length, 0);
+    assertEquals(t.deferred.length, 0);
+    assertEquals(t.appSent.length, 0);
+  }
+});
+
+Deno.test("HUB_APP_LOGIN off: app_verify_code answers { ok: false }, no limit, no RPC", async () => {
+  for (const appLogin of OFF_VALUES) {
+    const t = setup({ appLogin });
+    const res = await t.handler(appVerify(CODE));
+    assertEquals(res.status, 200, String(appLogin));
+    assertEquals(await res.text(), JSON.stringify({ ok: false }));
+    assertEquals(t.limits, []);
+    assertEquals(t.db.rpcCalls.length, 0);
+  }
+});
+
+Deno.test("HUB_APP_LOGIN off: app_hubs answers the login_required 401, no RPC, no hub-badsession debit", async () => {
+  const none = setup();
+  const expected = await bytes(await none.handler(appHubs({})));
+  for (const appLogin of OFF_VALUES) {
+    const t = setup({ appLogin });
+    const res = await t.handler(appHubs());
+    const b = await bytes(res);
+    assertEquals(b.status, 401, String(appLogin));
+    assertEquals(JSON.parse(b.body).code, "login_required");
+    assertEquals(b, expected, "same bytes as a missing session");
+    assertEquals(t.limits, []);
+    assertEquals(t.db.rpcCalls.length, 0);
+  }
+});
+
+Deno.test("HUB_APP_LOGIN off does not affect the web actions", async () => {
+  const t = setup({ appLogin: undefined });
+  const res = await t.handler(reqCode("marina@clinica.com"));
+  assertEquals(res.status, 200);
+  await t.flush();
+  assertEquals(issueCalls(t.db).length, 1);
+  assertEquals(t.sent.length, 1);
+  const v = setup({ appLogin: "off" });
+  assertEquals((await v.handler(verify(CODE))).status, 200);
+  const l = setup({ appLogin: "off" });
+  assertEquals((await l.handler(post({ action: "logout" }))).status, 200);
+});

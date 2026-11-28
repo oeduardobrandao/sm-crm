@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
+  HUB_APP_HEADER,
   hubAccessDenied,
   resolveHubAccess,
   sha256Hex,
@@ -280,6 +281,64 @@ Deno.test("not paused -> normal access", async () => {
   const { db } = makeDb({ paused: false });
   const r = await resolveHubAccess(db, req(), TOKEN, NOW);
   assert(r.ok);
+});
+
+const appReq = (value: string, session?: string) => {
+  const headers: Record<string, string> = { [HUB_APP_HEADER]: value };
+  if (session !== undefined) headers["x-hub-session"] = session;
+  return new Request("http://x", { headers });
+};
+
+Deno.test("x-hub-app: 1, switch off, no session: login_required", async () => {
+  const { db } = makeDb();
+  assertEquals(await resolveHubAccess(db, appReq("1"), TOKEN, NOW), { ok: false, reason: "login_required" });
+});
+
+Deno.test("x-hub-app: 1, switch off, valid session of a listed person: ok with that person, requireLogin false", async () => {
+  const { db } = makeDb({ access: { require_login: false, person: PERSON } });
+  const r = await resolveHubAccess(db, appReq("1", "abc"), TOKEN, NOW);
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.person, PERSON);
+    assertEquals(r.requireLogin, false);
+  }
+});
+
+Deno.test("x-hub-app: 1, valid session of someone not on this client: login_required", async () => {
+  const { db } = makeDb({ access: { require_login: false, person: null } });
+  assertEquals(await resolveHubAccess(db, appReq("1", "other"), TOKEN, NOW), { ok: false, reason: "login_required" });
+});
+
+Deno.test("no x-hub-app header, switch off, no session: ok, person null (web unchanged)", async () => {
+  const { db } = makeDb();
+  const r = await resolveHubAccess(db, req(), TOKEN, NOW);
+  assert(r.ok);
+  if (r.ok) {
+    assertEquals(r.person, null);
+    assertEquals(r.requireLogin, false);
+  }
+});
+
+Deno.test("x-hub-app values '0', 'true', '' and '2': not app mode", async () => {
+  for (const v of ["0", "true", "", "2"]) {
+    const { db } = makeDb();
+    const r = await resolveHubAccess(db, appReq(v), TOKEN, NOW);
+    assert(r.ok, `value ${JSON.stringify(v)}`);
+    if (r.ok) assertEquals(r.person, null);
+  }
+});
+
+Deno.test("x-hub-app: 1 on a paused workspace: still paused, not login_required", async () => {
+  const { db } = makeDb({ paused: true, agencyName: "Agência Sol" });
+  assertEquals(
+    await resolveHubAccess(db, appReq("1"), TOKEN, NOW),
+    { ok: false, reason: "paused", agencyName: "Agência Sol" },
+  );
+});
+
+Deno.test("CORS allows x-hub-app", () => {
+  const h = buildCorsHeaders(new Request("http://x"))["Access-Control-Allow-Headers"];
+  assert(h.endsWith(", x-hub-session, x-hub-app"));
 });
 
 Deno.test("cors allows the x-hub-session header", () => {

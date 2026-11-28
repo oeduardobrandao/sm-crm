@@ -1,0 +1,786 @@
+# Mesaas Hub: the client app for iPhone and iPad (phase 2)
+
+**Date:** 2026-11-27
+**Status:** draft for the owner's review. Decisions marked "decided" came from the owner in
+conversation; everything marked "my call" is a proposal he can overturn.
+**Builds on:** `docs/superpowers/specs/2026-11-23-hub-client-login-design.md` (phase 1, shipped in
+#868, hardened in #894).
+
+## Intent and why
+
+Agencies keep asking for an app their clients can install. Phase 1 gave Hub clients an identity
+(people per client, email code, `x-hub-session`). Phase 2 uses it: one generic App Store app,
+**Mesaas Hub**, where a client's person logs in, opens their Hub and gets push notifications.
+Push is the point. Today the only automatic nudge is a batched digest email to one address per
+client.
+
+The app must also **feel like an iPhone app**. The owner rejected the web Hub's look for it and
+asked for the native iOS idiom the staff app already has (system type, grouped lists, large
+titles, a floating tab bar, sheets). That makes the app's own screens the largest part of this
+work. Mockups: https://claude.ai/artifact/7CMvHdNXKj65n2dsQ1YudZ (the earlier events table and the
+web banner mockup are no longer on that page; sections 6 and 9 here describe them).
+
+## What the owner decided
+
+- A **separate App Store app**, not a client mode inside the staff app.
+- It is called **Mesaas Hub**.
+- **Every client-facing event pushes** (the list is in "Push events").
+- Available on **every plan that has the Hub**. No new plan flag.
+- Login is **required in the app** (decided in phase 1).
+- A client whose people list is empty: **the client's own email (`clientes.email`) is added
+  automatically** (section 1, "The client's own email").
+- A report pushes **when its email to the client is sent**, not when it is generated.
+- The app has a **native iOS look and feel, like the staff app**, not the web Hub's look. He
+  approved the mockups' direction (2026-11-27).
+- **Every screen is native in the first release** (2026-11-28): the six sections under Mais are
+  rebuilt before submission, not shipped as restyled web pages and rebuilt later.
+
+## Goals
+
+1. A person on any client's people list installs Mesaas Hub, logs in with email + 6-digit code,
+   and reaches their Hub with no link. For a client with an empty list, the client's own email
+   can log in and becomes the first person.
+2. A person whose email is on several clients picks which Hub to open and can switch.
+3. Each client-facing event sends a push to every person on that client's list who has the app,
+   and a tap opens the item.
+4. Each person can turn kinds of push off.
+5. Removing a person in the CRM ends their app access and their push on the next request.
+6. The staff app, the web Hub link and the digest email keep working exactly as today.
+7. Inside the app, every screen a client uses weekly (Início, Aprovações, a post, Postagens,
+   Mensagens, the menu, Ajustes) is built with the staff app's phone kit (`@mesaas/ios-kit`) and reads as iOS.
+
+## Non-goals
+
+- Android (nothing here blocks it: `platform` column, provider-neutral sender).
+- Universal links. A tapped Hub link keeps opening in Safari. Reason: the digest email goes to
+  `clientes.email`, which is not on the list when the agency curated one without it, and that
+  person would land in an app they cannot log in to.
+- Login with Google or Apple. Email code only, which also keeps Sign in with Apple optional.
+- A numeric app badge (see "Badge").
+- An in-app notification inbox. A push that was missed is found in the Hub itself.
+- Per-person permissions, a plan flag, or changes to who receives client emails.
+- Any change to the staff app's binary.
+- Any change to how the web Hub looks in a browser. The native screens exist only in app mode.
+- The agency's Hub customisation (fonts, surface, radius, card style, the classic and pauta
+  looks) inside the app. In the app whitelabel is the agency's **logo and brand colour** (my
+  call).
+- A theme switch in the app. It follows the phone's light or dark setting (my call).
+
+## Anti-goals
+
+- A push that reveals a client's data to someone no longer on the list.
+- A Hub token inside a push payload or in device logs.
+- Staff push slowing down or breaking because client push shares its code path.
+- An app-only login path that is weaker than the web one (enumeration, unlimited guesses).
+
+## Constraints found in the code
+
+- `hub-auth` only has `request_code`, `verify_code`, `logout`, and the first two need a
+  workspace and token. `hub_login_codes.cliente_id` is `NOT NULL` and the daily cap
+  (`_hub_login_capped`) is per (client, email). A login with no link has no client, so it needs
+  its own code storage and cap. (Phase 1's note that phase 2 needs no schema change was wrong on
+  this point.)
+- The Hub router has no route without `/:workspace/hub/:token`; `vercel.json` has no catch-all.
+- The browser session is stored per link (`mesaas:hub-session:<token>`). `hub_sessions` itself is
+  keyed by email, so one server session already works for every Hub that email is on.
+- `apps/hub` has no native detection and loads `@vercel/analytics`.
+- The staff app's phone kit is the package **`packages/ios-kit`** (`@mesaas/ios-kit`:
+  `GroupedList`, `LargeTitleHeader`, `SegmentedControl`, `BottomSheet`, `ActionSheet`,
+  `BottomActionBar`, `FormRow`, `SwipeRow`, `PickerSheet`, `PhoneConfirmSheet`,
+  `PhoneFiltersSheet`, ..., with `ios-kit.css`). The CRM and the Admin already alias it;
+  `apps/crm/src/components/mobile/*` are one-line re-exports. Two pieces are **not** in the
+  package and are CRM-only: `PhoneNavBar` and `PhonePageHeader` (they import CRM layout context
+  and default to `/dashboard`), and the tab bar (`MobileNav.tsx`, `.mobile-nav-glass`, whose
+  rules and tokens sit under the phone media query on `.app-container`).
+- Kit tokens are on the `.phone-kit` class, dark under `[data-theme='dark'] .phone-kit`. Kit
+  sheets and menus portal to `<body>`. The Hub's `useTheme` sets `data-theme` on `.hub-root`,
+  not on the document root, has no `matchMedia`, reads and writes `localStorage['hub-theme']`,
+  and `HubShell` applies the agency's `default_appearance`. So today neither dark mode nor an
+  inline colour on the shell would reach a kit sheet.
+- In the kit, fills (primary buttons, the on state of a switch, the sender's chat bubble, the
+  send button) use `--phone-ink` / `--phone-on-ink`. `--phone-accent` (CRM yellow) is only
+  badges, focus rings and bar charts.
+- The kit hard-codes a few Portuguese labels ("Fechar", "Cancelar", "Limpar", "Buscar").
+- `handleLoginRequired` (`apps/hub/src/queries.ts`) clears the stored session on any Hub call's
+  `login_required`.
+- `PostDetailDialog.tsx` holds the approve, ajuste, edit-suggestion, media-note and reference
+  logic as inline state (about 1,100 lines), not as reusable hooks.
+- `HubShell` is the route element: it owns bootstrap, the paused, invalid and inactive screens,
+  `HubLogin`, the font loader, `PoweredByMesaas` and the `--hub-*` style.
+- `PostagensPage` has no calendar view (the calendar lives on Home). The Material tab in
+  Aprovações has no flag: it shows when requests exist.
+- The Hub has two looks today (`classic`, `pauta`) plus agency customisation, all resolved in
+  `HubShell` by `resolveHubTheme`. `readablePrimary` in `packages/hub-theme` only darkens.
+- `MensagensPage` already receives `author_name` per message; the shell already has the two
+  badge counts (pending approvals, unread messages).
+- Staff push (`push_devices`, `notification_push_prefs`, `claim_notification_pushes`,
+  `notification-push-cron`) is tied to `auth.users` and the `notifications` table. Clients are in
+  neither. `_shared/apns.ts` is reusable: `createApnsClient(config)` takes the bundle ID.
+- The APNs key (`APNS_KEY_ID`, team scoped) can sign for any bundle ID of the team.
+- Linha editorial, material requests, briefing questions and reports have **no event row** today;
+  `post_status_events` is written best-effort (failures swallowed) and misses a post inserted
+  directly in a status. There is no single place to read "something happened for this client".
+- Capacitor allows one `capacitor.config.ts` per project and generates
+  `ios/App/App/capacitor.config.json` from it.
+- `MesaasNativePlugin.swift` hard-codes the Keychain service `br.com.mesaas.app`;
+  `MainViewController` paints CRM background colours; `Info.plist` usage strings name CRM features.
+- `Permissions-Policy` on Hub routes allows the microphone (briefing audio) and blocks `camera`
+  for `getUserMedia`. File inputs (photo library, "Take Photo") do not go through that policy,
+  but in a WKWebView they need the plist usage strings.
+
+## Approaches
+
+### Shell
+
+- **A. Separate Capacitor project `apps/mobile-hub` (chosen, my call).** Own
+  `capacitor.config.ts` (`appId: br.com.mesaas.hub`, `server.url` = the app entry), own Xcode
+  project, icon, splash, plist and entitlements. Nothing in the staff app's project changes, so
+  its releases carry no risk from this work. Cost: the native plugin exists twice.
+- **B. Second target in `apps/mobile/ios/App.xcodeproj`.** One project, shared Swift files. But
+  the Capacitor CLI writes one `capacitor.config.json`, so the second target needs a hand-kept
+  config and a build phase that fights `cap sync`, and every edit touches the shipped app's
+  project file. Rejected.
+- **C. Fully native app.** Rewrites every Hub screen. Rejected: the Hub is whitelabelled web UI
+  that ships daily.
+
+The duplicated plugin is a trimmed copy (below). Moving both apps to one local Swift package is a
+follow-up, not part of this spec, because it changes the staff app.
+
+### The app's screens
+
+- **A. A second, app-only layout of the Hub, built with the staff app's phone kit (chosen by
+  the owner).** The same routes, queries and mutations; different page components and a
+  different shell when in app mode. The web Hub is untouched.
+- **B. The web Hub as it is, inside the shell.** What this spec assumed before. Rejected by the
+  owner: it reads as a website.
+- **C. Restyle the web Hub for everyone to look native.** One UI to maintain, but it removes the
+  agency customisation agencies pay for and changes a shipped product. Rejected.
+
+How the Hub gets the kit (my call): the Hub adds the same `@mesaas/ios-kit` alias the CRM and
+Admin have and imports `ios-kit.css` in the app chunk. The package is not modified in the first
+release except for one additive change: optional label props (or a labels provider) so the four
+hard-coded Portuguese strings can be passed in English; defaults stay as they are, so the CRM
+and Admin render the same. The nav bar and the tab bar are **Hub-local** components
+(`HubNavBar`, `HubTabBar`) styled in `hub-app.css`; they copy the staff app's look and do not
+reuse CRM class names (`phoneShellCss.test.ts` reviews Hub class names).
+
+### Push pipeline
+
+- **A. A client-side pipeline of its own (chosen, my call):** an outbox table of client events,
+  its own device and preference tables, its own claim RPC and its own cron function, reusing
+  only `_shared/apns.ts`. Staff push is untouched.
+- **B. Extend `notifications` / `push_devices` with a nullable user and a hub identity.** Every
+  staff RPC, RLS policy, badge count and the acesso-por-cliente rules would need a second
+  branch. Rejected: high risk to a working feature for little reuse.
+- **C. No outbox; the cron scans each source table with cursors, like the digest.** Seven
+  sources, seven cursors, and no per-event dedupe. Rejected.
+
+### Where login lives
+
+- **A. New actions on `hub-auth` (chosen).** It is already the one `hub-*` function allowed to
+  skip `resolveHubAccess` (`hub-access-structural_test.ts`), and it owns codes and sessions.
+- **B. A new `hub-app-auth` function.** Would need a second exemption in the structural test and
+  duplicates the rate-limit and email code. Rejected.
+
+## Design
+
+### 1. Login without a link (`hub-auth`)
+
+Three new actions. None takes a workspace or token.
+
+| Action | Input | Answer |
+| --- | --- | --- |
+| `app_request_code` | `email` | Always `{ ok: true }` |
+| `app_verify_code` | `email`, `code` | `{ ok: true, session }` or `{ ok: false }` |
+| `app_hubs` | `x-hub-session` header | `{ person_email, hubs: [...] }` or 401 `login_required` |
+
+- **Eligibility:** an email may get a code only if it has at least one `hub_client_people` row
+  whose client is `ativo` in a workspace with `feature_hub_portal`. An ineligible or unknown
+  email gets the same `{ ok: true }` and no email, so the answer never reveals who is on a list.
+  An address that qualifies under "The client's own email" below is eligible too, before any row
+  exists for it.
+- **Codes:** new table `hub_app_login_codes` (same columns as `hub_login_codes` minus
+  `cliente_id`), service role only. Same rules as the web: 10 minutes, 5 attempts per code,
+  hash + salt, a new code retires the old one.
+- **Limits:** 5 requests per hour per email and per IP (`rate_limit_log`, as the web does), and a
+  **daily cap of 20 attempts per email** counted in `hub_app_login_codes`, answered exactly like
+  a wrong code. Same accepted trade-off as #894: someone who knows an email can lock that
+  person's app login, silently, for 24 hours at a time.
+- **Email:** the code email is not agency-branded (there is no single agency). Subject and body
+  say "Mesaas Hub". Tag `type=hub_app_login_code`, added to `_shared/email-classify.ts`
+  (`EMAIL_TYPES`). Language: `pt` unless every workspace the email belongs to is `en`.
+- **Session:** `app_verify_code` inserts a normal `hub_sessions` row (90 days). Nothing marks it
+  as an app session; it is the same kind of session the web creates.
+- **`app_hubs`:** one entry per (workspace, client) the session's email is on:
+  `{ cliente_id, client_name, workspace_name, workspace_slug, token, brand_color, logo_url,
+  state }`. `state` is `open`, `paused` (`hub_workspace_paused`) or `unavailable` (no active,
+  unexpired `client_hub_tokens` row, client not `ativo`, or `feature_hub_portal` off). `token` is
+  only present for `open` and `paused`. When a client has several valid tokens, the newest. A bad
+  or expired session answers 401 `login_required` and debits `hub-badsession:<ip>`.
+- **Session renewal:** nothing new. `hub_session_touch` already pushes `expires_at` to 90 days
+  from now, at most once a day, and `hub-bootstrap` calls it. `app_hubs` calls it too, so a
+  person who only ever opens the app from a push still renews. An app left unopened for 90 days
+  logs out and its devices go with the session.
+
+#### The client's own email (owner's decision; the mechanics are my call)
+
+A client with an empty people list would have nobody able to log in. So the client's own email
+is added as the first person, **when that address proves itself by logging in to the app**, not
+by a backfill. `clientes.email` is written by the form, the import, the MCP and lead conversion
+and it changes; adding at login needs no trigger chasing those writers and creates no rows for
+clients who never open the app.
+
+- **Qualifies:** the client is `ativo` in a workspace with `feature_hub_portal`; its
+  `hub_client_people` list is **empty**; `lower(btrim(clientes.email))` is one valid address by
+  the same regex `hub_people_add` uses (empty, invalid or several addresses in the field do not
+  qualify); and that address differs from the client's marker (below).
+- **Empty list means "Exigir login" is off** (`no_people` and `last_person` already guarantee
+  it), so the web link behaves exactly as before. A client with any person on its list is never
+  touched: the agency curated that list.
+- **Write path:** a service-role RPC `hub_app_claim_client_email(p_email)`, called by
+  `app_verify_code` after the code checks out and by `app_hubs` (so a session that already
+  exists picks up a client created later). Per qualifying client it takes the same
+  `hub_people:<cliente>` advisory lock as the CRM RPCs, re-checks the rule under the lock,
+  inserts the person (`nome` = `clientes.nome` cut to 80, `created_by` null,
+  `auto_added = true`), sets the marker and writes `audit_log` (`hub_people.auto_add`, null
+  actor, same metadata as `hub_people.add`). Two concurrent logins add one row.
+- **Marker, so removal sticks:** new column `hub_client_settings.auto_added_email text`, set to
+  the address when it is added. The upsert that sets it never touches `require_login`. If the
+  agency removes that person, the list is empty again but the address equals the marker, so it
+  is **not** added back (goal 5). If the agency later changes `clientes.email` to a different
+  address, that new address qualifies once.
+- **New column** `hub_client_people.auto_added boolean not null default false`, returned by
+  `hub_people_list`. Once added, the row is an ordinary person: the agency can rename or remove
+  it, and can turn "Exigir login" on with it.
+- **CRM ("Quem pode entrar", client Hub section):** an auto-added person carries the label
+  "Adicionado automaticamente (e-mail do cliente)". With an empty list the section says which
+  case applies: "O e-mail do cliente (<email>) pode entrar no app Mesaas Hub. Adicione outras
+  pessoas abaixo." when the address qualifies, otherwise "Ninguém pode entrar no app ainda." with
+  the add button.
+- **Cost the owner accepted:** that address is often a shared mailbox, and whoever reads it can
+  now open the client's Hub in the app without the agency adding them.
+- The lookup needs an index on the normalised `clientes.email`; the builder picks its form.
+
+### 2. App mode and the app entry
+
+**App mode** is one predicate, `isHubAppMode()` in `apps/hub/src/app/mode.ts`, true when either:
+
+- the page runs in the Capacitor shell (`window.Capacitor?.isNativePlatform()`), or
+- the browser tab entered through `/hub/app` (a flag in `sessionStorage`, set only by that route).
+
+The second case exists so the app can be developed, tested and shown to App Review in a
+browser. A normal Hub link never sets the flag. Everything below hangs on this one predicate:
+the UI variant, the session storage, the `x-hub-app` header, analytics off, and the redirects.
+The two cases differ only where a native API is needed (Keychain, push, share sheet, calendar),
+which check `isNativePlatform()` themselves.
+
+New route `/hub/app` in `apps/hub/src/router.tsx`, with a `vercel.json` rewrite to
+`/hub/index.html` and the same `noindex` + `Permissions-Policy` headers as Hub routes. The
+builder confirms the path does not collide with the Hub's static assets under `/hub/`; if it
+does, use `/hub-app`. Nothing links to it from the web.
+
+`mode.ts` and the session helpers are tiny and imported statically (`api.ts`, `hubSession.ts`
+and `main.tsx` need them). Everything else in app mode (entry screens, shell, native pages, the
+kit, `hub-app.css`) lives under `apps/hub/src/app/ui/` and is loaded as lazy chunks, so a normal
+Hub link downloads none of it.
+
+Entry screens, kit-built, neutral (ink tint, no agency colour yet):
+
+- **Entrar:** app mark, title, one email field, "Continuar".
+- **Código:** six digit boxes, numeric keypad, `autocomplete="one-time-code"`. The sixth digit
+  submits; there is no button. "Reenviar código em m:ss", then "Reenviar código".
+- **Seus Hubs:** large title, one grouped-list row per entry of `app_hubs` (avatar or logo,
+  client name, agency name, chevron). `paused` and `unavailable` rows sit in a second group
+  "Indisponível", disabled, with a footer line. **No pending count on the rows in v1**
+  (`app_hubs` has no such field; the mockup's badge is struck). With exactly one `open` Hub
+  this screen is skipped. A gear button opens Ajustes.
+- **Acesso removido:** an email that is on no list any more sees "Seu acesso foi removido" and
+  "Sair".
+
+### 3. What app mode changes under the UI
+
+- **One session for the whole app.** In app mode `getHubSession` / `setHubSession` /
+  `clearHubSession` ignore the link and use a single value: the Keychain (through the native
+  plugin, with an in-memory copy read once at boot) in the shell, one `localStorage` key
+  (`mesaas:hub-app-session`) in a browser. The per-link rules of #894 stay as they are outside
+  app mode.
+- **Login is always required, checked by the server.** In app mode every request to a `hub-*`
+  function carries `x-hub-app: 1` (added to the allowed headers in `_shared/cors.ts`).
+  `resolveHubAccess` treats a request with that header as if the client had "Exigir login" on:
+  no person for this client means `login_required`, whatever the switch says. This is what
+  makes goal 5 true for a client whose switch is off. The header is not a security boundary
+  (leaving it out gives the open link the agency chose to allow); it makes the app's own
+  requests authoritative.
+- **What `login_required` does:** in app mode `handleLoginRequired` must **not** clear the
+  session (today it does, which with one app-wide session would log the person out of every
+  Hub). Instead the shell refetches `app_hubs`. A 401 there means the session is gone: clear it
+  and show Entrar. Otherwise only this Hub was lost: go to "Seus Hubs" and keep the session. It
+  never shows the per-link web login.
+- **Navigation:** only the app origin renders in the web view (Capacitor `allowNavigation`);
+  everything else opens outside. In app mode any route that is not `/hub/app` or a Hub the
+  session can open redirects to `/hub/app`.
+- **Off in app mode:** `@vercel/analytics`, and any cookie or consent banner. The builder greps
+  the Hub for other third-party loaders. This keeps the App Store privacy answers at "no
+  tracking".
+- **Boot order (shell):** the Keychain bridge is asynchronous and `getHubSession` is
+  synchronous, so `main.tsx` awaits the Keychain read before mounting the router and before
+  `prefetchHubShell` (which today fires first and would go out without a session). A push tap
+  that arrives before that, or during a silent-update reload, is kept in `sessionStorage` and
+  consumed once the router is up.
+- **Downloads in the shell (a known failure of the staff app, designed in from the start).** In
+  Capacitor an `<a download>`, a blob URL and a `target="_blank"` file link do nothing, with no
+  error, and `navigator.share` with fetched blobs proved unreliable for video. The staff app's
+  fix, verified on a real iPhone, is the only path the Hub app uses: the plugin's `shareFiles`
+  receives **https URLs and file names**, downloads them natively to a temp folder and opens the
+  share sheet (Salvar vídeo, Salvar em Arquivos, AirDrop). No file bytes cross the JS bridge, so
+  there is no `shareData`/base64 method. One Hub helper, `app/saveFile.ts`
+  (`saveFiles(items: {url, filename}[])`), is the single entry: shell → `shareFiles`; browser at
+  `/hub/app` → today's web behaviour. Every download in the app goes through it:
+
+  | Download | Today on the web | In the app |
+  | --- | --- | --- |
+  | Post media, one or several (`lib/geralDownload.ts`, `PostDownloadButton`, `GeralDownload`) | blob download, zip for several, or `navigator.share` on iOS Safari | `saveFiles` with every media URL, one item each, named by `downloadFileName`; no zip. The caption is not a file: "Copiar legenda" stays its own action. |
+  | Report PDF (`Relatorios`, `RelatorioView`) | signed URL in a synthetic `<a download>` | `saveFiles` with the signed URL, named `relatorio-<mês>.pdf` |
+  | Brand files (`MarcaPage`) | `<a download target="_blank">` | `saveFiles` with `file_url` and the file's name |
+  | Agenda `.ics` (`downloadAgendaIcs`) | blob download | `addCalendarEvent` (no file) |
+  | Links inside pages and messages | `target="_blank"` | the plugin's `openUrl` (Safari), never a download |
+
+  Rules: the helper shows progress on the button while the native download runs, a toast on
+  failure, and treats a dismissed share sheet as cancelled, not as an error. `Info.plist` carries
+  `NSPhotoLibraryAddUsageDescription` (without it "Salvar vídeo" crashes). A structural test
+  fails on `.download =`, `download` attributes, `createObjectURL` used for saving and
+  `target="_blank"` on file URLs anywhere under `src/app/`. PR 10's device checklist, a release
+  gate, saves each of: a photo, a video over 100 MB, a carousel, a report PDF and a brand file
+  on a real iPhone and a real iPad, and confirms each lands in Fotos or Arquivos.
+- **Needs a real-device check (not verifiable in code):** briefing and ideia audio
+  (`getUserMedia` in `packages/ui/AudioRecorder`), attaching photos from a file input, and each
+  `_blank` link.
+
+### 3a. The app's look
+
+- **Kit and tokens.** Screens are composed from `@mesaas/ios-kit` plus the Hub-local nav bar and
+  tab bar. The app root carries both `hub-root` (so the shared content components listed in section 3b keep
+  working) and `phone-kit`. System font, the kit's sizes, radii and colours. No Fraunces, no
+  Instrument Sans (the Google Fonts link in `index.html` and the font loader are skipped in app
+  mode), no `hub-card` in native screens, and nothing fixed inside a `hub-fade-up` wrapper.
+- **Tint = the agency's brand colour, applied to fills.** With a brand colour, the app sets
+  `--hub-app-tint` and `--hub-app-on-tint` on `document.documentElement` (so body portals
+  inherit them) and `hub-app.css` maps, on `.phone-kit`, `--phone-ink`, `--phone-on-ink`,
+  `--phone-accent` and `--phone-on-accent` to them. That tints primary buttons, switches, the
+  client's chat bubble, the send button, counts and focus rings in one place. The active tab
+  and text links use the tint through `hub-app.css` rules. Before the builder relies on this,
+  they grep every `--phone-ink` use in `ios-kit.css` and confirm none is body text; any that is
+  gets an explicit override back to the label colour. Light: `readablePrimary(brand)`. Dark: a
+  new `readableOnDark(brand)` in `packages/hub-theme` that lightens toward white in 10% steps
+  until 4.5:1 against the kit's dark cell colour. No brand colour, or the entry screens: the
+  kit's own ink.
+- **Agency mark:** the workspace logo (or its initial on the tint) with the agency name, at the
+  left of the header bar on tab roots.
+- **Light and dark follow the phone.** App mode does not use the Hub's stored preference or the
+  agency's `default_appearance`, and shows no toggle. A small app-mode hook reads
+  `matchMedia('(prefers-color-scheme: dark)')`, listens for changes, and sets `data-theme` on
+  **`document.documentElement`** (so the kit's dark tokens reach portalled sheets) as well as on
+  `.hub-root`. It never writes `localStorage['hub-theme']`. Outside app mode `useTheme` is
+  unchanged.
+- **Looks:** `classic`, `pauta` and the agency's `hub_theme` are ignored in app mode.
+- **i18n:** every new string in `pt` and `en` in the Hub catalogs; the kit's four labels are
+  passed through the new props.
+- **iPad and wide windows:** content in a centred 680px column, tab bar capped at 420px, sheets
+  at 680px. The staff app's caps are touch-only CSS on `.app-container`, so `hub-app.css`
+  states these caps itself, for any width.
+- **Stylesheet:** `apps/hub/src/app/ui/hub-app.css`, imported by the app shell chunk after the
+  CRM sheets and `ios-kit.css`. Nothing in it may match outside the app shell root or
+  `.phone-kit`. The content mapping of `--hub-*` (section 3b) is set where it beats
+  `HubShell`'s own `--hub-*` style (same element, applied after, or `HubShell` skips its style
+  in app mode).
+
+### 3b. The app shell and screens
+
+`HubShell` stays the route element and keeps owning bootstrap. In app mode it renders
+`HubAppShell` in place of `HubSidebar` + `HubMobileNav` (never rendered there), skips the font
+loader and `PoweredByMesaas`, and maps its states to app screens: **paused** is a kit screen
+"Portal pausado" with the agency name and "Trocar de Hub"; **invalid or inactive** goes to
+"Seus Hubs"; **login required** follows section 3 and never renders `HubLogin`. `HubAppShell`
+owns the tab bar, the tint, the theme hook and safe-area padding.
+
+**Tab bar** (floating glass pill, as the staff app's): Início, Aprovações, Postagens, Mensagens,
+Mais. Mensagens only with `feature_mensagens`; without it there are four tabs. Badges: pending
+approvals and unread messages, from the counts the shell already has. The bar hides on pushed
+screens that have their own bottom bar or composer.
+
+**Native in v1** (kit-built page components under `apps/hub/src/app/pages/`, using the existing
+queries and mutations; **no new `hub-*` endpoints** for any of them):
+
+| Screen | Route (unchanged) | What it shows |
+| --- | --- | --- |
+| Início | `/` | Large title "Olá, <primeiro nome>" using the **logged-in person's** first name (app mode always has one), with the client name under it. Group **"Precisa de você"**: posts awaiting approval (count), open material requests, the next shared agenda event if it starts within 48 hours (a client-side filter over what `HomeAgenda`'s query returns); each row only when it has something, from data Home already loads (`pendingCount`, `MaterialBanner`'s query, `HomeAgenda`'s query); the whole group is replaced by "Tudo em dia" when empty. Two tiles: posts this month, approval rate. Group **"Próximas publicações"**: the next five posts (cover, title, date, type, status). Connected accounts under it; a tap opens Desempenho as a pushed native screen (see "Sections under Mais"). |
+| Aprovações | `/aprovacoes` | Large title, segmented control Posts / Linha editorial / Material (the existing three tabs, their `?aba=` values and their existing visibility rules: Linha editorial by its feature, Material when requests exist). Posts: one card per post (media, date and network, two lines of caption, "Pedir ajuste" and "Aprovar"). Linha editorial and Material: the existing tab content rebuilt as grouped lists. |
+| Post | `/aprovacoes/:postId`, `/postagens/:postId` | A **pushed screen**, not a dialog: nav bar with back and share, swipeable media with page dots, caption (per-platform captions as a segmented control when present), a group with date, network, comments and history as rows that push or open sheets, and a `BottomActionBar` with the two actions when the post awaits the client. "Pedir ajuste" opens a sheet with the existing reason chips and text field. See "Post screen" below for the rest. |
+| Postagens | `/postagens` | Large title, the existing filters as a `PhoneFiltersSheet`, the stories rail, a three-column grid; a tap pushes Post. No calendar view in v1 (the web page has none either; Início's "Próximas publicações" covers what is coming). |
+| Mensagens | `/mensagens` | Chat bubbles (agency left with the author's name, the client right in the tint), day separators, a composer pinned above the home indicator; the tab bar is hidden here. |
+| Mais | `/mais` (new, app mode only) | Grouped list of the remaining sections the workspace has (Agenda, Relatórios, Ideias, Briefing, Marca, Páginas), then "Trocar de Hub" (only with more than one Hub) and "Ajustes". Plain rows: **no values on the right in v1** (the mockup's "Amanhã" and "2 novas perguntas" are struck; nothing loads them today). |
+| Ajustes | `/hub/app/ajustes` (its own `vercel.json` rewrite) | Group "Avisos" with one switch per push type group (section 8), footer "Valem só para você, em todos os seus Hubs."; privacy policy; "Excluir meus dados" (shows the privacy address); "Sair" with the email under it. |
+
+**Post screen (my calls).** The logic in `PostDetailDialog` is **extracted into hooks**
+(approve, request ajuste, comments, edit suggestion, references, media notes) that both the web
+dialog and the app screen use. This edits a shipped web component, so it is a refactor with no
+behaviour change, done as its own first commit of PR 4 with the dialog's existing tests passing
+untouched. Duplicating about 1,100 lines was the alternative and is rejected. Everything on the
+screen is native in the first release: media pager, captions, approve, ajuste, comments,
+history, share and download in PR 4; and, in PR 9, the three heavier pieces: pinned media notes
+(a full-screen media viewer with pins, a tap on the media opens a sheet to write the note), the
+edit-suggestion editor (a pushed screen with the text field and the existing diff shown under
+it), and attaching references (a sheet with the photo library, files and link rows). Between
+PR 4 and PR 9 those three open the existing web component; nothing is released in between.
+
+**Sections under Mais: all native in the first release (owner's decision).** Agenda,
+Relatórios, Ideias, Briefing, Marca, Páginas and Desempenho are rebuilt with the kit before the
+app is submitted. No web-styled screen ships. Same routes, same queries, mutations and
+endpoints, same feature rules as the web pages; **no new `hub-*` endpoints**. Where a web page
+holds its logic inline, the logic is first extracted into a hook that both the web page and the
+app screen use, as a no-behaviour-change commit with the page's existing tests passing
+untouched (the same rule as the Post screen).
+
+| Section | App screens | Shared logic to extract first |
+| --- | --- | --- |
+| Agenda (`/agenda`, only with `feature_agenda`) | List: large title, `GroupedList` grouped by day, "Próximos" then a collapsible "Anteriores (n)", "Carregar mais" as the last row. Row: time, title, response badge. A tap pushes **Evento**: date and time, place, description, "Entrar na reunião" when there is a link, a `BottomActionBar` with "Não vou" and "Confirmar"; as on the web, both stay after an answer, the chosen one shown selected and disabled, so the other changes the answer. Nav bar "Mais" opens an `ActionSheet`: "Pedir para remarcar", "Adicionar ao calendário" (shell: `addCalendarEvent`; browser: the `.ics`), "Abrir no Google Agenda", and "Cancelar pedido" when a reschedule is pending. "Pedir para remarcar" is a sheet with the system date and time inputs (no time for all-day events) and the optional message (1,000 characters). `?ocorrencia=` pushes Evento directly. | `useAgendaList` (the merge, sort and past/future split in `AgendaPage`) and `useAgendaActions` (the three mutations wired in `AgendaCard`, the validation in `RemarcarDialog`). `agenda/formatar.ts` is used as is. |
+| Briefing (`/briefing`) | Large title. More than one briefing: a `PickerSheet` opened from the nav bar title. Sections as a horizontally scrolling segmented row. Each question is a cell group: the question, a multi-line field with the saving / saved / error label under it, then the audio row (player, transcription status, "Tentar novamente", remove) and "Gravar áudio" when `feature_briefing_audio` is on and recording is supported. | `useBriefingAnswer` out of `QuestionItem` (about 200 lines: 800 ms debounce, abort of the superseded save, flush before audio, server reconciliation, `useUnsavedWork`) and `useBriefingGroups` (tab and section grouping). |
+| Relatórios (`/relatorios`, `/relatorios/:month`, `/relatorios/doc/:docId`) | List: `GroupedList` by year; row with month, "Pronto" / "Em preparação", chevron when it can be opened. A tap pushes the **report viewer**: nav bar with the month and a share / "Baixar PDF" button (shell: share sheet; legacy reports only, as today). The report itself is content (see below). | `useReportPdf` (the PDF download duplicated in `Relatorios` and `RelatorioView`, now with an error toast instead of failing silently in the app) and one `formatMonth`. |
+| Ideias (`/ideias`) | List: large title, "+" in the nav bar, one cell per idea (title, two lines of description, status badge, "Solicitação" or "Sugestão da agência" tag, thumbnail count). A tap pushes **Ideia**: description, links, image grid (a tap opens the full-screen viewer), audio row, the agency's comment, reactions read-only with names in a sheet. When the idea is the client's and still editable: nav bar "Editar" and, in an `ActionSheet`, "Excluir" with a `PhoneConfirmSheet` (the web page deletes with no confirmation; the app adds one) and errors as toasts (the web page uses `alert`). **Nova ideia / Editar** is a full-height sheet: Tipo as a segmented control, título, descrição, link rows, images (up to 10), audio. | `useIdeiaForm` out of the modal (about 220 lines: pending images and audio, validation, create then audio then images, retry after a partial failure), `useIdeiaImages` and `useIdeiaAudio` out of the card blocks. |
+| Marca (`/marca`) | `GroupedList`: logo (a tap opens the full-screen viewer), "Cores" rows with swatch and hex (a tap copies), "Fontes" rows, "Arquivos" rows that download (shell: share sheet). Read-only, as today. | None. |
+| Páginas (`/paginas`, `/paginas/:pageId`) | List: `GroupedList` of page titles. A tap pushes the page under the nav bar with its title. The page body is content (see below). | None. |
+| Desempenho (pushed from Início's connected accounts) | Platform as a segmented control (Instagram / TikTok, as today), period as a `PickerSheet`, KPI tiles, the existing chart components (`DashboardCharts`) inside kit cells, top posts or videos as a horizontal row, "Reconexão necessária" as a footer note. Uses `hubDashboardQuery` with the same key as Início. | None expected; the builder extracts whatever `DashboardSection` holds inline. |
+
+**Content the app shows but does not redraw (my call).** Four things are documents or media
+controls, not app chrome, and are reused as components inside native screens, with system type
+and kit colours through the content mapping below:
+
+- the report block document (`packages/report-blocks`, `BlockRenderer`) and the legacy report
+  HTML in its sandboxed iframe;
+- page bodies (`RichTextTiptap` read-only, `react-markdown` blocks);
+- `AudioRecorder` and `AudioPlayer` from `packages/ui`;
+- the chart components in Desempenho (`DashboardCharts` and the three chart files it loads).
+
+Redrawing an agency's report or page natively is not possible (they are free-form documents),
+and the audio and chart components carry device behaviour worth keeping in one place. They are
+the only web-built pieces in the app; everything around them is the kit.
+
+**Hub-local app components (the kit has none of these).** `HubNavBar`, `HubTabBar`, and a
+full-screen `HubMediaViewer` (pinch, swipe between items, close) used by Post, Ideias and
+Marca. Toasts use the Hub's existing toaster. Everything else named in the tables
+(`GroupedList`, `SegmentedControl`, `BottomSheet`, `ActionSheet`, `PickerSheet`,
+`PhoneConfirmSheet`, `PhoneFiltersSheet`, `BottomActionBar`, `FormRow`, `ChipRow`) is exported
+by `@mesaas/ios-kit` today.
+
+**Content mapping.** Inside the app shell the `--hub-*` variables are mapped to the kit's tokens
+(ground, cell, label colours, separators, 16px radius, no card shadow) and the display and body
+fonts to the system font, so the four content components above match the screen they sit in.
+No page-level `hub-card` layout is rendered in the app.
+
+**Rules for every app screen:**
+
+- A deep link or push tap that opens a pushed screen cold (no history) gets a back button that
+  goes to the screen's parent tab (Post → Aprovações or Postagens by route; a Mais section →
+  Mais).
+- A push for a section the workspace no longer has (Mensagens or Agenda turned off) opens
+  Início.
+- Any composer or form with unsent text (ajuste, message, briefing answer) calls
+  `useUnsavedWork`; uploads are wrapped in `trackUnsavedWork`. Never `useBlocker`.
+- Fixed bars and sheets pad with `env(safe-area-inset-*)`.
+- Kit patterns only: lists are `GroupedList`, choices are `ActionSheet` or `PickerSheet`,
+  confirmations are `PhoneConfirmSheet`. No Radix dropdowns or centred modals in native screens.
+
+### 4. The shell: `apps/mobile-hub`
+
+- Capacitor 8, same plugin versions as `apps/mobile` (push-notifications, splash-screen,
+  status-bar, keyboard). `appId` **`br.com.mesaas.hub`** (permanent once submitted), `appName`
+  "Mesaas Hub", `server.url` = `${MESAAS_HUB_APP_URL ?? 'https://www.mesaas.com.br'}/hub/app`,
+  `allowNavigation` = the host and the apex, `errorPath` = an `offline.html` in pt-BR.
+- iOS 16.2 minimum, SPM, team `44NSTUX8J9`, iPhone + iPad, same orientations as the staff app.
+- Native plugin `MesaasHubNative`: a trimmed copy of `MesaasNativePlugin.swift` with
+  `keychainGet/Set/Remove` (service = the bundle identifier, wiped on first launch after
+  install), `deviceInfo` (push environment, app version), `openSettings`, `openUrl`,
+  `shareFiles`, `addCalendarEvent`.
+- `MainViewController`: registers the plugin, back/forward swipe on, link preview off, neutral
+  background: the kit's ground colours (`#f2f2f7` light, `#0a0c0f` dark), so launch does not
+  flash.
+- `Info.plist`: usage strings written for the Hub (photo library add, camera and photo library
+  for attaching references, microphone for briefing audio, calendars), 
+  `ITSAppUsesNonExemptEncryption = false`. Entitlement `aps-environment`.
+- Own icon and splash. The icon must not look like the staff app's (the designer's call; the
+  builder ships a placeholder that is clearly different).
+- `README.md` with the sync, archive and upload recipe copied from the staff app's and adjusted.
+
+### 5. Push: data model
+
+All new tables are service-role only (`REVOKE ALL FROM PUBLIC, anon, authenticated`), written
+only by the functions below.
+
+**`hub_push_devices`**: `id`, `session_hash` (FK `hub_sessions.token_hash` **ON DELETE
+CASCADE**), `email`, `token` (unique), `platform` (`ios` | `android`), `environment` (`sandbox` |
+`production`), `app_version`, `created_at`, `last_seen_at`, `disabled_at`.
+The cascade covers the end of a **session**: logout, expiry, the orphan cleanup, and removing a
+person from their last client (`hub_people_remove` deletes the sessions of an email that is on
+no list any more). It does **not** cover removal from one client of several: that person keeps
+the session and the device, on purpose, for their other Hubs. Removal from one client is
+enforced elsewhere: push recipients are resolved from `hub_client_people` at send time (section
+7), `app_hubs` stops listing the Hub, and the server gate in section 3 refuses its requests.
+
+**`hub_push_prefs`**: `email`, `type`, `enabled`, `updated_at`, PK `(email, type)`. Overrides
+only: no row means on. Per person across all their Hubs (my call; per-Hub switches are more
+screens for little gain). `type = '__all__'` pauses everything.
+
+**`hub_client_events`** (the outbox): `id`, `conta_id`, `cliente_id` (FK `clientes` ON DELETE
+CASCADE), `type`, `ref_id` (text), `dedupe_key` (unique), `payload` (jsonb: only what the push
+text needs, such as a post title), `created_at`, `pushed_at`. Index on `created_at` where
+`pushed_at is null`. Retention: the push migration recreates `hub_login_cleanup()` (the hourly
+`hub-login-cleanup` job) with one more statement, `DELETE FROM hub_client_events WHERE
+created_at < now() - interval '7 days'`. Nothing reads an event after its 15-minute claim window,
+so the delete has no ordering concern; if the job is ever unscheduled the table only grows.
+
+Because it is a new child of `clientes`, it goes into `CLIENTE_CASCADE_CHILDREN`
+(`data-import`), gets its exemption comment in `99_acesso_por_cliente_drift.sql` (service-role
+only, no policy), and `hub_push_devices` / `hub_push_prefs` go into the unscoped-tables list in
+`20261208000001_admin_delete_workspace.sql`'s successor.
+
+### 6. Push events
+
+Writers are database triggers (or the named RPC), never application code, so the CRM, the MCP
+and imports all produce events. Every writer is wrapped so that a failure to insert the event
+never fails the business write (same stance as `record_post_status_event`).
+
+| Type | Fires when | Written by | Opens |
+| --- | --- | --- | --- |
+| `post_approval` | a post's status changes to `enviado_cliente` | trigger on `workflow_posts`, `AFTER UPDATE OF status`, only when the status really changed | `aprovacoes/:postId` |
+| `post_published` | a post's status changes to `postado` and `published_at` is null or within the last 24 hours | same trigger | `postagens/:postId` |
+| `linha_sent` | a linha editorial is sent (`linha_editorial_enviar`) | trigger on `linhas_editoriais` when `rodada` increases | `aprovacoes?aba=linha` |
+| `message` | the agency writes to the client: a `mensagens` row or a `post_approvals` comment with `is_workspace_user = true`, or a `post_media_note_replies` row with `author_kind = 'team'` on a note with `visibility = 'client'` (the three things the Hub's unread counter counts) | insert triggers on those three tables | `mensagens`, or the post |
+| `material_request` | a material request is opened (insert) or reopened (update of `opened_at`), status `aberto` | insert-or-update trigger on `post_material_requests` | `aprovacoes?aba=material&pedido=:postId` |
+| `briefing_question` | new briefing questions are added | insert trigger on `hub_briefing_questions` | `briefing` |
+| `agenda_event` | a shared event is created, changed, cancelled, or a reschedule is answered | inside `agenda_cliente_enfileirar`, only on the client branch (`p_cliente` not null; the guest branch writes nothing) | `agenda?ocorrencia=:id` (the earliest occurrence of the call) |
+| `agenda_reminder` | a shared occurrence starts in 24 hours | the cron (below), deduped by occurrence + start | `agenda?ocorrencia=:id` |
+| `report_ready` | the report's email to the client is sent (the automatic one from `report-worker` or the manual "enviar" in `instagram-analytics`) | trigger on `analytics_reports`, `AFTER UPDATE OF last_emailed_at`, when the value changes to non-null **and `auth.uid()` is null** | `relatorios/:month` |
+
+Notes:
+
+- **Inserts never push (my call).** The post trigger fires on status updates only. A post
+  inserted straight into `enviado_cliente` or `postado` (the data import does this for history)
+  produces no event, which matches `post_status_events` and the digest today. The 24-hour guard
+  on `published_at` covers a manual status change on an old post.
+- **A re-send pushes again.** `enviado_cliente → correcao → enviado_cliente` is a new request to
+  the client. So `dedupe_key` carries the moment, not just the status:
+  `<type>:<ref_id>:<transition timestamp>` for posts, `linha:<id>:<rodada>`,
+  `material:<post_id>:<opened_at>`, `msg:<table>:<row id>`, `briefing:<row id>`,
+  `agenda:<evento_id>:<timestamp>`. The key only guards against the same write firing twice.
+- **A message about a post the client cannot see does not push.** `hub-posts` hides approvals
+  and notes of posts that were never sent to the client. The claim applies the same rule to
+  `message` events that point at a post: the post's status is client-visible, or it has a past
+  `enviado_cliente` row in `post_status_events`. (The rule is always true for `post_approval`
+  and `post_published`, so those need no check.)
+- **An agency comment on a linha editorial does not push in v1.** It is not in the Hub's unread
+  counter either. My call.
+- **Agenda reminder, a correction:** earlier in the conversation I said reminders would follow the
+  event's existing reminder time. No such thing exists for clients (`agenda_lembretes` is staff
+  only; clients only get the digest). So: one push 24 hours before a shared occurrence. My call.
+  It has its own query and does **not** reuse `agenda_cliente_lembretes_pendentes` (that one is
+  the digest's: a 1 to 48 hour window, unanswered only, with its own `lembrado_inicio` marker)
+  and never reads or writes the email's marker. The rule:
+  - Candidates: occurrences of events that are `compartilhado_cliente`, have a `cliente_id`, are
+    not `privado` and not cancelled, whose start is between now + 23h and now + 24h.
+  - Answered or not does not matter: it is a reminder that the meeting happens, not a request to
+    answer.
+  - The marker is the outbox itself: `dedupe_key = agenda_reminder:<ocorrencia_id>:<start>`. A
+    rescheduled occurrence has a new start, so it gets a new reminder; a repeat run is a no-op.
+  - An occurrence created or moved to less than 23 hours ahead gets no reminder (the
+    `agenda_event` push already told them). A cancelled one drops out of the candidates.
+- **Reports push at email send (owner's decision).** Both send sites stamp
+  `analytics_reports.last_emailed_at` only after Resend accepts the email, so that column is the
+  signal. `dedupe_key = report:<id>:<last_emailed_at>`, so sending the same report again pushes
+  again. `authenticated` holds a column grant on `last_emailed_at`, hence the `auth.uid() is
+  null` condition: only the two service-role senders can cause a push, never a direct PATCH from
+  the CRM. Consequences: an agency or client with report emails off, or a client with no
+  `clientes.email`, never gets a report push; and **block reports (`report_documents`) are never
+  emailed today, so they never push in v1.** They stay visible in the Hub as today.
+- The digest email is unchanged and still goes to `clientes.email`.
+
+### 7. Push: sending
+
+New edge function **`hub-push-cron`** (`x-cron-secret`, deployed with `--no-verify-jwt`), run by
+pg_cron every minute. It is separate from `notification-push-cron` so a bug here cannot touch
+staff push.
+
+One run:
+
+1. Insert due `agenda_reminder` events with the query defined in section 6 (the unique
+   `dedupe_key` makes repeats no-ops).
+2. `claim_hub_client_pushes(p_after, p_limit)` stamps `pushed_at` on events from the last 15
+   minutes that are at least **30 seconds old**, 90 seconds for `agenda_event`
+   (`FOR UPDATE SKIP LOCKED`). The settle delay lets a burst written row by row (briefing
+   questions, a multi-select send) land in one run, and lets agenda edits settle the way the
+   email queue's 60-second merge does. It returns the events **with recipients resolved now**:
+   `hub_client_people` of the event's client → active `hub_push_devices` with the same email →
+   minus `hub_push_prefs` opt-outs. An event with no recipient is still stamped.
+3. Gates applied in the claim: client `ativo`; `feature_hub_portal`; the feature behind the type
+   (`feature_mensagens`, `feature_agenda`, `feature_linha_editorial`,
+   `feature_analytics_reports` for `report_ready`); not `hub_workspace_paused`. The email
+   switches (`send_client_event_emails`, `send_event_email`, unsubscribe) do **not** gate push:
+   they are the agency's and the mailbox owner's choices about email, and push has its own
+   per-person switches. The one exception is `report_ready`, which by the owner's decision only
+   exists when the report email was sent, so `send_report_email` gates it at the source.
+4. **Bursts collapse.** Per device, events of the same client and type in one run become one
+   push: one event gives the specific text ("Novo post para aprovar: <título>"), two or more give
+   a count ("3 posts aguardando sua aprovação") and open the list. Sending 12 posts at once is
+   one push, not 12. For `agenda_event`, several changes to the same event in one run send only
+   the last one, and an event created and cancelled in the same run sends nothing.
+5. Send through `createApnsClient` with the Hub bundle ID. Devices answering unregistered get
+   `disabled_at`. Past the deadline, unreached events are released, as the staff cron does.
+
+Payload: `aps.alert` = title (the client's name, so a person on several Hubs can tell them
+apart), body (text by type, in the workspace's language via `_shared/i18n`), `thread-id` =
+client; custom data `{ cliente_id, path, event_id }`. **No token, slug or session.**
+
+**Secrets:** new `APNS_HUB_BUNDLE_ID` (`br.com.mesaas.hub`); it reuses `APNS_KEY_ID`,
+`APNS_TEAM_ID`, `APNS_PRIVATE_KEY`. Without all four the function claims nothing and answers
+`skipped`, so it can be deployed and scheduled before the app exists.
+
+**Badge:** none in v1 (my call). The Hub's unread count is per client
+(`mensagens_last_seen`), not per person, so any number would be wrong for someone. The app
+clears delivered notifications when opened.
+
+### 8. Push in the app
+
+- **Registration:** two more `hub-auth` actions, both needing `x-hub-session`:
+  `register_device` (`token`, `platform`, `environment`, `app_version`; upsert by token, moving
+  it to the current session) and `unregister_device` (`token`). Plus `get_push_prefs` /
+  `set_push_pref` for the Ajustes screen.
+- **Permission:** a pre-prompt sheet after the first successful login ("Receba um aviso quando
+  houver algo para aprovar"), "Agora não" snoozes 7 days, then the system dialog. Same pattern as
+  the staff app.
+- **Re-sync:** on every app start with a session, re-register the stored token.
+- **Tap:** read `cliente_id` and `path`, find the Hub in the cached `app_hubs` list (refetch once
+  if missing), navigate to `/:workspace/hub/:token/<path>`. If the Hub is not in the list (person
+  removed since), go to "Seus Hubs". `path` is accepted only if it is a relative Hub path.
+- **Logout:** `unregister_device`, then `logout`, then clear the Keychain.
+
+### 9. A banner on the web Hub
+
+For a logged-in person on an iPhone or iPad browser, a small dismissible "Baixe o app Mesaas
+Hub" banner with the App Store link. Dismissal is remembered in localStorage. It is driven by one
+constant (the App Store URL); empty means no banner, so it ships dark until the app is approved.
+
+### 10. App Review
+
+- A reviewer cannot receive an emailed code. Secrets `HUB_APP_REVIEW_EMAIL` and
+  `HUB_APP_REVIEW_CODE` (both optional; unset disables the path): for that one email,
+  `app_request_code` sends nothing and stores the fixed code. The email is a person only on a
+  demo client in the "Apple Test" workspace. The daily cap still applies.
+- `apps/mobile-hub/APP_STORE.md`: listing copy in pt-BR (no prices, no plans), privacy labels,
+  review notes in English explaining that accounts are created by the agency (so there is no
+  sign-up and why), what push is for, and that the app is a companion to a service the user's
+  agency provides. Tracking: No.
+- Guideline 4.2 risk (an app that is "just a website"): the answer is a native-idiom UI, login,
+  push, share sheet and calendar. Lower than before, still not guaranteed.
+
+## Delivery order
+
+The app's screens are now most of the work. Eleven PRs, each testable alone. **Nothing is
+submitted to Apple before PR 9 merges**: between PR 3 and PR 9 the sections not yet rebuilt
+show the web page under the app's nav bar with the content mapping, which is scaffolding for
+development and review at `/hub/app`, never a release.
+
+1. **Login backend.** Migration (codes table, `auto_added`, `auto_added_email`,
+   `hub_app_claim_client_email`, `hub_people_list` returning `auto_added`), `hub-auth` actions,
+   the `x-hub-app` gate in `resolveHubAccess` and CORS, and the CRM label and empty-list notice
+   in "Quem pode entrar". Because `_shared/cors.ts` and `_shared/hub-token.ts` change,
+   `hub-auth` and all 18 `hub-*` functions are redeployed before the merge.
+2. **Push backend.** Migration (devices, prefs, outbox, triggers, claim RPC), `hub-push-cron`,
+   device and prefs actions, then the cron-schedule migration after the function is deployed.
+3. **App foundation.** App mode, the `@mesaas/ios-kit` alias and label props, `hub-app.css`, tint
+   and dark rules, `/hub/app` with Entrar, Código, Seus Hubs, Acesso removido, the app-wide
+   session, `HubAppShell` with the tab bar, Mais and Ajustes, and the content mapping. After
+   this PR the whole app works in a browser at `/hub/app`.
+4. **Native Início, Aprovações and Post** (Post without the three heavier pieces).
+5. **Native Postagens and Mensagens.**
+6. **Native Agenda, Marca and Páginas.**
+7. **Native Briefing and Relatórios.**
+8. **Native Ideias.**
+9. **Native Desempenho and the rest of Post** (media notes, edit-suggestion editor,
+   references). After this PR no web page layout is reachable in app mode; a test asserts it.
+10. **The shell.** `apps/mobile-hub`, Keychain session, push registration and tap handling,
+    share sheet and calendar, end to end on a device. It depends only on PR 3, so it can be
+    built in parallel with PRs 4 to 9 and used for device checks along the way.
+11. **Submission.** Review path, `APP_STORE.md`, screenshots, the web banner switched on after
+    approval. Only after PRs 1 to 10.
+
+Deploy rules that apply: migrations and functions before the merge; `hub-auth` and
+`hub-push-cron` with `--no-verify-jwt`; the pg_cron migration only after `hub-push-cron` is
+deployed; `resend-webhook` and `platform-admin` redeployed for the new email type; `data-import`
+for the cascade list; a `CLAUDE.md` gotcha entry per PR. PRs 3 to 9 are frontend only.
+
+## Test focus
+
+- Unknown, ineligible and capped emails get byte-identical answers from `app_request_code`.
+- The app cap and the web cap are independent and each holds under concurrent verifies.
+- A person removed from client A but still on client B: keeps the session, stops getting A's
+  push at once, A disappears from `app_hubs`.
+- Client email auto-add: an empty list plus the client's address adds one person, also under two
+  concurrent verifies; a non-empty list is never touched; an auto-added person the agency
+  removed is not added back on the next login or `app_hubs`; a changed `clientes.email`
+  qualifies once; an invalid or multi-address field never qualifies; `require_login` is
+  untouched by the marker upsert; the qualifying address and an unknown one get byte-identical
+  answers from `app_request_code`.
+- A report push fires on both send paths, fires again on a re-send, and does not fire when an
+  `authenticated` user writes `last_emailed_at` directly.
+- Deleting a session (logout, removal, cleanup) deletes its devices.
+- A burst of N status changes produces one push per device.
+- A paused workspace, an inactive client and a feature turned off produce no push.
+- The payload never contains a token.
+- In app mode a `login_required` from any Hub call lands on `/hub/app`, never on the per-link
+  web login.
+- App mode: a normal Hub link (`/:workspace/hub/:token`) never reports app mode, never sends
+  `x-hub-app`, renders the existing shell, and the built Hub entry does not statically import
+  anything under `src/app/ui/` or `@mesaas/ios-kit` (a build-graph test, like
+  `cssSplitBoundary`).
+- In app mode a `login_required` on one Hub keeps the session when `app_hubs` still answers.
+- Dark mode reaches a kit sheet portalled to `<body>`; the Hub's stored theme key is never
+  written in app mode.
+- The `PostDetailDialog` hook extraction leaves the dialog's existing tests passing unmodified;
+  the same holds for the Agenda, Briefing, Relatórios and Ideias extractions and their pages'
+  tests.
+- After PR 9, every Hub route rendered in app mode mounts a component under `src/app/pages/`
+  (no web page component), asserted per route.
+- Briefing in the app: typing then leaving the screen within 800 ms still saves; recording an
+  audio flushes the pending text first; a failed save shows the error label and keeps the text.
+- Ideias in the app: a create whose image upload fails keeps the idea and offers the retry;
+  delete asks for confirmation; an idea that is not the client's has no edit or delete.
+- Agenda in the app: an all-day event's reschedule sheet has no time field; a past suggestion
+  is refused as on the web; `?ocorrencia=` for an event outside the loaded pages still opens it.
+- Relatórios in the app: a report "Em preparação" cannot be opened; a failed PDF download shows
+  a toast.
+- App mode never renders `HubSidebar`, `HubMobileNav` or the theme toggle; the per-link login
+  screen is unreachable.
+- Tint: a light brand colour, a dark one and none all give 4.5:1 text on the tint, in light and
+  dark; the tint reaches a sheet portalled to `<body>`.
+- Tab bar: four tabs without `feature_mensagens`; badges match the existing counts.
+- A cold deep link to a post has a working back target; a push for a disabled section opens
+  Início.
+- The CRM and Admin kit parity tests pass with the additive label props.
+- The web Hub's existing test suite passes unchanged (no shared component changed its output
+  outside app mode).
+- Structural: `hub-access-structural_test.ts` still passes (new actions live in `hub-auth`), the
+  acesso-por-cliente drift suite passes with the new tables.
+
+## Open questions for the owner
+
+None. (Question 0, how much is native on day one, was answered: everything, before the first
+release.)
+
+## Left to the builder
+
+- Exact SQL, RPC and trigger names beyond those given; i18n keys and the en strings.
+- The visual details of every app screen within the approved mockups and the kit's patterns.
+- The exact CSS of `HubNavBar` and `HubTabBar`, as long as they look like the staff app's.
+- Label props or a labels provider for the kit's four strings; the exact content variable
+  mapping; the hook boundaries inside the `PostDetailDialog` and section extractions.
+- Whether `/hub/app` or `/hub-app` (static-asset collision check).
+- Any Hub download path missing from the table in section 3 (re-grep before PR 10).

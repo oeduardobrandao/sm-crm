@@ -40,6 +40,8 @@ describe('typeLabel', () => {
     expect(typeLabel('alerta_interno')).toBe('Alerta interno');
     expect(typeLabel('confirm_reminder_1h')).toBe('Confirmação de e-mail (1 h)');
     expect(typeLabel('confirm_reminder_24h')).toBe('Confirmação de e-mail (24 h)');
+    expect(typeLabel('hub_login_code')).toBe('Código de acesso do Hub');
+    expect(typeLabel('hub_app_login_code')).toBe('Código de acesso do app Mesaas Hub');
   });
 });
 

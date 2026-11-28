@@ -31,6 +31,7 @@ const MARINA: HubPerson = {
   email: 'marina@clinicavida.com.br',
   last_login_at: '2026-11-03T15:00:00Z',
   created_at: '2026-10-01T10:00:00Z',
+  auto_added: false,
 };
 const RECEPCAO: HubPerson = {
   id: 'p2',
@@ -38,6 +39,7 @@ const RECEPCAO: HubPerson = {
   email: 'contato@clinicavida.com.br',
   last_login_at: null,
   created_at: '2026-10-02T10:00:00Z',
+  auto_added: false,
 };
 
 function setAuth(role: 'owner' | 'agent') {
@@ -68,9 +70,16 @@ function renderSection(
   return { ...utils, invalidate };
 }
 
-function listReturns(people: HubPerson[], require_login = false) {
-  vi.mocked(store.getHubPeople).mockResolvedValue({ require_login, people });
+function listReturns(
+  people: HubPerson[],
+  require_login = false,
+  claimable_email: string | null = null,
+) {
+  vi.mocked(store.getHubPeople).mockResolvedValue({ require_login, people, claimable_email });
 }
+
+const AUTO_LABEL = 'Adicionado automaticamente (e-mail do cliente)';
+const NONE_NOTICE = 'Ninguém pode entrar no app ainda.';
 
 const nameInput = () => screen.getByRole('textbox', { name: 'Nome' }) as HTMLInputElement;
 const emailInput = () => screen.getByRole('textbox', { name: 'E-mail' }) as HTMLInputElement;
@@ -85,11 +94,7 @@ describe('HubPeopleSection (desktop)', () => {
   it('empty list: pre-fills the add row, disables the switch and shows the empty text', async () => {
     listReturns([]);
     renderSection();
-    expect(
-      await screen.findByText(
-        'Ninguém na lista ainda. Adicione a primeira pessoa para poder exigir login.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(NONE_NOTICE)).toBeInTheDocument();
     await waitFor(() => expect(nameInput().value).toBe('Aurora Estética'));
     expect(emailInput().value).toBe('c@x.com');
     expect(screen.getByRole('switch', { name: 'Exigir login' })).toBeDisabled();
@@ -111,8 +116,51 @@ describe('HubPeopleSection (desktop)', () => {
     expect(screen.getByText('Nunca entrou')).toBeInTheDocument();
     expect(nameInput().value).toBe('');
     expect(emailInput().value).toBe('');
-    expect(screen.queryByText(/Ninguém na lista/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Ninguém pode entrar|pode entrar no app Mesaas Hub/),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Exigir login' })).toBeEnabled();
+  });
+
+  it('shows the auto-added label only on a person with auto_added', async () => {
+    listReturns([{ ...MARINA, auto_added: true }, RECEPCAO]);
+    renderSection();
+    await screen.findByText('Marina Costa');
+    expect(screen.getAllByText(AUTO_LABEL)).toHaveLength(1);
+    expect(screen.getByText('marina@clinicavida.com.br').closest('li')).toHaveTextContent(
+      AUTO_LABEL,
+    );
+  });
+
+  it('empty list with claimable_email shows the client-email notice with the address', async () => {
+    listReturns([], false, 'cliente@x.com');
+    renderSection();
+    expect(
+      await screen.findByText(
+        'O e-mail do cliente (cliente@x.com) pode entrar no app Mesaas Hub. Adicione outras pessoas abaixo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(NONE_NOTICE)).not.toBeInTheDocument();
+  });
+
+  it('empty list without claimable_email shows the nobody notice', async () => {
+    listReturns([], false, null);
+    renderSection();
+    expect(await screen.findByText(NONE_NOTICE)).toBeInTheDocument();
+  });
+
+  it('an answer without auto_added or claimable_email renders as before', async () => {
+    vi.mocked(store.getHubPeople).mockResolvedValue({
+      require_login: false,
+      people: [{ ...MARINA, auto_added: undefined as never }],
+    } as never);
+    renderSection();
+    await screen.findByText('Marina Costa');
+    expect(screen.queryByText(AUTO_LABEL)).not.toBeInTheDocument();
+    cleanup();
+    vi.mocked(store.getHubPeople).mockResolvedValue({ require_login: false, people: [] } as never);
+    renderSection();
+    expect(await screen.findByText(NONE_NOTICE)).toBeInTheDocument();
   });
 
   it('shows the matching helper line for the switch state', async () => {
@@ -133,7 +181,9 @@ describe('HubPeopleSection (desktop)', () => {
     vi.mocked(store.getHubPeople).mockReturnValue(new Promise(() => {}));
     renderSection();
     expect(screen.getByRole('switch', { name: 'Exigir login' })).toBeDisabled();
-    expect(screen.queryByText(/Ninguém na lista/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Ninguém pode entrar|pode entrar no app Mesaas Hub/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Nome' })).not.toBeInTheDocument();
   });
 
@@ -143,7 +193,9 @@ describe('HubPeopleSection (desktop)', () => {
     await waitFor(() => expect(store.getHubPeople).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByRole('switch', { name: 'Exigir login' })).toBeDisabled();
-    expect(screen.queryByText(/Ninguém na lista/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Ninguém pode entrar|pode entrar no app Mesaas Hub/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Nome' })).not.toBeInTheDocument();
   });
 
@@ -417,6 +469,25 @@ describe('HubPeopleSection (phone)', () => {
     fireEvent.click(screen.getByText('Marina Costa'));
     expect(screen.queryByRole('dialog', { name: 'Remover Marina Costa?' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Remover / })).toHaveLength(1);
+  });
+
+  it('phone: label on auto-added rows and the empty notices', async () => {
+    listReturns([{ ...MARINA, auto_added: true }]);
+    renderSection('phone');
+    await screen.findByText('Marina Costa');
+    expect(screen.getByText(AUTO_LABEL)).toBeInTheDocument();
+    cleanup();
+    listReturns([], false, 'cliente@x.com');
+    renderSection('phone');
+    expect(
+      await screen.findByText(
+        'O e-mail do cliente (cliente@x.com) pode entrar no app Mesaas Hub. Adicione outras pessoas abaixo.',
+      ),
+    ).toBeInTheDocument();
+    cleanup();
+    listReturns([]);
+    renderSection('phone');
+    expect(await screen.findByText(NONE_NOTICE)).toBeInTheDocument();
   });
 
   it('remove goes through the confirm sheet', async () => {

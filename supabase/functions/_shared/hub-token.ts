@@ -92,6 +92,8 @@ export async function resolveHubToken(
 }
 
 export const HUB_SESSION_HEADER = "x-hub-session";
+/** The Hub app sends `x-hub-app: 1` on every request: a logged-in person is then required, whatever the per-client switch says. */
+export const HUB_APP_HEADER = "x-hub-app";
 const MAX_SESSION_LENGTH = 200;
 
 export interface HubPerson { id: string; nome: string; email: string }
@@ -168,7 +170,8 @@ export async function resolveHubAccess(
       console.error("[hub-access] hub_access_context returned malformed data");
       return { ok: false, reason: "error" };
     }
-    if (d.require_login && !person) return { ok: false, reason: "login_required" };
+    const appMode = req.headers.get(HUB_APP_HEADER) === "1";
+    if ((d.require_login || appMode) && !person) return { ok: false, reason: "login_required" };
     return { ok: true, token: hubToken, person, requireLogin: d.require_login };
   } catch (err) {
     console.error("[hub-access] unexpected failure", err);

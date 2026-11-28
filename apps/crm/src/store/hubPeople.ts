@@ -6,11 +6,15 @@ export interface HubPerson {
   email: string;
   last_login_at: string | null;
   created_at: string;
+  /** Added by the system from the client's own e-mail, not by an agency member. */
+  auto_added: boolean;
 }
 
 export interface HubPeopleData {
   require_login: boolean;
   people: HubPerson[];
+  /** The client's own e-mail, when it would be added automatically on its first app login. */
+  claimable_email: string | null;
 }
 
 export type HubPeopleErrorCode =
@@ -33,7 +37,16 @@ export function hubPeopleKey(clienteId: number) {
 export async function getHubPeople(clienteId: number): Promise<HubPeopleData> {
   const { data, error } = await supabase.rpc('hub_people_list', { p_cliente_id: clienteId });
   if (error) throw error;
-  return data as HubPeopleData;
+  // The frontend can be served before or after the migration: tolerate an older answer.
+  const raw = data as Omit<HubPeopleData, 'claimable_email' | 'people'> & {
+    people: (Omit<HubPerson, 'auto_added'> & { auto_added?: boolean })[];
+    claimable_email?: string | null;
+  };
+  return {
+    ...raw,
+    people: (raw.people ?? []).map((p) => ({ ...p, auto_added: p.auto_added === true })),
+    claimable_email: raw.claimable_email ?? null,
+  };
 }
 
 export async function addHubPerson(

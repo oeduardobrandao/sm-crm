@@ -57,3 +57,49 @@ export async function sendLoginCodeEmail(input: LoginCodeEmailInput & { to: stri
     { type: "hub_login_code" },
   );
 }
+
+export interface AppLoginCodeEmailInput {
+  code: string;
+  lang: Lang;
+}
+
+const APP_NAME = "Mesaas Hub";
+
+/** Code e-mail of the Mesaas Hub app login: the app's own brand, never an agency's. */
+export function buildAppLoginCodeEmail(input: AppLoginCodeEmailInput): { subject: string; html: string } {
+  const t = hubLoginText(input.lang);
+  const codeHtml = `<p style="margin: 0; text-align: center; font-size: 32px; line-height: 40px; ` +
+    `font-weight: 700; letter-spacing: 0.3em; color: ${EMAIL.ink};">${escapeHtml(input.code)}</p>`;
+  const html = brandedEmail({
+    preheader: t.appPreheader,
+    workspaceName: APP_NAME,
+    brandColor: null,
+    logoUrl: null,
+    sections: [
+      heading(t.appHeading) +
+      paragraph(t.appIntro, "body", "0"),
+      callout(codeHtml),
+      paragraph(t.validity, "body", "0") +
+      paragraph(t.ignore, "small", "8px 0 0"),
+    ],
+    footerHtml: [t.appSentBy],
+    lang: input.lang,
+  });
+  return { subject: t.appSubject, html };
+}
+
+/** Same guarantee as sendLoginCodeEmail: a thrown error never carries the code. */
+export async function sendAppLoginCodeEmail(input: AppLoginCodeEmailInput & { to: string }): Promise<void> {
+  const { subject, html } = buildAppLoginCodeEmail(input);
+  await sendViaResend(
+    input.to,
+    subject,
+    html,
+    `hub-app-login-code:${crypto.randomUUID()}`,
+    `${APP_NAME} <notificacoes@mesaas.com.br>`,
+    undefined,
+    undefined,
+    undefined,
+    { type: "hub_app_login_code" },
+  );
+}

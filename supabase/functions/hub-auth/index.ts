@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildCorsHeaders } from "../_shared/cors.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { createHubAuthHandler } from "./handler.ts";
-import { sendLoginCodeEmail } from "./email.ts";
+import { sendAppLoginCodeEmail, sendLoginCodeEmail } from "./email.ts";
 import { base64Url, generateLoginCode } from "./logic.ts";
 
 // EdgeRuntime is a Supabase Edge Runtime global (not in Deno's lib types).
@@ -22,7 +22,9 @@ Deno.serve(createHubAuthHandler({
   generateCode: () => generateLoginCode(randomBytes),
   generateSessionToken: () => base64Url(randomBytes(32)),
   sendCodeEmail: sendLoginCodeEmail,
+  sendAppCodeEmail: sendAppLoginCodeEmail,
   defer: (work) => {
     EdgeRuntime.waitUntil(work);
   },
+  appLoginSwitch: () => Deno.env.get("HUB_APP_LOGIN"),
 }));
