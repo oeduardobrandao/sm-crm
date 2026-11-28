@@ -52,7 +52,7 @@ const COOKIE_ROWS: [string, string, string][] = [
   ],
   [
     'Advertising',
-    'Google Ads, Meta Pixel and the ChatGPT ads pixel (OpenAI), all in the United States: pages visited, the ad click that brought you (gclid, fbclid, oppref), signups and subscriptions after it, and identifiers stored in your browser (Google and Meta cookies up to 90 days, OpenAI cookies up to 30 days). With signups, checkouts, trials and subscriptions, OpenAI also receives your own email, phone, name and user ID, hashed (SHA-256), so the ad can be matched to you.',
+    'Google Ads, Meta Pixel and the ChatGPT ads pixel (OpenAI), all in the United States: pages visited, the ad click that brought you (gclid, fbclid, oppref), signups and subscriptions after it, and identifiers stored in your browser (Google and Meta cookies up to 90 days, OpenAI cookies up to 30 days). With signups, checkouts, trials and subscriptions, OpenAI also receives your own email, phone, name and user ID, hashed (SHA-256), so the ad can be matched to you. Our server also sends these same events, with the same data and the same consent. A revoke made while signed out takes effect at your next sign-in in that browser.',
     'On by default on our US site unless your browser sends Global Privacy Control. You can turn it off with "Do Not Sell or Share My Personal Information" or in Cookie settings.',
   ],
 ];
