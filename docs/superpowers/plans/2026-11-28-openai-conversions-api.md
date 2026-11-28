@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Branch `claude/openai-capi`. Migrations `20261215000001_openai_ads_capi.sql` and `20261215000002_schedule_openai_capi_cron.sql` (above main's tail `20261214000001`; renumber if main moves).
+- Branch `claude/openai-capi`. Migrations `20261216000001_openai_ads_capi.sql` and `20261216000002_schedule_openai_capi_cron.sql` (above main's tail `20261214000001`; renumber if main moves).
 - New tables `ads_consent`, `ads_consent_pending`, `openai_ads_events`: RLS on, `REVOKE ALL ... FROM PUBLIC, anon, authenticated` (name roles explicitly), service_role only.
 - Event keys exactly `registration:<user_id>`, `trial:<workspace_id>`, `subscription:<workspace_id>`. Wire id = lowercase SHA-256 hex of the key, on both channels.
 - Endpoint `https://bzr.openai.com/v1/events?pid=<OPENAI_PIXEL_ID>`, header `Authorization: Bearer <OPENAI_CAPI_KEY>`, body `{ "integration_source": "mesaas", "events": [event] }`, `action_source: "web"`, `source_url: "https://www.mesaas.com.br/"`, `AbortSignal.timeout(10_000)`.
@@ -35,7 +35,7 @@
 ### Task 1: Consent storage, signup stash and registration enqueue
 
 **Files:**
-- Create: `supabase/migrations/20261215000001_openai_ads_capi.sql` (this task writes the consent and outbox sections; Tasks 2-3 append to the same file)
+- Create: `supabase/migrations/20261216000001_openai_ads_capi.sql` (this task writes the consent and outbox sections; Tasks 2-3 append to the same file)
 - Create: `supabase/tests/entitlements/99_openai_ads.sql`
 
 **Interfaces:**
@@ -68,7 +68,7 @@
 ### Task 2: Subscription enqueue (first subscription only)
 
 **Files:**
-- Modify: `supabase/migrations/20261215000001_openai_ads_capi.sql` (append)
+- Modify: `supabase/migrations/20261216000001_openai_ads_capi.sql` (append)
 - Modify: `supabase/functions/billing-checkout/index.ts:292` (Checkout Session create)
 - Modify: `supabase/functions/stripe-webhook/index.ts:239-257` (`columns` in `syncSubscription`)
 - Modify: `supabase/functions/pagarme-checkout/handler.ts:41-45` (`CheckoutContext`) and the bind columns (~595), `supabase/functions/pagarme-checkout/index.ts:74`, `supabase/functions/pagarme-checkout/logic.ts` (`buildPagarmeSubscriptionColumns` input)
@@ -92,7 +92,7 @@
 ### Task 3: Trial enqueue, claim RPC and purge
 
 **Files:**
-- Modify: `supabase/migrations/20261215000001_openai_ads_capi.sql` (append)
+- Modify: `supabase/migrations/20261216000001_openai_ads_capi.sql` (append)
 - Test: `supabase/tests/entitlements/99_openai_ads.sql`
 
 **Interfaces:**
@@ -130,7 +130,7 @@
 ### Task 5: Cron schedule migration
 
 **Files:**
-- Create: `supabase/migrations/20261215000002_schedule_openai_capi_cron.sql`
+- Create: `supabase/migrations/20261216000002_schedule_openai_capi_cron.sql`
 
 - [ ] **Step 1: Write it** as a copy of `20260803000005_schedule_loops_sync_cron.sql` with job name and path `openai-capi-cron`, schedule `'*/15 * * * *'`, and a header comment: apply only after the function is deployed.
 - [ ] **Step 2: Run** `npm run test:db` if Docker is up (or rely on CI) and the migration guard: `ls supabase/migrations | cut -d_ -f1 | sort | uniq -d` → empty.

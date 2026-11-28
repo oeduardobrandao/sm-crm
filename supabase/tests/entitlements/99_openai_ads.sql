@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/entitlements/_helpers.sql
 
--- Consentimento de anúncios e fila de eventos da OpenAI (migration 20261215000001).
+-- Consentimento de anúncios e fila de eventos da OpenAI (migration 20261216000001).
 --
 -- Prova:
 --   1. cadastro de dono com ads granted: uma linha em ads_consent (granted e os
