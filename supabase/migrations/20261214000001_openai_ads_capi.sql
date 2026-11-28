@@ -23,6 +23,9 @@
 --     aaa_acquisition_stash; zzzz_ads roda depois de zzz_acquisition e de
 --     on_auth_user_created_workspace (o profile já existe). Nenhuma falha
 --     aqui derruba o cadastro.
+-- (8) subscription_created: trigger em workspace_subscriptions (bound_by_user_id).
+-- (9) trial_started: trigger em workspaces (reverse_trial_started_at sai de nulo).
+-- (10) openai_ads_claim: purge, expiração e claim com lease para o sender.
 --
 -- Tabelas e funções internas só para o service_role. REVOKE nomeado de
 -- anon/authenticated: REVOKE FROM PUBLIC não os remove.
@@ -357,3 +360,100 @@ CREATE TRIGGER trg_workspace_subscriptions_openai_ads
   AFTER INSERT OR UPDATE ON public.workspace_subscriptions
   FOR EACH ROW
   EXECUTE FUNCTION public.workspace_subscriptions_openai_ads();
+
+-- (9) trial_started: enfileirado quando o teste reverso começa (reverse_trial_started_at
+-- sai de nulo). Só com auth.uid() (o dono que chamou start_reverse_trial); escrita sem
+-- usuário (service role, cron, SQL) não enfileira. Nunca derruba o UPDATE do workspace.
+CREATE OR REPLACE FUNCTION public.workspaces_openai_ads_trial()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+BEGIN
+  BEGIN
+    IF OLD.reverse_trial_started_at IS NULL
+       AND NEW.reverse_trial_started_at IS NOT NULL
+       AND v_uid IS NOT NULL THEN
+      PERFORM public._openai_ads_enqueue(
+        'trial:' || NEW.id::text, 'trial_started', v_uid, NEW.id, NULL, NULL);
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'trial ads enqueue skipped for workspace %: %', NEW.id, SQLERRM;
+  END;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.workspaces_openai_ads_trial() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_workspaces_openai_ads_trial ON public.workspaces;
+CREATE TRIGGER trg_workspaces_openai_ads_trial
+  AFTER UPDATE OF reverse_trial_started_at ON public.workspaces
+  FOR EACH ROW
+  EXECUTE FUNCTION public.workspaces_openai_ads_trial();
+
+-- (10) openai_ads_claim: o sender (edge function, service_role) reclama o lote por aqui.
+-- Em ordem: (a) apaga linhas terminais com mais de 90 dias (retenção); (b) expira as não
+-- terminais com mais de 6 dias e 20 horas (a janela de envio da OpenAI é de 7 dias);
+-- (c) reclama até p_limit linhas due (pending com next_attempt_at vencido, ou processing
+-- com lease de mais de 10 minutos) de quem ainda tem consentimento concedido. O consentimento
+-- é travado FOR SHARE na mesma query, então uma revogação concorrente (set_ads_consent faz
+-- UPDATE nele) espera este claim e o evento que sai já tinha consentimento válido.
+-- attempts não muda aqui: quem conta tentativa é o sender.
+CREATE OR REPLACE FUNCTION public.openai_ads_claim(p_limit int)
+RETURNS TABLE (
+  id bigint, event_key text, event_type text, user_id uuid, amount_cents int,
+  currency text, occurred_at timestamptz, attempts int,
+  oppref text, obref text, email text, nome text, telefone text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+#variable_conflict use_column
+BEGIN
+  DELETE FROM public.openai_ads_events x
+   WHERE x.status IN ('sent', 'skipped', 'failed')
+     AND x.occurred_at < now() - interval '90 days';
+
+  UPDATE public.openai_ads_events x
+     SET status = 'skipped', last_error = 'expired'
+   WHERE x.status IN ('pending', 'processing')
+     AND x.occurred_at < now() - interval '6 days 20 hours';
+
+  RETURN QUERY
+  WITH picked AS (
+    SELECT e.id
+      FROM public.openai_ads_events e
+      JOIN public.ads_consent c ON c.user_id = e.user_id
+     WHERE c.granted
+       AND ((e.status = 'pending' AND e.next_attempt_at <= now())
+            OR (e.status = 'processing' AND e.claimed_at < now() - interval '10 minutes'))
+     ORDER BY e.id
+     LIMIT GREATEST(COALESCE(p_limit, 0), 0)
+       FOR UPDATE OF e SKIP LOCKED
+       FOR SHARE OF c SKIP LOCKED
+  ),
+  upd AS (
+    UPDATE public.openai_ads_events u
+       SET status = 'processing', claimed_at = now()
+      FROM picked
+     WHERE u.id = picked.id
+    RETURNING u.id, u.event_key, u.event_type, u.user_id, u.amount_cents,
+              u.currency, u.occurred_at, u.attempts
+  )
+  SELECT upd.id, upd.event_key, upd.event_type, upd.user_id, upd.amount_cents,
+         upd.currency, upd.occurred_at, upd.attempts,
+         c.oppref, c.obref, au.email::text, p.nome::text, p.telefone::text
+    FROM upd
+    JOIN public.ads_consent c ON c.user_id = upd.user_id
+    LEFT JOIN auth.users au ON au.id = upd.user_id
+    LEFT JOIN public.profiles p ON p.id = upd.user_id
+   ORDER BY upd.id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.openai_ads_claim(int) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.openai_ads_claim(int) TO service_role;

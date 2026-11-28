@@ -22,6 +22,14 @@
 --      bound_by_user_id enfileira uma linha (valor e moeda em maiúsculas); bind posterior
 --      com ever_subscribed_at, troca de id, switch Stripe -> Pagar.me ou sem
 --      bound_by_user_id não enfileira; segundo bind do mesmo workspace segue com uma linha.
+--  10. trial_started pelo trigger de workspaces: start_reverse_trial de um dono elegível
+--      enfileira uma linha trial:<ws> do usuário; segunda chamada segue com uma; UPDATE
+--      direto como service role (sem auth.uid()) não enfileira; sem consentimento do ator
+--      a linha de trial e a de assinatura nascem skipped/no_consent.
+--  11. openai_ads_claim: devolve só linhas due de quem tem consentimento, com email, nome e
+--      telefone, marca processing; segundo claim não devolve; processing com 15 min é
+--      reclamado; pending com 8 dias vira skipped/expired; sent com 100 dias é apagado;
+--      authenticated e anon não executam.
 --
 -- Os inserts em auth.users rodam como postgres (ver 99_workspace_acquisition.sql).
 
@@ -291,6 +299,162 @@ begin
      set stripe_subscription_id = 'sub_a2', bound_by_user_id = v_u where workspace_id = v_ws1;
   select count(*) into v_n from public.openai_ads_events where event_key = 'subscription:' || v_ws1;
   if v_n <> 1 then raise exception 'case 9f: second bind must keep one row, got %', v_n; end if;
+end;
+$$;
+
+-- 10. trial_started.
+do $$
+declare
+  v_u uuid := gen_random_uuid();
+  v_nc uuid := gen_random_uuid();
+  v_ws uuid;
+  v_ws_nc uuid;
+  v_e record;
+  v_n bigint;
+  v_res jsonb;
+begin
+  perform et_grant_hosted_parity();
+  update platform_settings
+     set value = jsonb_build_object('enabled', true, 'enabled_at', now() - interval '1 hour')
+   where key = 'reverse_trial_enabled';
+
+  insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, raw_user_meta_data)
+    values (v_u, v_u || '@et.test', now(), now(), jsonb_build_object('empresa', 'Trial Co',
+      'ads', jsonb_build_object('granted', true, 'oppref', 'opp_t')));
+  select p.conta_id into v_ws from profiles p where p.id = v_u;
+  update profiles set active_workspace_id = v_ws, nome = 'Ana Silva' where id = v_u;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  v_res := start_reverse_trial('signup');
+  execute 'reset role';
+  if not coalesce((v_res ->> 'started')::boolean, false) then
+    raise exception 'case 10: trial did not start: %', v_res;
+  end if;
+  select * into v_e from public.openai_ads_events where event_key = 'trial:' || v_ws;
+  if v_e.id is null or v_e.event_type <> 'trial_started' or v_e.user_id <> v_u
+     or v_e.workspace_id <> v_ws or v_e.status <> 'pending' then
+    raise exception 'case 10: trial event wrong: %', to_jsonb(v_e);
+  end if;
+
+  -- segunda chamada: segue uma linha.
+  execute 'set local role authenticated';
+  perform start_reverse_trial('signup');
+  execute 'reset role';
+  select count(*) into v_n from public.openai_ads_events where event_key = 'trial:' || v_ws;
+  if v_n <> 1 then raise exception 'case 10: second start must keep one row, got %', v_n; end if;
+
+  -- UPDATE direto sem auth.uid(): nada.
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into auth.users (id, email, raw_user_meta_data)
+    values (v_nc, v_nc || '@et.test', jsonb_build_object('empresa', 'Svc Co'));
+  select p.conta_id into v_ws_nc from profiles p where p.id = v_nc;
+  update workspaces set reverse_trial_started_at = now() where id = v_ws_nc;
+  if exists (select 1 from public.openai_ads_events where event_key = 'trial:' || v_ws_nc) then
+    raise exception 'case 10: service-role update must not enqueue';
+  end if;
+
+  -- ator sem consentimento: trial e assinatura nascem skipped/no_consent.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_nc, 'role', 'authenticated')::text, true);
+  update workspaces set reverse_trial_started_at = null where id = v_ws_nc;
+  update workspaces set reverse_trial_started_at = now() where id = v_ws_nc;
+  select * into v_e from public.openai_ads_events where event_key = 'trial:' || v_ws_nc;
+  if v_e.id is null or v_e.status <> 'skipped' or v_e.last_error <> 'no_consent' then
+    raise exception 'case 10: trial without consent must be skipped/no_consent: %', to_jsonb(v_e);
+  end if;
+  insert into public.workspace_subscriptions (workspace_id, stripe_subscription_id, bound_by_user_id, amount_cents, currency)
+    values (v_ws_nc, 'sub_nc', v_nc, 100, 'brl');
+  select * into v_e from public.openai_ads_events where event_key = 'subscription:' || v_ws_nc;
+  if v_e.id is null or v_e.status <> 'skipped' or v_e.last_error <> 'no_consent' then
+    raise exception 'case 10: subscription without consent must be skipped/no_consent: %', to_jsonb(v_e);
+  end if;
+end;
+$$;
+
+-- 11. openai_ads_claim.
+do $$
+declare
+  v_g uuid := gen_random_uuid();   -- com consentimento
+  v_n uuid := gen_random_uuid();   -- sem consentimento
+  v_ids uuid[];
+  v_r record;
+  v_cnt int;
+  v_k text;
+  v_role text;
+begin
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into auth.users (id, email, raw_user_meta_data)
+    values (v_g, 'claim-g@example.com', jsonb_build_object('empresa', 'Claim G',
+      'ads', jsonb_build_object('granted', true, 'oppref', 'opp_g', 'obref', 'ob-g'))),
+           (v_n, 'claim-n@example.com', jsonb_build_object('empresa', 'Claim N'));
+  update profiles set nome = 'Gabi Souza', telefone = '+5511999990000' where id = v_g;
+  v_ids := array[v_g, v_n];
+
+  -- o evento de registro de v_g nasce pending e due; os de v_n são skipped.
+  insert into public.openai_ads_events (event_key, event_type, user_id, status, occurred_at)
+    values ('c-old:' || v_g, 'trial_started', v_g, 'pending', now() - interval '8 days'),
+           ('c-sent:' || v_g, 'trial_started', v_g, 'sent', now() - interval '100 days'),
+           ('c-stale:' || v_g, 'subscription_created', v_g, 'processing', now()),
+           ('c-fresh:' || v_g, 'subscription_created', v_g, 'processing', now()),
+           ('c-future:' || v_g, 'subscription_created', v_g, 'pending', now()),
+           ('c-nc:' || v_n, 'trial_started', v_n, 'pending', now());
+  update public.openai_ads_events set claimed_at = now() - interval '15 minutes' where event_key = 'c-stale:' || v_g;
+  update public.openai_ads_events set claimed_at = now() - interval '1 minute' where event_key = 'c-fresh:' || v_g;
+  update public.openai_ads_events set next_attempt_at = now() + interval '1 hour' where event_key = 'c-future:' || v_g;
+
+  select count(*) into v_cnt from public.openai_ads_claim(1000) c where c.user_id = any (v_ids);
+  if v_cnt <> 2 then raise exception 'case 11: first claim must return 2 rows (registration + stale), got %', v_cnt; end if;
+
+  -- (a) o conteúdo.
+  if (select count(*) from public.openai_ads_events where user_id = v_g and status = 'processing'
+        and claimed_at > now() - interval '1 minute') <> 2 then
+    raise exception 'case 11: claimed rows must be processing with fresh claimed_at';
+  end if;
+  -- (b) segundo claim: nada.
+  select count(*) into v_cnt from public.openai_ads_claim(1000) c where c.user_id = any (v_ids);
+  if v_cnt <> 0 then raise exception 'case 11: second claim must return none, got %', v_cnt; end if;
+  -- (c) a linha de quem não consentiu nunca sai.
+  if (select status from public.openai_ads_events where event_key = 'c-nc:' || v_n) <> 'pending' then
+    raise exception 'case 11: row without consent must stay pending';
+  end if;
+  -- (d) expiração e purge.
+  if (select status || '/' || last_error from public.openai_ads_events where event_key = 'c-old:' || v_g) <> 'skipped/expired' then
+    raise exception 'case 11: 8-day pending must become skipped/expired';
+  end if;
+  if exists (select 1 from public.openai_ads_events where event_key = 'c-sent:' || v_g) then
+    raise exception 'case 11: 100-day sent row must be purged';
+  end if;
+  -- (e) a linha ainda não due segue pending; a de lease novo segue intocada.
+  if (select status from public.openai_ads_events where event_key = 'c-future:' || v_g) <> 'pending' then
+    raise exception 'case 11: not-yet-due row must stay pending';
+  end if;
+  if (select claimed_at from public.openai_ads_events where event_key = 'c-fresh:' || v_g) > now() - interval '30 seconds' then
+    raise exception 'case 11: live lease must not be reclaimed';
+  end if;
+
+  -- (f) identidade: volta uma linha com email, nome e telefone (libera a linha futura).
+  update public.openai_ads_events set next_attempt_at = now() where event_key = 'c-future:' || v_g;
+  select * into v_r from public.openai_ads_claim(10) c where c.user_id = v_g;
+  if v_r.id is null or v_r.event_key <> 'c-future:' || v_g or v_r.event_type <> 'subscription_created'
+     or v_r.oppref <> 'opp_g' or v_r.obref <> 'ob-g' or v_r.email <> 'claim-g@example.com'
+     or v_r.nome <> 'Gabi Souza' or v_r.telefone <> '+5511999990000' or v_r.attempts <> 0 then
+    raise exception 'case 11: claim row wrong: %', to_jsonb(v_r);
+  end if;
+
+  -- (g) p_limit respeitado.
+  update public.openai_ads_events set status = 'pending' where user_id = v_g and status = 'processing';
+  select count(*) into v_cnt from public.openai_ads_claim(1) c;
+  if v_cnt > 1 then raise exception 'case 11: p_limit must cap the claim, got %', v_cnt; end if;
+
+  -- (h) privilégios.
+  foreach v_role in array array['authenticated', 'anon'] loop
+    if has_function_privilege(v_role, 'public.openai_ads_claim(integer)', 'EXECUTE') then
+      raise exception '% must not execute openai_ads_claim', v_role;
+    end if;
+  end loop;
+  if not has_function_privilege('service_role', 'public.openai_ads_claim(integer)', 'EXECUTE') then
+    raise exception 'service_role must execute openai_ads_claim';
+  end if;
 end;
 $$;
 rollback;
