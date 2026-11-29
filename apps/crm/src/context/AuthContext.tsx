@@ -36,6 +36,7 @@ import { identifyWorkspaceUser, resetAnalytics } from '../lib/analytics';
 import { setClientScopedForErrors } from '../lib/client-scope-errors';
 import { clearPopupSession } from '../hooks/popupSession';
 import { resetVidroLook } from '../lib/vidroLook';
+import { clearStaffSessionRecord } from '../lib/hubStaffSession';
 import {
   clearCrispSessionCache,
   readCrispSessionCache,
@@ -344,10 +345,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Resolve only the session here. Profile hydration belongs to the user
     // effect below so every session transition has exactly one request owner.
     void supabase.auth.getSession().then(
-      ({ data }) => {
+      ({ data, error }) => {
         if (!active || authGeneration.current !== initialAuthGeneration) return;
         const sessionUser = data.session?.user ?? null;
         activeUserId.current = sessionUser?.id ?? null;
+        // Signed-out cold start: a "Ver como cliente" record left behind has no owner. Only when
+        // there is no error: a refresh that failed on the network resolves `session: null` WITH
+        // an error and keeps the stored session (auth-js `__loadSession` / `_callRefreshToken`),
+        // so the person is still signed in. With no error, a null session means no valid stored
+        // session at all.
+        if (!sessionUser && !error) clearStaffSessionRecord();
         applyLanguageFallbackOnce(sessionUser);
         setUser(sessionUser);
         setSessionReady(true);
@@ -381,6 +388,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // in or out) never runs signOut(), and AppLayout re-seeds useVidro from the attribute, so drop
       // it here. Not on the first session (previousUserId null): that is the pre-paint's own user.
       if (userChanged && previousUserId !== null) resetVidroLook();
+      // A "Ver como cliente" record belongs to the user who made it; keep only the new user's.
+      if (userChanged) clearStaffSessionRecord(nextUserId ?? undefined);
       activeUserId.current = nextUserId;
       applyLanguageFallbackOnce(nextUser);
       setUser(nextUser);
@@ -1198,6 +1207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
     }
     await supabaseSignOut();
+    clearStaffSessionRecord();
     // Prevent the next user on a shared machine from being merged into this identity.
     resetAnalytics();
     clearProfileCache();

@@ -33,8 +33,19 @@ import type {
   ConviteResponse,
   HubLinhaAcaoBody,
   HubLinhasResponse,
+  HubAccountHubs,
+  HubLoginPayload,
 } from './types';
-import { getHubSession } from './lib/hubSession';
+import { canonicalHubToken } from './lib/hubLinks';
+import {
+  currentLinkToken,
+  getHubAccountSession,
+  getHubSession,
+  resolveSentSession,
+  tokenFingerprint,
+  type SentSessionFrom,
+} from './lib/hubSession';
+import { assertCanWrite } from './lib/staffMode';
 
 const BASE = import.meta.env.VITE_SUPABASE_URL as string;
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -45,7 +56,7 @@ const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
  * or logout takes effect on the next request without rebuilding anything.
  */
 export function hubHeaders(base: Record<string, string> = {}): Record<string, string> {
-  const session = getHubSession();
+  const session = resolveSentSession()?.token;
   return { apikey: ANON, ...base, ...(session ? { 'x-hub-session': session } : {}) };
 }
 
@@ -137,12 +148,39 @@ export function setLoginRequiredListener(fn: ((error: unknown) => void) | null) 
  * handler leaves the stored session alone. Without that, a slow 401 from before a login
  * wiped the session the login had just stored.
  */
-export function notifyLoginRequired<E extends object>(error: E, sentSession?: string | null): E {
-  if (sentSession !== undefined && sentSession !== getHubSession()) {
+export function notifyLoginRequired<E extends object>(
+  error: E,
+  sentSession?: string | null,
+  from?: SentSessionFrom,
+  link?: string | null,
+): E {
+  const sentFrom = from ?? sessionSourceOf(sentSession);
+  const current = sentFrom === 'link' ? getHubSession() : (resolveSentSession()?.token ?? null);
+  if (sentSession !== undefined && sentSession !== current) {
     Object.defineProperty(error, 'staleSession', { value: true });
   }
+  // Which session went out: the handler may treat an account session differently from a link's.
+  Object.defineProperty(error, 'sentFrom', { value: sentFrom });
+  // The link the request was for (not the one in the address bar when the answer arrives) and a
+  // fingerprint of the token it carried, so the handler never needs the raw token.
+  Object.defineProperty(error, 'sentLink', {
+    value: link === undefined ? currentLinkToken() : link,
+  });
+  Object.defineProperty(error, 'sentFingerprint', {
+    value: sentSession ? tokenFingerprint(sentSession) : null,
+  });
   loginRequiredListener?.(error);
   return error;
+}
+
+/** Which kind of session a token is: the stored account session's, or (anything else) the link's. */
+function sessionSourceOf(token: string | null | undefined): SentSessionFrom {
+  if (!token) return 'link';
+  const account = getHubAccountSession();
+  if (account && account.token === token) {
+    return account.source === 'crm' ? 'account-crm' : 'account-login';
+  }
+  return 'link';
 }
 
 /** The session a request's headers carry (what hubHeaders put there), or null. */
@@ -169,13 +207,34 @@ interface RequestOptions {
   parse?: 'json' | 'text' | 'blob';
   /** Default true. The hub-auth calls turn it off: their 401 never means "session expired". */
   notifyLogin?: boolean;
+  /**
+   * Overrides the session header: a token is sent as `x-hub-session` instead of the resolved one,
+   * null sends none. Omitted = resolveSentSession(). Only meaningful for hub-* functions.
+   */
+  session?: string | null;
+}
+
+/** The edge function a URL targets (`/functions/v1/<fn>`), or null. */
+function functionOf(input: string): string | null {
+  return /\/functions\/v1\/([^/?#]+)/.exec(input)?.[1] ?? null;
 }
 
 async function request<T>(
   input: string,
   init: RequestInit,
-  { signal, retry429 = true, parse = 'json', notifyLogin = true }: RequestOptions = {},
+  { signal, retry429 = true, parse = 'json', notifyLogin = true, session }: RequestOptions = {},
 ): Promise<T> {
+  // Staff mode is read only: refuse a write before it leaves the browser. hub-auth (login,
+  // logout) is the one function a staff view may still write to.
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && functionOf(input) !== 'hub-auth') assertCanWrite();
+  const requestLink = currentLinkToken();
+  if (session !== undefined) {
+    const headers = { ...(init.headers as Record<string, string> | undefined) };
+    delete headers['x-hub-session'];
+    if (session) headers['x-hub-session'] = session;
+    init = { ...init, headers };
+  }
   for (let attempt = 0; ; attempt++) {
     throwIfAborted(signal);
     const res = await fetch(input, init);
@@ -199,7 +258,7 @@ async function request<T>(
       body,
     );
     throw notifyLogin && isLoginRequired(error)
-      ? notifyLoginRequired(error, sessionOf(init.headers))
+      ? notifyLoginRequired(error, sessionOf(init.headers), undefined, requestLink)
       : error;
   }
 }
@@ -232,8 +291,44 @@ function postWith<T>(fn: string, body: unknown, options: RequestOptions): Promis
   );
 }
 
-export function fetchBootstrap(workspace: string, token: string) {
-  return get<HubBootstrap>('hub-bootstrap', { workspace, token });
+/** The workspace look of a bootstrap, shaped like a 401's `login` payload (the ended screen). */
+export function bootstrapLoginPayload(b: HubBootstrap): HubLoginPayload {
+  return {
+    workspace: {
+      name: b.workspace.name,
+      logo_url: b.workspace.logo_url,
+      brand_color: b.workspace.brand_color,
+      ...(b.language ? { language: b.language } : {}),
+    },
+    hub_theme: b.hub_theme,
+  };
+}
+
+/**
+ * A CRM account session has no expiry in the browser, and the server forgets a `staff_only` row 7
+ * days after it expires; an unknown session on an open Hub then answers 200 as an anonymous
+ * visitor. So a bootstrap sent with the CRM session that does not come back as staff is refused
+ * here like a 401, and lands on the "encerrada" screen instead of the client view.
+ */
+export async function fetchBootstrap(workspace: string, token: string): Promise<HubBootstrap> {
+  // Captured at send time and sent as is, so the check below is about the session that went out.
+  const sent = resolveSentSession();
+  const data = await request<HubBootstrap>(
+    edgeUrl('hub-bootstrap', { workspace, token }),
+    { headers: hubHeaders() },
+    { session: sent?.token ?? null },
+  );
+  if (sent?.from === 'account-crm' && data?.viewer?.kind !== 'staff') {
+    throw notifyLoginRequired(
+      new HubApiError('Login necessário.', 401, 'login_required', {
+        login: bootstrapLoginPayload(data),
+      }),
+      sent.token,
+      'account-crm',
+      canonicalHubToken(token),
+    );
+  }
+  return data;
 }
 
 export function fetchPosts(token: string) {
@@ -783,7 +878,65 @@ export function verifyLoginCode(workspace: string, token: string, email: string,
   );
 }
 
-/** Ends the session on the server; the caller clears the local copy either way. */
-export function logoutHub() {
-  return postWith<{ ok: true }>('hub-auth', { action: 'logout' }, LOGIN_REQUEST);
+/**
+ * Ends the session on the server; the caller clears the local copy either way. `session` ends
+ * that token instead of the resolved one (the account session of the link-less login page).
+ */
+export function logoutHub(session?: string) {
+  return postWith<{ ok: true }>(
+    'hub-auth',
+    { action: 'logout' },
+    session === undefined ? LOGIN_REQUEST : { ...LOGIN_REQUEST, session },
+  );
+}
+
+// ── Link-less login (no workspace, no link) ─────────────────────────────────
+// These never send a session, and never the `x-hub-app` header (that marks the native app).
+
+/** Always answers ok (an unknown e-mail looks the same); 429 when rate limited. */
+export async function requestAccountCode(email: string): Promise<void> {
+  await postWith<{ ok: true }>(
+    'hub-auth',
+    { action: 'app_request_code', email },
+    {
+      ...LOGIN_REQUEST,
+      session: null,
+    },
+  );
+}
+
+/** The session token for a right code, null for a wrong or expired one (both are a 200). */
+export async function verifyAccountCode(email: string, code: string): Promise<string | null> {
+  const res = await postWith<{ ok: boolean; session?: string }>(
+    'hub-auth',
+    { action: 'app_verify_code', email, code },
+    { ...LOGIN_REQUEST, session: null },
+  );
+  return res.ok === true && typeof res.session === 'string' && res.session !== ''
+    ? res.session
+    : null;
+}
+
+/**
+ * The Hubs the signed-in person can open. Sends the stored account session whatever the link
+ * precedence says; without one it rejects as "not logged in" without calling the server.
+ */
+export function fetchAccountHubs(): Promise<HubAccountHubs> {
+  const account = getHubAccountSession();
+  if (!account) {
+    return Promise.reject(new HubApiError('Login necessário.', 401, 'login_required'));
+  }
+  // The refusal carries a fingerprint of the token that went out, so a caller clears the stored
+  // session only while it is still that one (another tab may have signed in again meanwhile).
+  const sentFingerprint = tokenFingerprint(account.token);
+  return postWith<HubAccountHubs>(
+    'hub-auth',
+    { action: 'app_hubs' },
+    { ...LOGIN_REQUEST, session: account.token },
+  ).catch((error: unknown) => {
+    if (error instanceof HubApiError) {
+      Object.defineProperty(error, 'sentFingerprint', { value: sentFingerprint });
+    }
+    throw error;
+  });
 }

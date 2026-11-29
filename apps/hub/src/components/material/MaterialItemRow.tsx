@@ -5,6 +5,7 @@ import type { MaterialItem } from '../../services/materialRequests';
 import type { ReferenceItem } from '../../types/postReferences';
 import { ReferencePicker } from '../posts/references/ReferencePicker';
 import { ReferenceRow, UploadRow } from '../posts/references/ReferenceRow';
+import { useReadOnly } from '../../shell/useReadOnly';
 
 interface MaterialItemRowProps {
   item: MaterialItem;
@@ -43,6 +44,8 @@ export function MaterialItemRow({
 }: MaterialItemRowProps) {
   const { t } = useTranslation('hubMaterial');
   const { t: tPosts } = useTranslation('hubPosts');
+  // Team member viewing the Hub: the item and its files are shown, there is no "Enviar".
+  const readOnly = useReadOnly();
 
   return (
     <li className="flex flex-col gap-2.5 p-3 border-t hub-border first:border-t-0">
@@ -73,16 +76,18 @@ export function MaterialItemRow({
             </span>
           )}
         </div>
-        <ReferencePicker
-          refs={refs}
-          variant="item"
-          materialItemId={item.id}
-          label={t('enviar')}
-          ariaLabel={t('dialogo.enviarItem', { label: item.label })}
-          disabled={disabled}
-          onAdded={onAdded}
-          onOverlayChange={onOverlayChange}
-        />
+        {!readOnly && (
+          <ReferencePicker
+            refs={refs}
+            variant="item"
+            materialItemId={item.id}
+            label={t('enviar')}
+            ariaLabel={t('dialogo.enviarItem', { label: item.label })}
+            disabled={disabled}
+            onAdded={onAdded}
+            onOverlayChange={onOverlayChange}
+          />
+        )}
       </div>
       {files.length > 0 && (
         // Same row as the Referências tab: remove and note only where the server says can_remove.

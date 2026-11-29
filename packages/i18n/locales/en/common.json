@@ -173,9 +173,58 @@
       "tooMany": "Too many attempts. Please wait a few minutes.",
       "genericError": "We could not continue. Please try again."
     },
+    "staff": {
+      "readOnly": "Team mode: read only.",
+      "banner": "You are viewing this Hub as the team. Read only.",
+      "bannerName": "Account: {{name}}",
+      "exit": "Leave team mode",
+      "switcher": {
+        "toggle": "Switch client",
+        "searchLabel": "Search clients",
+        "searchPlaceholder": "Search clients",
+        "empty": "No clients found.",
+        "current": "Open now"
+      },
+      "ended": {
+        "title": "Your team session has ended",
+        "body": "Open this Hub again from the CRM to keep viewing as the team.",
+        "bodyLogin": "Your team session ended. Sign in again to view this Hub as team.",
+        "continue": "Continue with the client's link",
+        "continueHint": "You will see the portal as someone with the link, without team mode."
+      }
+    },
     "account": {
       "menuLabel": "{{name}}'s account",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "login": {
+        "pageTitle": "Sign in to Mesaas Hub",
+        "emailTitle": "Sign in to Mesaas Hub",
+        "emailBody": "Enter your e-mail. We will send you a 6-digit code.",
+        "emailLabel": "E-mail",
+        "sendCode": "Send code",
+        "codeTitle": "Enter the code",
+        "codeBody": "If this e-mail has access, you will get a code at {{email}} in a moment.",
+        "codeLabel": "6-digit code",
+        "enter": "Sign in",
+        "resendIn": "Resend code in {{time}}",
+        "resend": "Resend code",
+        "otherEmail": "Use another e-mail",
+        "validity": "The code is valid for 10 minutes.",
+        "invalidCode": "Invalid or expired code.",
+        "tooMany": "Too many attempts. Please wait a few minutes.",
+        "genericError": "We couldn't continue. Please try again."
+      },
+      "hubs": {
+        "title": "Your portals",
+        "signedInAs": "Signed in as {{email}}",
+        "staffTag": "Team",
+        "empty": "No portals are available for this e-mail.",
+        "paused": "Portal paused by the agency.",
+        "unavailable": "Portal unavailable right now.",
+        "loading": "Loading your portals...",
+        "loadFailed": "We couldn't load your portals.",
+        "retry": "Try again"
+      }
     },
     "invalidLink": "Invalid or expired link.",
     "loadFailed": "We couldn't load the portal.",

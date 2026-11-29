@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { CheckCircle2, FilePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
+import { useReadOnly } from '../shell/useReadOnly';
 import { compactHubToken } from '../lib/hubLinks';
 import { fetchMensagens, markMensagensSeen, sendHubMensagem, submitApproval } from '../api';
 import { HubPostChip } from '../components/HubPostChip';
@@ -54,6 +55,7 @@ export function MensagensPage() {
   const { t, i18n } = useTranslation('hubMessages');
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
   const qc = useQueryClient();
+  const readOnly = useReadOnly();
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<{ post_id: number; titulo: string } | null>(null);
   const dateLocale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
@@ -77,7 +79,8 @@ export function MensagensPage() {
   });
 
   useEffect(() => {
-    if (!enabled || !token) return;
+    // Staff looking must not change the client's unread state.
+    if (!enabled || !token || readOnly) return;
     markMensagensSeen(token)
       .then(() => {
         qc.invalidateQueries({ queryKey: ['hub-mensagens-count', token] });
@@ -85,7 +88,7 @@ export function MensagensPage() {
       // A failed marker just leaves the badge as-is until the next poll; it
       // must not surface as an unhandled rejection.
       .catch(() => {});
-  }, [enabled, token, qc]);
+  }, [enabled, token, qc, readOnly]);
 
   const items = useMemo(() => {
     const all = (feed.data?.pages ?? []).flatMap((p) => p.items);
@@ -264,7 +267,7 @@ export function MensagensPage() {
                   className={`mt-1 flex items-center gap-2 text-[12px] hub-tx3 ${mine ? 'justify-end' : ''}`}
                 >
                   <span>{formatTime(m.created_at, dateLocale)}</span>
-                  {m.post_id != null && (
+                  {!readOnly && m.post_id != null && (
                     <button
                       onClick={() =>
                         setReplyTo({
@@ -282,49 +285,52 @@ export function MensagensPage() {
             );
           })}
         </div>
-        <div className="p-3.5 border-t hub-border flex flex-col gap-2">
-          {replyTo && (
-            <div className="flex items-center gap-2 text-[12px] hub-tx2">
-              <span>
-                {t('replyingTo', 'Respondendo sobre:')} <strong>{replyTo.titulo}</strong>
-              </span>
+        {!readOnly && (
+          <div className="p-3.5 border-t hub-border flex flex-col gap-2">
+            {replyTo && (
+              <div className="flex items-center gap-2 text-[12px] hub-tx2">
+                <span>
+                  {t('replyingTo', 'Respondendo sobre:')} <strong>{replyTo.titulo}</strong>
+                </span>
+                <button
+                  onClick={() => setReplyTo(null)}
+                  aria-label={t('cancelReply', 'Cancelar resposta')}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                aria-label={
+                  replyTo
+                    ? t('composer.placeholderReply', 'Responder sobre o post…')
+                    : t('composer.placeholderDefault', 'Enviar mensagem…')
+                }
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && draft.trim() && !send.isPending)
+                    send.mutate(draft.trim());
+                }}
+                placeholder={
+                  replyTo
+                    ? t('composer.placeholderReply', 'Responder sobre o post…')
+                    : t('composer.placeholderDefault', 'Enviar mensagem…')
+                }
+                className="hub-focus-accent flex-1 px-[18px] py-3 rounded-full border hub-border-strong text-sm outline-none focus:ring-4"
+                style={{ background: 'var(--hub-bg)', color: 'var(--hub-txt)' }}
+              />
               <button
-                onClick={() => setReplyTo(null)}
-                aria-label={t('cancelReply', 'Cancelar resposta')}
+                onClick={() => draft.trim() && send.mutate(draft.trim())}
+                disabled={send.isPending || !draft.trim()}
+                className="px-5 py-3 rounded-full text-[13px] font-semibold hub-btn-primary disabled:opacity-50"
               >
-                <X size={13} />
+                {t('send', 'Enviar')}
               </button>
             </div>
-          )}
-          <div className="flex gap-2">
-            <input
-              aria-label={
-                replyTo
-                  ? t('composer.placeholderReply', 'Responder sobre o post…')
-                  : t('composer.placeholderDefault', 'Enviar mensagem…')
-              }
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && draft.trim() && !send.isPending) send.mutate(draft.trim());
-              }}
-              placeholder={
-                replyTo
-                  ? t('composer.placeholderReply', 'Responder sobre o post…')
-                  : t('composer.placeholderDefault', 'Enviar mensagem…')
-              }
-              className="hub-focus-accent flex-1 px-[18px] py-3 rounded-full border hub-border-strong text-sm outline-none focus:ring-4"
-              style={{ background: 'var(--hub-bg)', color: 'var(--hub-txt)' }}
-            />
-            <button
-              onClick={() => draft.trim() && send.mutate(draft.trim())}
-              disabled={send.isPending || !draft.trim()}
-              className="px-5 py-3 rounded-full text-[13px] font-semibold hub-btn-primary disabled:opacity-50"
-            >
-              {t('send', 'Enviar')}
-            </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

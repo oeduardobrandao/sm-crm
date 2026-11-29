@@ -20,6 +20,7 @@ import {
   validateReferenceFile,
 } from '../postReferences';
 import { setLoginRequiredListener } from '../../api';
+import { setStaffMode } from '../../lib/staffMode';
 
 const fetchHarness = createFetchMock();
 
@@ -188,6 +189,30 @@ describe('postReferences service', () => {
       expect(listener).toHaveBeenCalledTimes(1);
     } finally {
       setLoginRequiredListener(null);
+    }
+  });
+
+  it('pins a late 401 on the link the request was sent for, not the one open when it arrives', async () => {
+    const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const listener = vi.fn();
+    setLoginRequiredListener(listener);
+    try {
+      window.history.pushState({}, '', `/aurora/hub/${A}/postagens`);
+      fetchHarness.queueResponse({
+        ok: false,
+        status: 401,
+        json: { error: 'Login necessário.', code: 'login_required' },
+      });
+      const pending = fetchPostReferences('tok', 1).catch((e: unknown) => e);
+      // In-app navigation to another client's link before the answer lands.
+      window.history.pushState({}, '', `/aurora/hub/${B}`);
+      const err = await pending;
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect((err as { sentLink?: unknown }).sentLink).toBe(A);
+    } finally {
+      setLoginRequiredListener(null);
+      window.history.pushState({}, '', '/');
     }
   });
 
@@ -415,5 +440,20 @@ describe('postReferences service', () => {
   it('maps a locked delete to PostReferenceError("locked")', async () => {
     fetchHarness.queueResponse({ ok: false, status: 409, json: { error: 'locked' } });
     await expect(removePostReference('tok', 9)).rejects.toMatchObject({ code: 'locked' });
+  });
+});
+
+describe('staff mode', () => {
+  afterEach(() => setStaffMode(false));
+
+  it('refuses a write as a PostReferenceError 403 staff_read_only and never calls fetch', async () => {
+    const spy = vi.fn();
+    vi.stubGlobal('fetch', spy);
+    setStaffMode(true);
+    const err = await removePostReference(1).catch((e: unknown) => e);
+    vi.unstubAllGlobals();
+    expect(err).toBeInstanceOf(PostReferenceError);
+    expect(err).toMatchObject({ code: 'staff_read_only', status: 403 });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

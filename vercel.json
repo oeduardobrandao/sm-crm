@@ -71,6 +71,10 @@
       ]
     },
     {
+      "source": "/hub/entrar",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/relatorios/print/:docId",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
@@ -94,6 +98,7 @@
     },
     { "source": "/:workspace/hub/:token/(.*)", "destination": "/hub/index.html" },
     { "source": "/:workspace/hub/:token", "destination": "/hub/index.html" },
+    { "source": "/hub/entrar", "destination": "/hub/index.html" },
     { "source": "/relatorios/print/:docId", "destination": "/hub/index.html" },
     { "source": "/convite/:token", "destination": "/hub/index.html" },
     { "source": "/admin/(.*)", "destination": "/admin/index.html" },

@@ -1,3 +1,5 @@
+// Must stay the first import: it strips the dev #staff= handoff before './router' is created.
+import './lib/staffHandoffBoot';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';

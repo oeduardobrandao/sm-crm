@@ -3,6 +3,7 @@ import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { submitEditSuggestion } from '../api';
 import type { HubPost, PendingEditSuggestion, SuggestionBases, SuggestionField } from '../types';
 import { docPlainText } from '../lib/richDoc';
+import { useReadOnly } from '../shell/useReadOnly';
 
 export type SaveState = 'idle' | 'saving' | 'saved';
 
@@ -142,7 +143,12 @@ function newerUpdatedAt(a: string | null, b: string | null): string | null {
 }
 
 export function useEditSuggestion({ token, post, onSaved }: UseEditSuggestionOpts) {
-  const isEditable = post.status === 'enviado_cliente';
+  // A team member viewing the Hub never edits: not editable, and the setter below is inert,
+  // so nothing is ever queued and `submitEditSuggestion` is unreachable in this mode.
+  const readOnly = useReadOnly();
+  // Reading rule (which suggestion and captions a post shows) never depends on who looks.
+  const showsSuggestion = post.status === 'enviado_cliente';
+  const isEditable = !readOnly && showsSuggestion;
   const [localSuggestion, setLocalSuggestion] = useState<LocalSuggestion | null>(null);
   // The post object currently rendered; read when a save settles to stamp `postAtSave`.
   const postRef = useRef(post);
@@ -408,6 +414,7 @@ export function useEditSuggestion({ token, post, onSaved }: UseEditSuggestionOpt
       touch: SuggestionTouch,
       otherCaptions: OtherCaptions = {},
     ) => {
+      if (readOnly) return;
       setDirty(true);
       setSaveFailed(false);
       setSaveError(null);
@@ -435,7 +442,7 @@ export function useEditSuggestion({ token, post, onSaved }: UseEditSuggestionOpt
         flush();
       }, 1500);
     },
-    [flush, post.id],
+    [flush, post.id, readOnly],
   );
 
   // Explicit way out of a failed save: forgets the failure (module memory included) so
@@ -457,6 +464,7 @@ export function useEditSuggestion({ token, post, onSaved }: UseEditSuggestionOpt
 
   return {
     isEditable,
+    showsSuggestion,
     suggestion,
     hasPendingSuggestion,
     wasRejected,

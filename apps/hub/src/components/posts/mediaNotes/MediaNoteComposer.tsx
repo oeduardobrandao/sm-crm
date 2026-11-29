@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { HubDialog } from '../../ui/HubDialog';
+import { useReadOnly } from '../../../shell/useReadOnly';
 
 interface Props {
   open: boolean;
@@ -27,6 +28,7 @@ export function MediaNoteComposer({
   layerClassName,
 }: Props) {
   const { t } = useTranslation('hubPosts');
+  const readOnly = useReadOnly();
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
@@ -50,7 +52,7 @@ export function MediaNoteComposer({
 
   async function handleSend() {
     const text = body.trim();
-    if (!text || sending) return;
+    if (!text || sending || readOnly) return;
     setSending(true);
     setError(false);
     try {
@@ -62,6 +64,9 @@ export function MediaNoteComposer({
       setSending(false);
     }
   }
+
+  // Team member viewing the Hub never writes a note: the composer is never offered.
+  if (readOnly) return null;
 
   return (
     <HubDialog

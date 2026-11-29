@@ -78,6 +78,12 @@ export const router = createBrowserRouter([
     lazy: async () => ({ Component: (await import('./pages/ConvitePage')).ConvitePage }),
   },
   {
+    // Link-less login: e-mail code, then the list of Hubs this person can open. Two segments, so
+    // a workspace whose slug is "hub" (three segments) never collides.
+    path: '/hub/entrar',
+    lazy: async () => ({ Component: (await import('./pages/entrar/EntrarPage')).EntrarPage }),
+  },
+  {
     path: '*',
     element: (
       <div

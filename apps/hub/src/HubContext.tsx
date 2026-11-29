@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { HubBootstrap } from './types';
+import type { HubBootstrap, HubViewer } from './types';
 
 interface HubContextValue {
   bootstrap: HubBootstrap;
@@ -11,6 +11,10 @@ interface HubContextValue {
   person: { nome: string; email: string } | null;
   /** Ends the client's login session. Provided by HubShell next to `person`. */
   signOut: () => void;
+  /** Who is looking: a team member (read only) or the client. Absent in the bootstrap = client. */
+  viewer: HubViewer;
+  /** `viewer.kind === 'staff'`. Pages read it through `useReadOnly()`. */
+  readOnly: boolean;
 }
 
 export const HubContext = createContext<HubContextValue | null>(null);

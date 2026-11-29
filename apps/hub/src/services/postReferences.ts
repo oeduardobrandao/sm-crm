@@ -1,6 +1,8 @@
 import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import type { ReferenceErrorCode, ReferenceFileKind, ReferenceItem } from '../types/postReferences';
-import { hubHeaders, notifyLoginRequired, sessionOf } from '../api';
+import { HubApiError, hubHeaders, notifyLoginRequired, sessionOf } from '../api';
+import { currentLinkToken } from '../lib/hubSession';
+import { assertCanWrite, STAFF_READ_ONLY } from '../lib/staffMode';
 import { prepareReferenceMedia, type ReferenceMedia } from './referenceMedia';
 
 const BASE = import.meta.env.VITE_SUPABASE_URL as string;
@@ -68,10 +70,25 @@ const ERROR_CODES: ReadonlySet<string> = new Set<ReferenceErrorCode>([
 
 export class PostReferenceError extends Error {
   readonly code: ReferenceErrorCode;
-  constructor(code: ReferenceErrorCode) {
+  /** Set only for a refusal made in the browser (staff mode: 403). */
+  readonly status?: number;
+  constructor(code: ReferenceErrorCode, status?: number) {
     super(code);
+    this.status = status;
     this.name = 'PostReferenceError';
     this.code = code;
+  }
+}
+
+/** assertCanWrite() with this module's error contract: a staff refusal is a PostReferenceError. */
+function assertCanWriteRef(): void {
+  try {
+    assertCanWrite();
+  } catch (e) {
+    if (e instanceof HubApiError && e.code === STAFF_READ_ONLY) {
+      throw new PostReferenceError('staff_read_only', 403);
+    }
+    throw e;
   }
 }
 
@@ -148,6 +165,10 @@ export async function call<T>(
   path: string,
   opts: { query?: Record<string, string>; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
+  if (method !== 'GET') assertCanWriteRef();
+  // The link this request is for, taken now: a late 401 must not be pinned on whichever link the
+  // address bar shows when the answer arrives.
+  const requestLink = currentLinkToken();
   const url = new URL(`${BASE}/functions/v1/${FN}${path}`);
   for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
   const headers = hubHeaders(opts.body === undefined ? {} : { 'Content-Type': 'application/json' });
@@ -169,7 +190,12 @@ export async function call<T>(
   // The login gate answers { error: <message>, code: 'login_required' }, unlike this
   // function's own { error: <code> } shape.
   if (res.status === 401 && body.code === 'login_required') {
-    throw notifyLoginRequired(new PostReferenceError('login_required'), sessionOf(headers));
+    throw notifyLoginRequired(
+      new PostReferenceError('login_required'),
+      sessionOf(headers),
+      undefined,
+      requestLink,
+    );
   }
   const code =
     typeof body.error === 'string' && ERROR_CODES.has(body.error)
@@ -193,6 +219,12 @@ function putWithProgress(
   opts: { onProgress?: (loaded: number, total: number) => void; signal?: AbortSignal } = {},
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    try {
+      assertCanWriteRef();
+    } catch (e) {
+      reject(e);
+      return;
+    }
     const { onProgress, signal } = opts;
     if (signal?.aborted) {
       reject(abortError());

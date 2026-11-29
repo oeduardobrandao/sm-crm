@@ -4,6 +4,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-q
 import {
   Copy,
   Eye,
+  UserRoundSearch,
   ToggleLeft,
   ToggleRight,
   Plus,
@@ -30,6 +31,8 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { openExternalUrl } from '@/utils/security';
+import { useAuth } from '@/context/AuthContext';
+import { openHubAsStaff, PopupBlockedError } from '@/lib/hubStaffSession';
 import {
   getHubToken,
   createHubToken,
@@ -136,6 +139,26 @@ export default function AcessoPage() {
   const [extending, setExtending] = useState(false);
   const [rotating, setRotating] = useState(false);
   const isPhone = !useIsDesktop(768);
+  const { user } = useAuth();
+  const [viewingAsClient, setViewingAsClient] = useState(false);
+  const canViewAsClient = !!tokenData?.is_active && !isExpired && hubUrl !== '' && !!user;
+
+  // Runs straight from the click: openHubAsStaff opens the tab before its first await.
+  async function viewAsClient() {
+    if (!canViewAsClient || !user || viewingAsClient) return;
+    setViewingAsClient(true);
+    try {
+      await openHubAsStaff(hubUrl, user.id);
+    } catch (err) {
+      toast.error(
+        err instanceof PopupBlockedError
+          ? t('acesso.viewAsClient.popupBlocked')
+          : t('acesso.viewAsClient.error'),
+      );
+    } finally {
+      setViewingAsClient(false);
+    }
+  }
   const [confirm, setConfirm] = useState<'rotate' | 'deactivate' | null>(null);
   useClientePhoneHeader({
     subtitle: t('acesso.subtitle'),
@@ -268,6 +291,17 @@ export default function AcessoPage() {
                     label={t('acesso.preview')}
                     icon={<Eye />}
                     onClick={() => openExternalUrl(hubUrl)}
+                  />
+                  <Cell
+                    label={t('acesso.viewAsClient.label')}
+                    icon={<UserRoundSearch />}
+                    subtitle={
+                      canViewAsClient
+                        ? t('acesso.viewAsClient.hint')
+                        : t('acesso.viewAsClient.noLink')
+                    }
+                    disabled={!canViewAsClient || viewingAsClient}
+                    onClick={() => void viewAsClient()}
                   />
                 </GroupedList>
               )}
@@ -520,6 +554,20 @@ export default function AcessoPage() {
                             onClick={() => openExternalUrl(hubUrl)}
                           >
                             <Eye size={14} className="mr-1.5" /> {t('acesso.preview')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void viewAsClient()}
+                            disabled={!canViewAsClient || viewingAsClient}
+                            title={
+                              canViewAsClient
+                                ? t('acesso.viewAsClient.hint')
+                                : t('acesso.viewAsClient.noLink')
+                            }
+                          >
+                            <UserRoundSearch size={14} className="mr-1.5" />{' '}
+                            {t('acesso.viewAsClient.label')}
                           </Button>
                         </>
                       )}

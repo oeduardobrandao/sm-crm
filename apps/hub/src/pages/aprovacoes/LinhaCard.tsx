@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { submitLinhaAcao } from '../../api';
+import { useReadOnly } from '../../shell/useReadOnly';
 import { StatusPill } from '../../components/StatusPill';
 import { useHubLook } from '../../hooks/useHubLook';
 import { sanitizeExternalUrl } from '../../lib/security';
@@ -297,7 +298,9 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
   const { t, i18n } = useTranslation('hubLinha');
   const pauta = useHubLook() === 'pauta';
   const qc = useQueryClient();
-  const editable = linha.status === 'enviada';
+  // Team member viewing the Hub: rows and the decision bar stay out; notes and state are read.
+  const readOnly = useReadOnly();
+  const editable = linha.status === 'enviada' && !readOnly;
   const lang = i18n.language;
 
   const [composing, setComposing] = useState<{ id: string; mode: ComposeMode } | null>(null);
@@ -416,7 +419,7 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
             </StatusPill>
           )}
         </div>
-        {editable && <p className="mt-3 text-[13.5px] hub-tx2">{t('intro')}</p>}
+        {linha.status === 'enviada' && <p className="mt-3 text-[13.5px] hub-tx2">{t('intro')}</p>}
       </header>
 
       {generalNotes.length > 0 && <Thread respostas={generalNotes} />}

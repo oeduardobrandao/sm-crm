@@ -116,6 +116,8 @@ export interface AgendaCardViewProps {
    */
   onBaixarIcs?: () => Promise<void>;
   desabilitado?: boolean;
+  /** Team member viewing: no Confirmar / Não vou buttons. The meeting link stays. */
+  somenteLeitura?: boolean;
 }
 
 type Pendente = 'sim' | 'nao' | 'cancelar' | null;
@@ -135,6 +137,7 @@ export function AgendaCardView({
   icsUrl,
   onBaixarIcs,
   desabilitado = false,
+  somenteLeitura = false,
 }: AgendaCardViewProps) {
   const { t, i18n } = useTranslation('hubAgenda');
   const locale = localeDe(i18n.language);
@@ -349,38 +352,42 @@ export function AgendaCardView({
 
       {!encerrado && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={item.resposta === 'sim'}
-            disabled={ocupado || item.resposta === 'sim'}
-            onClick={() => void executar('sim', () => onResponder('sim', item.inicio))}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--hub-r-ctl)] text-[13px] font-semibold transition-colors disabled:cursor-default ${
-              item.resposta === 'nao' ? 'hub-btn-secondary' : 'hub-btn-primary'
-            } ${ocupado ? 'opacity-60' : ''}`}
-          >
-            {pendente === 'sim' ? (
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Check size={14} aria-hidden="true" />
-            )}
-            {t('acoes.confirmar', 'Confirmar')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={item.resposta === 'nao'}
-            disabled={ocupado || item.resposta === 'nao'}
-            onClick={() => void executar('nao', () => onResponder('nao', item.inicio))}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--hub-r-ctl)] text-[13px] font-semibold transition-colors disabled:cursor-default ${
-              item.resposta === 'nao' ? 'hub-btn-primary' : 'hub-btn-secondary'
-            } ${ocupado ? 'opacity-60' : ''}`}
-          >
-            {pendente === 'nao' ? (
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <X size={14} aria-hidden="true" />
-            )}
-            {t('acoes.naoVou', 'Não vou')}
-          </button>
+          {!somenteLeitura && (
+            <button
+              type="button"
+              aria-pressed={item.resposta === 'sim'}
+              disabled={ocupado || item.resposta === 'sim'}
+              onClick={() => void executar('sim', () => onResponder('sim', item.inicio))}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--hub-r-ctl)] text-[13px] font-semibold transition-colors disabled:cursor-default ${
+                item.resposta === 'nao' ? 'hub-btn-secondary' : 'hub-btn-primary'
+              } ${ocupado ? 'opacity-60' : ''}`}
+            >
+              {pendente === 'sim' ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Check size={14} aria-hidden="true" />
+              )}
+              {t('acoes.confirmar', 'Confirmar')}
+            </button>
+          )}
+          {!somenteLeitura && (
+            <button
+              type="button"
+              aria-pressed={item.resposta === 'nao'}
+              disabled={ocupado || item.resposta === 'nao'}
+              onClick={() => void executar('nao', () => onResponder('nao', item.inicio))}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--hub-r-ctl)] text-[13px] font-semibold transition-colors disabled:cursor-default ${
+                item.resposta === 'nao' ? 'hub-btn-primary' : 'hub-btn-secondary'
+              } ${ocupado ? 'opacity-60' : ''}`}
+            >
+              {pendente === 'nao' ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <X size={14} aria-hidden="true" />
+              )}
+              {t('acoes.naoVou', 'Não vou')}
+            </button>
+          )}
           {item.link_reuniao && linkReuniao !== '#' && (
             <a
               href={linkReuniao}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHubLook } from '../hooks/useHubLook';
 
@@ -12,6 +12,10 @@ export interface HubAccountMenuProps {
    * overlay keeps the tap area at 44.
    */
   size?: number;
+  /** Team mode: the exit label replaces "Sair" (the e-mail is not known, only the name). */
+  staff?: boolean;
+  /** Extra content between the identity and the exit button (the phone client switcher). */
+  children?: ReactNode | ((close: () => void) => ReactNode);
 }
 
 function initialsOf(nome: string, email: string): string {
@@ -28,6 +32,8 @@ export function HubAccountMenu({
   onSignOut,
   placement = 'below-end',
   size = 44,
+  staff = false,
+  children,
 }: HubAccountMenuProps) {
   const { t } = useTranslation();
   const pauta = useHubLook() === 'pauta';
@@ -90,8 +96,9 @@ export function HubAccountMenu({
         >
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-semibold text-[14px] hub-txt truncate">{person.nome}</span>
-            <span className="text-[13px] hub-tx2 truncate">{person.email}</span>
+            {person.email && <span className="text-[13px] hub-tx2 truncate">{person.email}</span>}
           </div>
+          {typeof children === 'function' ? children(() => setOpen(false)) : children}
           <div className="h-px hub-bg-soft" />
           <button
             type="button"
@@ -100,7 +107,7 @@ export function HubAccountMenu({
               pauta ? 'rounded-[var(--hub-r-ctl)]' : 'rounded-xl'
             }`}
           >
-            {t('hub.account.signOut')}
+            {t(staff ? 'hub.staff.exit' : 'hub.account.signOut')}
           </button>
         </div>
       )}

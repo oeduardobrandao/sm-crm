@@ -13,6 +13,7 @@ import {
 } from './referenceFormat';
 import { ReferenceOpen, ReferenceThumb } from './ReferenceTiles';
 import { HubConfirmDialog } from '../../ui/HubConfirmDialog';
+import { useReadOnly } from '../../../shell/useReadOnly';
 
 const ICON_BUTTON =
   'w-11 h-11 -mr-2 -mt-2 shrink-0 rounded-full flex items-center justify-center hub-tx3 hover:bg-[var(--hub-soft)] disabled:opacity-50';
@@ -45,7 +46,10 @@ export function ReferenceRow({
 }: ReferenceRowProps) {
   const { t, i18n } = useTranslation('hubPosts');
   const locale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
-  const [editing, setEditing] = useState(fresh && item.can_remove && !item.note);
+  // Team member viewing the Hub: the server's per-item can_remove is overridden to false.
+  const readOnly = useReadOnly();
+  const canRemove = item.can_remove && !readOnly;
+  const [editing, setEditing] = useState(fresh && canRemove && !item.note);
   const [draft, setDraft] = useState(item.note ?? '');
   const [busy, setBusy] = useState<'note' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +141,7 @@ export function ReferenceRow({
             <p className="text-[13px] hub-tx2 whitespace-pre-wrap break-words">{item.note}</p>
           )}
           <p className="text-[12px] hub-tx3">{meta}</p>
-          {item.can_remove && !editing && (
+          {canRemove && !editing && (
             <button
               type="button"
               onClick={() => {
@@ -154,7 +158,7 @@ export function ReferenceRow({
             </button>
           )}
         </div>
-        {item.can_remove && (
+        {canRemove && (
           <button
             type="button"
             onClick={() => setConfirmingRemove(true)}

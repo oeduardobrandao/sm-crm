@@ -173,9 +173,58 @@
       "tooMany": "Muitas tentativas. Aguarde alguns minutos.",
       "genericError": "Não foi possível continuar. Tente de novo."
     },
+    "staff": {
+      "readOnly": "Modo equipe: somente leitura.",
+      "banner": "Você está vendo este Hub como equipe. Somente leitura.",
+      "bannerName": "Conta: {{name}}",
+      "exit": "Sair do modo equipe",
+      "switcher": {
+        "toggle": "Trocar de cliente",
+        "searchLabel": "Buscar cliente",
+        "searchPlaceholder": "Buscar cliente",
+        "empty": "Nenhum cliente encontrado.",
+        "current": "Aberto agora"
+      },
+      "ended": {
+        "title": "Sua sessão de equipe terminou",
+        "body": "Abra este Hub de novo pelo CRM para continuar vendo como equipe.",
+        "bodyLogin": "Sua sessão de equipe terminou. Entre de novo para ver este Hub como equipe.",
+        "continue": "Continuar pelo link do cliente",
+        "continueHint": "Você passa a ver o portal como quem tem o link, sem o modo equipe."
+      }
+    },
     "account": {
       "menuLabel": "Conta de {{name}}",
-      "signOut": "Sair"
+      "signOut": "Sair",
+      "login": {
+        "pageTitle": "Entrar no Mesaas Hub",
+        "emailTitle": "Entre no Mesaas Hub",
+        "emailBody": "Digite seu e-mail. Vamos enviar um código de 6 dígitos.",
+        "emailLabel": "E-mail",
+        "sendCode": "Enviar código",
+        "codeTitle": "Digite o código",
+        "codeBody": "Se este e-mail tiver acesso, você recebe um código em instantes em {{email}}.",
+        "codeLabel": "Código de 6 dígitos",
+        "enter": "Entrar",
+        "resendIn": "Reenviar código em {{time}}",
+        "resend": "Reenviar código",
+        "otherEmail": "Usar outro e-mail",
+        "validity": "O código vale por 10 minutos.",
+        "invalidCode": "Código inválido ou expirado.",
+        "tooMany": "Muitas tentativas. Aguarde alguns minutos.",
+        "genericError": "Não foi possível continuar. Tente de novo."
+      },
+      "hubs": {
+        "title": "Seus portais",
+        "signedInAs": "Conectado como {{email}}",
+        "staffTag": "Equipe",
+        "empty": "Nenhum portal disponível para este e-mail.",
+        "paused": "Portal pausado pela agência.",
+        "unavailable": "Portal indisponível no momento.",
+        "loading": "Carregando seus portais...",
+        "loadFailed": "Não foi possível carregar seus portais.",
+        "retry": "Tentar de novo"
+      }
     },
     "invalidLink": "Link inválido ou expirado.",
     "loadFailed": "Não foi possível carregar o portal.",

@@ -30,7 +30,11 @@ export interface HubThemeInfo {
   default_appearance: string; // 'light' | 'dark'
 }
 
+/** Who is looking at the Hub: a team member (read only) or the client. Absent on an older function = client. */
+export type HubViewer = { kind: 'staff'; nome: string } | { kind: 'client' };
+
 export interface HubBootstrap {
+  viewer?: HubViewer;
   /** Workspace language the portal opens in (an explicit toggle wins). Absent on an older function = Portuguese. */
   language?: 'pt' | 'en';
   workspace: WorkspaceInfo;
@@ -728,4 +732,23 @@ export interface HubLinhaAcaoBody {
   acao: HubLinhaAcaoEnvio;
   item_id?: string;
   comentario?: string;
+}
+
+/** One Hub in the link-less login list (hub-auth app_hubs). `token` only on `open` entries. */
+export interface HubAccountHub {
+  cliente_id: number;
+  client_name: string;
+  workspace_name: string;
+  workspace_slug: string | null;
+  brand_color: string | null;
+  logo_url: string | null;
+  state: 'open' | 'paused' | 'unavailable';
+  role: 'client' | 'staff';
+  token?: string;
+}
+
+export interface HubAccountHubs {
+  person_email: string;
+  staff: boolean;
+  hubs: HubAccountHub[];
 }

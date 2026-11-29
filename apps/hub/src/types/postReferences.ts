@@ -45,6 +45,7 @@ export type ReferenceErrorCode =
   | 'locked'
   | 'rate_limited'
   | 'login_required'
+  | 'staff_read_only'
   | 'upload_mismatch'
   | 'item_required'
   | 'request_closed'

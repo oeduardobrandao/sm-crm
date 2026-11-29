@@ -6,6 +6,7 @@ import { PostReferenceError, REFERENCE_ACCEPT } from '../../../services/postRefe
 import type { ReferenceItem } from '../../../types/postReferences';
 import { AddReferenceSheet } from './AddReferenceSheet';
 import { ReferenceLinkForm } from './ReferenceLinkForm';
+import { useReadOnly } from '../../../shell/useReadOnly';
 
 interface ReferencePickerProps {
   refs: PostReferencesState;
@@ -40,6 +41,7 @@ export function ReferencePicker({
   ariaLabel,
 }: ReferencePickerProps) {
   const { t } = useTranslation('hubPosts');
+  const readOnly = useReadOnly();
   const inputRef = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -92,6 +94,9 @@ export function ReferencePicker({
     onAdded?.(item);
     setLinkOpen(false);
   }
+
+  // Team member viewing the Hub: no upload input, no link form, nothing to add.
+  if (readOnly) return null;
 
   return (
     <>

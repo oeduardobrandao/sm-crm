@@ -1,5 +1,6 @@
 import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { i18n } from '@mesaas/i18n';
+import { assertCanWrite } from '../lib/staffMode';
 import { presignIdeiaImage, finalizeIdeiaImage } from '../api';
 import type { IdeiaImage } from '../types';
 
@@ -94,6 +95,12 @@ export function generateBlur(file: File): Promise<string> {
 
 export function putToR2(url: string, body: Blob, contentType: string): Promise<void> {
   return new Promise((resolve, reject) => {
+    try {
+      assertCanWrite();
+    } catch (e) {
+      reject(e);
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     xhr.setRequestHeader('Content-Type', contentType);

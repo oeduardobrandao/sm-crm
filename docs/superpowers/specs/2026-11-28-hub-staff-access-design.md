@@ -309,3 +309,33 @@ None.
 - The dev-only session handoff between origins.
 - Banner and switcher styling in the web Hub's look (mockups show the intent).
 - English copy.
+
+## As built
+
+Where the shipped code differs from the text above.
+
+**S1 (backend, PR #904)**
+
+- An expired `staff_only` session stays 7 days in `hub_sessions` and is answered `staff_denied`, so it becomes `login_required`, never an anonymous visit through the link.
+- `hub_staff_session_start` refuses (42501, generic message) an email that already has 20 live `staff_only` sessions, and first deletes its own sessions expired for more than 7 days.
+- The claim (`_hub_app_claimable`) skips any `workspace_members` row, confirmed or not, banned or not; the strict filters live only in `_hub_staff_user`.
+- `app_hubs` with `HUB_APP_LOGIN` off never lists a client where the email is a listed person, and reads an RPC error as the 401 of a missing session.
+- `staff_only` rows are never deleted early, neither by `hub_login_cleanup` nor by `hub_people_remove`; `hub_people_remove` also spares the email + code sessions of staff.
+
+**S2 (Hub web and CRM)**
+
+- The "encerrada" screen (with a way to continue) replaces the portal when: a CRM session is refused (401); a login session, or the link's own entry, is refused on a link whose cached bootstrap said staff (an e-mail that is also staff); a bootstrap sent with the CRM session answers 200 without a staff `viewer` (the server forgot the `staff_only` row 7 days after it expired, and an unknown session on an open Hub reads as anonymous); or, in staff mode, another tab removes the account session. Nothing is retried without the session until the person clicks, and nothing is cleared except by the switcher's `app_hubs` 401, which clears the refused `login` session right away (see below). The screen says to reopen from the CRM only for a CRM session; otherwise it says to sign in again. Continue clears the refused session (the account session, or the link's entry) only while it is still the refused one; when the refused token is unknown it skips the stored one on that link instead, so it never sends the refused session there again. Another tab replacing the account session re-derives the viewer.
+- "Visualizar" stays beside the new "Ver como cliente" button and still opens the link as an anonymous visitor.
+- The button lives only on the Acesso page, which is behind `HubRoleGate`: members without `configuracoes:editar` do not see it. Spec section 5 asks for every member who can open the client (open owner decision below).
+- Dev only (`import.meta.env.DEV`, read directly on both sides): the CRM rewrites the Hub origin to port 5175 (or `VITE_HUB_DEV_ORIGIN`), writes the `#staff=` fragment, and the Hub reads it. A production CRM given a Hub URL on another origin refuses before creating the session (generic error toast, tab closed) and never puts the token in a URL; a production Hub leaves a `#staff=` fragment untouched and never stores or sends it.
+- The client's "Sair" signs the person out of the link: it ends and clears the session sent and, when a `login` account session is stored, that one too (it would be sent next); a `crm` record is cleared only when it was the session sent. `/hub/entrar` drops every cached query whenever it sets or clears the account session, so a link opened afterwards never reuses a bootstrap loaded under another session. An `app_hubs` 401 clears a `login` account session only while it is still the token that was sent, never a `crm` record; when that session was backing the current staff view, the view ends on the "encerrada" screen.
+- `InstagramGrid` in `packages/ui` gained an optional `readOnly` prop.
+- The CRM clears the `crm` account record when the user changes, on sign-out and on a cold start whose `getSession()` returns no session and no error (auth-js returns `session: null` with an error, and keeps the stored session, when a refresh fails on the network).
+- `fetchAllowlist.test.ts` is a textual scan of `apps/hub/src`, not a guarantee: it flags the usual spellings of `fetch` (direct, `window.`/`globalThis.`, `?.(`, `.call`/`.apply`/`.bind`, aliases), `XMLHttpRequest` and `sendBeacon` outside an allowlist, and pins the number of call sites in each allowlisted file. Pages read `useReadOnly()`.
+
+**Open owner decisions**
+
+- "Visualizar" still opens an anonymous view, which on a Hub without "Exigir login" is the client view with working buttons. Making it open the staff view is a product change.
+- `/hub/entrar` does nothing in production until `HUB_APP_LOGIN=on`, and that switch also opens the client app login.
+- Agents (no `configuracoes:editar`) do not see the button, against section 5.
+- Copy in staff mode: nothing replaces the Mensagens composer, and the empty state still says "Envie a primeira!".

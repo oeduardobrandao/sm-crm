@@ -19,6 +19,10 @@ vi.mock('../../lib/hubSession', () => ({
   getHubSession: vi.fn(() => null),
   setHubSession: vi.fn(),
   clearHubSession: vi.fn(),
+  // signOut resolves the sent session for everyone (a client may be on the account session).
+  resolveSentSession: vi.fn(() => ({ token: 'link-tok', from: 'link' })),
+  getHubAccountSession: vi.fn(() => null),
+  clearHubAccountSession: vi.fn(),
 }));
 vi.mock('../../services/materialRequests', () => ({ fetchMaterialRequests: vi.fn() }));
 

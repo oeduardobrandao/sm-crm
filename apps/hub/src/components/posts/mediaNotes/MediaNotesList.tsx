@@ -5,6 +5,7 @@ import { pinNumbers } from '@mesaas/ui/mediaPins/geometry';
 import { StatusPill } from '../../StatusPill';
 import { anchorLabel } from '../../../lib/mediaNotes';
 import type { HubMediaNote } from '../../../types';
+import { useReadOnly } from '../../../shell/useReadOnly';
 
 interface Props {
   notes: HubMediaNote[];
@@ -89,6 +90,8 @@ export function MediaNotesList({ notes, canReply, onJump, onReply }: Props) {
   const { t, i18n } = useTranslation('hubPosts');
   const lang = i18n.language === 'en' ? 'en' : 'pt-BR';
   const numbers = useMemo(() => pinNumbers(notes, (n) => n.link_id), [notes]);
+  const readOnly = useReadOnly();
+  const replyAllowed = canReply && !readOnly;
 
   return (
     <ul className="space-y-3">
@@ -133,7 +136,7 @@ export function MediaNotesList({ notes, canReply, onJump, onReply }: Props) {
                 ))}
               </ul>
             )}
-            {canReply && <ReplyField noteId={n.id} onReply={onReply} />}
+            {replyAllowed && <ReplyField noteId={n.id} onReply={onReply} />}
           </li>
         );
       })}
