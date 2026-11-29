@@ -9,6 +9,7 @@ import type { SaveErrorKind, useEditSuggestion } from '../../hooks/useEditSugges
 import type { PostReferencesState } from '../../hooks/usePostReferences';
 import type { ReferenceItem } from '../../types/postReferences';
 import { ReferencePicker } from './references/ReferencePicker';
+import { useReadOnly } from '../../shell/useReadOnly';
 import { ReferenceOpen, ReferenceThumb } from './references/ReferenceTiles';
 import { referenceErrorMessage } from './references/referenceErrors';
 import { referenceTitle } from './references/referenceFormat';
@@ -211,7 +212,15 @@ interface CorrectionPanelProps {
  * section 2 sends the correction request. Both are optional and independent.
  * Remounted by the dialog per post (key={post.id}), so all state starts clean.
  */
-export function CorrectionPanel({
+export function CorrectionPanel(props: CorrectionPanelProps) {
+  // Team member viewing the Hub: no edit or correction composer at all (the dialog does not
+  // open it either; this keeps the component itself honest).
+  const readOnly = useReadOnly();
+  if (readOnly) return null;
+  return <CorrectionPanelBody {...props} />;
+}
+
+function CorrectionPanelBody({
   post,
   edit,
   submitting,

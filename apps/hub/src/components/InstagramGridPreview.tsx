@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InstagramGrid, type GridItem, type ReorderUpdate } from '@mesaas/ui/InstagramGrid';
 import { reorderPostSchedules } from '../api';
 import type { HubPost, InstagramFeedProfile, InstagramFeedPost } from '../types';
+import { useReadOnly } from '../shell/useReadOnly';
 
 /** Statuses a client may reschedule from the Hub (mirrors the backend allowlist). */
 const RESCHEDULABLE = new Set(['enviado_cliente', 'correcao_cliente', 'aprovado_cliente']);
@@ -40,6 +41,8 @@ export function InstagramGridPreview({
 }: InstagramGridPreviewProps) {
   const { t } = useTranslation('hubPostCard');
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Team member viewing the Hub: the grid reads the same but cannot reschedule.
+  const readOnly = useReadOnly();
 
   const items = useMemo<GridItem[]>(() => {
     const livePermalinks = new Set(livePosts.map((p) => p.permalink));
@@ -100,6 +103,7 @@ export function InstagramGridPreview({
   }, [selectedPosts, livePosts]);
 
   const handleReorder = async (updates: ReorderUpdate[]) => {
+    if (readOnly) return;
     await reorderPostSchedules(token, updates);
   };
 
@@ -170,6 +174,7 @@ export function InstagramGridPreview({
             profile={feedProfile}
             onReorder={handleReorder}
             onSaved={onScheduleUpdated}
+            readOnly={readOnly}
           />
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
   validateReferenceFile,
 } from '../services/postReferences';
 import { HUB_MATERIAL_KEY } from '../queries';
+import { useReadOnly } from '../shell/useReadOnly';
 import type { ReferenceErrorCode, ReferenceFileKind, ReferenceItem } from '../types/postReferences';
 
 /** Per post, no token: the contract key. The Hub serves one token per tab. */
@@ -84,6 +85,9 @@ const STALE_REQUEST_CODES: ReadonlySet<ReferenceErrorCode> = new Set([
  */
 export function usePostReferences(token: string, postId: number) {
   const qc = useQueryClient();
+  // Team member viewing the Hub: the list is readable, every write is inert (no add, no
+  // upload, no note edit, no remove), whatever the server says in can_add / can_remove.
+  const readOnly = useReadOnly();
   const key = useMemo(() => postReferencesKey(postId), [postId]);
   const query = useQuery({
     queryKey: key,
@@ -236,6 +240,7 @@ export function usePostReferences(token: string, postId: number) {
         materialItemId?: number;
       },
     ) => {
+      if (readOnly) return Promise.resolve([] as ReferenceItem[]);
       const source = opts?.source ?? 'tab';
       const materialItemId = opts?.materialItemId;
       const current = qc.getQueryData<ReferencesData>(key);
@@ -287,7 +292,7 @@ export function usePostReferences(token: string, postId: number) {
         items.filter((i): i is ReferenceItem => i !== null),
       );
     },
-    [qc, key],
+    [qc, key, readOnly],
   );
 
   const cancelUpload = useCallback(
@@ -332,6 +337,7 @@ export function usePostReferences(token: string, postId: number) {
 
   const addLink = useCallback(
     async (input: AddReferenceLinkInput) => {
+      if (readOnly) throw new Error('read_only');
       try {
         const item = await addPostReferenceLink(token, postId, input);
         appendItem(item);
@@ -341,11 +347,12 @@ export function usePostReferences(token: string, postId: number) {
         throw err;
       }
     },
-    [token, postId, appendItem, invalidateAfterError],
+    [token, postId, appendItem, invalidateAfterError, readOnly],
   );
 
   const updateNote = useCallback(
     async (id: number, note: string) => {
+      if (readOnly) throw new Error('read_only');
       try {
         replaceItem(await updatePostReferenceNote(token, id, note));
         if (mounted.current) setFreshIds((ids) => ids.filter((x) => x !== id));
@@ -356,11 +363,12 @@ export function usePostReferences(token: string, postId: number) {
         throw err;
       }
     },
-    [token, replaceItem, qc, key],
+    [token, replaceItem, qc, key, readOnly],
   );
 
   const remove = useCallback(
     async (id: number) => {
+      if (readOnly) throw new Error('read_only');
       try {
         await removePostReference(token, id);
         qc.setQueryData<ReferencesData>(key, (old) =>
@@ -371,7 +379,7 @@ export function usePostReferences(token: string, postId: number) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
-    [token, qc, key],
+    [token, qc, key, readOnly],
   );
 
   const refresh = useCallback(() => {
@@ -382,7 +390,7 @@ export function usePostReferences(token: string, postId: number) {
   return {
     data,
     isLoading: query.isLoading,
-    canAdd: data?.can_add ?? false,
+    canAdd: !readOnly && (data?.can_add ?? false),
     items: data?.items ?? [],
     uploads,
     uploadsInFlight: uploads.some((u) => u.status === 'uploading'),

@@ -34,6 +34,13 @@
     "linkActionsAria": "Link actions",
     "copy": "Copy",
     "preview": "Preview",
+    "viewAsClient": {
+      "label": "View as client",
+      "hint": "Opens this client's portal under your name, read only.",
+      "noLink": "Create or activate the portal link to view as client.",
+      "error": "Could not open the portal as the client. Try again.",
+      "popupBlocked": "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+    },
     "extend": "Extend +1 year",
     "deactivate": "Deactivate",
     "activate": "Activate",

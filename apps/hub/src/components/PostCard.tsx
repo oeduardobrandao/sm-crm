@@ -9,6 +9,7 @@ import { OptimizedImage } from './OptimizedImage';
 import { RichTextContent } from './RichTextContent';
 import { MediaUnavailable } from './MediaUnavailable';
 import { useEditSuggestion } from '../hooks/useEditSuggestion';
+import { useReadOnly } from '../shell/useReadOnly';
 import { sanitizeExternalUrl } from '../lib/security';
 import { StatusPill } from './StatusPill';
 import { useHubLook } from '../hooks/useHubLook';
@@ -215,6 +216,8 @@ export function PostCard({
   const dateLang = i18n.language === 'en' ? 'en-US' : 'pt-BR';
   const [expanded, setExpanded] = useState(defaultExpanded ?? false);
   const cardRef = useRef<HTMLDivElement>(null);
+  // Team member viewing the Hub: no reply, approve or correction controls.
+  const readOnly = useReadOnly();
 
   useEffect(() => {
     if (defaultExpanded && cardRef.current) {
@@ -574,7 +577,7 @@ export function PostCard({
             </div>
           )}
 
-          {!isPending && (
+          {!isPending && !readOnly && (
             <div className="flex items-center gap-2">
               <input
                 aria-label={t('placeholders.replyMessage', 'Enviar mensagem…')}
@@ -600,13 +603,13 @@ export function PostCard({
             </div>
           )}
 
-          {isPending && !result && (
+          {isPending && !result && (!readOnly || hasPendingSuggestion) && (
             <div className="space-y-3">
               {hasPendingSuggestion ? (
                 <div className="rounded-xl px-4 py-3 text-[13px] font-medium bg-amber-50 text-amber-800 ring-1 ring-amber-200/60 text-center">
                   {t('suggestion.pendingReview', 'Sugestão enviada para revisão da equipe')}
                 </div>
-              ) : (
+              ) : readOnly ? null : (
                 <>
                   <textarea
                     aria-label={t('placeholders.comment', 'Comentário (opcional)…')}

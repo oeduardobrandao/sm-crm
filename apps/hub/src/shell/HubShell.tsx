@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { useTouchSafeToaster } from '@mesaas/ui/toast/touchSafeToaster';
@@ -10,14 +10,36 @@ import { HubSidebar } from './HubSidebar';
 import { HubMobileNav } from './HubMobileNav';
 import { HubLogin } from './HubLogin';
 import { buildHubThemeConfig } from './hubThemeConfig';
-import { logoutHub } from '../api';
-import { clearHubSession } from '../lib/hubSession';
+import { bootstrapLoginPayload, logoutHub } from '../api';
 import { useTheme } from '../hooks/useTheme';
 import { PoweredByMesaas } from '../components/PoweredByMesaas';
 import { resolveHubTheme, buildGoogleFontsHref, effectiveHubFonts, type HubLook } from '../theme';
-import { hubBootstrapQuery, isHubPausedError, isLoginRequiredError } from '../queries';
+import {
+  hubBootstrapQuery,
+  isHubPausedError,
+  isLoginRequiredError,
+  loginPayloadOf,
+} from '../queries';
+import {
+  clearHubAccountSession,
+  clearHubSession,
+  getHubAccountSession,
+  getHubSession,
+  HUB_ACCOUNT_SESSION_KEY,
+  resolveSentSession,
+  skipAccountSessionForLink,
+  tokenFingerprint,
+} from '../lib/hubSession';
+import { setStaffMode } from '../lib/staffMode';
+import { StaffBanner, STAFF_BANNER_MIN_HEIGHT } from './StaffBanner';
+import {
+  markStaffSessionEnded,
+  resetStaffSessionEnded,
+  useStaffSessionEnded,
+} from '../lib/staffSessionEnded';
+import { StaffSessionEnded } from './StaffSessionEnded';
 import { PortalPausado } from '../pages/PortalPausado';
-import type { HubLoginPayload } from '../types';
+import type { HubLoginPayload, HubViewer } from '../types';
 import { canonicalHubToken, compactHubToken } from '../lib/hubLinks';
 import { ShellSkeleton } from '../components/Skeleton';
 
@@ -27,12 +49,8 @@ const FONT_LINK_ID = 'hub-custom-fonts';
  * The `login` payload of a 401 `login_required` bootstrap error, or null when the error is
  * something else or carries no usable payload (then the invalid-link screen is the safe answer).
  */
-function loginPayloadOf(error: unknown): HubLoginPayload | null {
-  if (!isLoginRequiredError(error)) return null;
-  const login = (error as { body?: { login?: Partial<HubLoginPayload> } }).body?.login;
-  const ws = login?.workspace;
-  if (!ws || typeof ws.name !== 'string' || typeof ws.brand_color !== 'string') return null;
-  return login as HubLoginPayload;
+function loginPayloadOfLoginRequired(error: unknown): HubLoginPayload | null {
+  return isLoginRequiredError(error) ? loginPayloadOf(error) : null;
 }
 
 /**
@@ -81,7 +99,42 @@ export function HubShell() {
   // The error is checked BEFORE the data: a mid-session `login_required` (session expired or
   // revoked) must show the login even while an earlier bootstrap is still cached.
   const loginRequired = isLoginRequiredError(bootstrapQuery.error);
-  const loginPayload = loginPayloadOf(bootstrapQuery.error);
+  const loginPayload = loginPayloadOfLoginRequired(bootstrapQuery.error);
+  const sentFrom = (bootstrapQuery.error as { sentFrom?: unknown } | null)?.sentFrom;
+  const staffEnded = useStaffSessionEnded();
+  // The CRM session was refused by bootstrap itself, or by a later request (the store).
+  const endedHere = staffEnded.ended && staffEnded.link === (token ?? null);
+  const bootstrapEnded = loginRequired && sentFrom === 'account-crm';
+  const crmSessionEnded = bootstrapEnded || endedHere;
+  const refusedFingerprint = endedHere
+    ? staffEnded.fingerprint
+    : ((bootstrapQuery.error as { sentFingerprint?: unknown } | null)?.sentFingerprint ?? null);
+  // Which session was refused: the bootstrap's own refusal is always a CRM one (bootstrapEnded).
+  const endedSource = endedHere ? staffEnded.source : 'crm';
+  const continueAsClient = useCallback(() => {
+    // Only the refused session goes: another tab may have stored a newer one meanwhile.
+    if (endedSource === 'link') {
+      // The link's own entry was refused: cleared only while it is still that one.
+      const own = getHubSession();
+      if (own && tokenFingerprint(own) === refusedFingerprint) clearHubSession();
+      resetStaffSessionEnded();
+      void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+      return;
+    }
+    // An account session (CRM, or a login one that was showing the staff view). When the refused
+    // token is unknown, the stored one is skipped on this link instead, so Continue always leaves
+    // this screen and never sends the refused session here again.
+    const stored = getHubAccountSession();
+    if (stored) {
+      if (typeof refusedFingerprint !== 'string') {
+        if (token) skipAccountSessionForLink(token, stored.token);
+      } else if (tokenFingerprint(stored.token) === refusedFingerprint) {
+        clearHubAccountSession();
+      }
+    }
+    resetStaffSessionEnded();
+    void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+  }, [queryClient, refusedFingerprint, token, endedSource]);
   const { theme, toggleTheme, setTheme, hasStoredPreference } = useTheme();
   // Branding comes from the login payload while logged out, from the bootstrap otherwise.
   const ht = loginPayload ? loginPayload.hub_theme : bootstrap?.hub_theme;
@@ -181,30 +234,153 @@ export function HubShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bootstrap, hasStoredPreference, ht, isCustomized]);
 
-  const signOut = useCallback(async () => {
-    try {
-      await logoutHub();
-    } catch {
-      // The server copy may linger until it expires; the local sign-out still goes ahead.
-    } finally {
-      clearHubSession();
-      // Drop everything the previous person loaded (a shared device keeps no cached data).
-      // Bootstrap goes first: on a gated hub it fails with login_required, the portal unmounts
-      // and the rest is simply removed, with no refetch (they would all 401). Otherwise (an open
-      // hub, or a refetch that failed for another reason) the portal stays mounted and needs its
-      // queries reset, because removed queries are not refetched by observers that stay mounted.
-      await queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
-      const others = {
-        predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== 'hub-bootstrap',
-      };
-      const gated = queryClient
-        .getQueryCache()
-        .findAll({ queryKey: ['hub-bootstrap'] })
-        .some((q) => isLoginRequiredError(q.state.error));
-      if (gated) queryClient.removeQueries(others);
-      else await queryClient.resetQueries(others);
-    }
-  }, [queryClient]);
+  // Team mode is read from THIS link's bootstrap, never from the session alone: the same team
+  // member can open a client's Hub where they are only a client.
+  const viewer: HubViewer = bootstrap?.viewer ?? { kind: 'client' };
+  const readOnly = viewer.kind === 'staff';
+
+  // Real height of the fixed team-mode banner (it wraps on a phone); reserved via --hub-staff-h.
+  const [staffH, setStaffH] = useState(STAFF_BANNER_MIN_HEIGHT);
+
+  // The read-only guard is on exactly when the portal renders for a team member. Set during
+  // render below (children fetch on their first render) and again in an effect, so a StrictMode
+  // cleanup (the unmount-only effect) that turned it off never leaves it off while the portal stays
+  // mounted. The re-apply effect has NO cleanup on purpose: a cleanup on every change would turn
+  // the guard off between the parent's cleanup and the children's mount effects of a new staff view.
+  const portalStaff =
+    readOnly &&
+    !loading &&
+    !isHubPausedError(bootstrapQuery.error) &&
+    !crmSessionEnded &&
+    !loginRequired &&
+    bootstrap !== null &&
+    bootstrap.is_active;
+  // Whatever the shell stops showing the portal for by unmounting, the guard goes off with it.
+  useEffect(() => () => setStaffMode(false), []);
+  useEffect(() => {
+    setStaffMode(portalStaff);
+  }, [portalStaff]);
+
+  // One storage watcher for both states. On the ended screen: a different account session
+  // appearing (another tab, a new handoff) leaves it. In staff mode on an account session: that
+  // session removed in another tab (CRM sign-out, logout elsewhere) ends this view, and replaced
+  // by another one re-derives the viewer, so the banner never stays over anonymous reads.
+  const bootstrapUpdatedAt = bootstrapQuery.dataUpdatedAt;
+  useEffect(() => {
+    // A refused link entry is not an account session: a different account session appearing does
+    // not supersede it (the entry would be sent again and refused again).
+    const endedFp =
+      crmSessionEnded && endedSource !== 'link' && typeof refusedFingerprint === 'string'
+        ? refusedFingerprint
+        : null;
+    const sent = !crmSessionEnded && readOnly ? resolveSentSession() : null;
+    const watchedFp = sent && sent.from !== 'link' ? tokenFingerprint(sent.token) : null;
+    if (!endedFp && !watchedFp) return;
+    const check = () => {
+      const stored = getHubAccountSession();
+      const storedFp = stored ? tokenFingerprint(stored.token) : null;
+      if (endedFp) {
+        if (!storedFp || storedFp === endedFp) return;
+        resetStaffSessionEnded();
+        void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+        return;
+      }
+      if (storedFp === watchedFp) return;
+      if (!storedFp) {
+        markStaffSessionEnded(
+          bootstrap ? bootstrapLoginPayload(bootstrap) : null,
+          token ?? null,
+          watchedFp,
+          sent?.from === 'account-crm' ? 'crm' : 'login',
+        );
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === HUB_ACCOUNT_SESSION_KEY) check();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [
+    crmSessionEnded,
+    endedSource,
+    refusedFingerprint,
+    readOnly,
+    bootstrap,
+    bootstrapUpdatedAt,
+    token,
+    queryClient,
+  ]);
+
+  const signOut = useCallback(
+    async (staff: boolean) => {
+      // The session that was sent is the one to end and forget: a team member may be on the
+      // account session (or rarely on a per-link entry of an e-mail that is also staff), and a
+      // client who signed in at /hub/entrar is on the account session with no per-link entry.
+      const sent = resolveSentSession();
+      const fromAccount = sent !== null && sent.from !== 'link';
+      // A client signs out of this link for good: a login account session that is stored but was
+      // not the one sent would be sent by the very next request, so it is ended and cleared too.
+      // (A CRM record is only ever cleared when it is the one sent.)
+      const account = getHubAccountSession();
+      const extraLogin =
+        !staff && account?.source === 'login' && account.token !== sent?.token
+          ? account.token
+          : null;
+      // Local sign-out never waits on the network: the server logouts go out with the tokens
+      // captured above (explicitly, so they never depend on what is stored after the clear) and
+      // are not awaited; a slow or hung server cannot keep the person signed in. Their errors are
+      // swallowed: the server copy may linger until it expires, the local sign-out holds anyway.
+      const toEnd = [sent?.token ?? null, extraLogin].filter((t): t is string => !!t);
+      for (const t of toEnd) {
+        try {
+          // Called now (the request is built with this token before anything is cleared).
+          void Promise.resolve(logoutHub(t)).catch(() => undefined);
+        } catch {
+          // A synchronous failure is swallowed the same way.
+        }
+      }
+      {
+        const stored = getHubAccountSession();
+        const toClear = sent && fromAccount ? sent.token : extraLogin;
+        if (stored && toClear && stored.token === toClear) clearHubAccountSession();
+        // A team member on the account session keeps any per-link entry; everyone else drops it.
+        if (!staff || !fromAccount) clearHubSession();
+        if (staff || fromAccount || extraLogin) {
+          queryClient.removeQueries({ queryKey: ['hub-account-hubs'] });
+        }
+        // Drop everything the previous person loaded (a shared device keeps no cached data).
+        // Bootstrap goes first: on a gated hub it fails with login_required, the portal unmounts
+        // and the rest is simply removed, with no refetch (they would all 401). Otherwise (an open
+        // hub, or a refetch that failed for another reason) the portal stays mounted and needs its
+        // queries reset, because removed queries are not refetched by observers that stay mounted.
+        await queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+        const others = {
+          predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== 'hub-bootstrap',
+        };
+        const gated = queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ['hub-bootstrap'] })
+          .some((q) => isLoginRequiredError(q.state.error));
+        if (gated) queryClient.removeQueries(others);
+        else await queryClient.resetQueries(others);
+      }
+    },
+    [queryClient],
+  );
+
+  // Set while rendering, not only in the effect above: an effect runs after the children, so a
+  // page that fetches on its first render (or the first render after switching links) would still
+  // see the previous link's value. The flag is a module variable and the call is idempotent.
+  setStaffMode(portalStaff);
 
   if (loading) {
     return <ShellSkeleton />;
@@ -216,6 +392,39 @@ export function HubShell() {
   if (isHubPausedError(bootstrapQuery.error)) {
     const name = (bootstrapQuery.error as { agencyName?: unknown }).agencyName;
     return <PortalPausado agencyName={typeof name === 'string' ? name : null} />;
+  }
+
+  // A refused CRM session never falls back to the client view on its own (see handleLoginRequired).
+  if (crmSessionEnded) {
+    const login = loginPayload ?? staffEnded.login;
+    const style = login
+      ? Object.entries(
+          resolveHubTheme(
+            buildHubThemeConfig(login.workspace.brand_color, login.hub_theme),
+            theme === 'dark',
+            'classic',
+          ).vars,
+        )
+          .map(([k, v]) => `${k}: ${v};`)
+          .join(' ')
+      : null;
+    return (
+      <>
+        {style && <style>{`:root { ${style} }`}</style>}
+        <div className="hub-root min-h-screen flex flex-col">
+          <StaffSessionEnded
+            workspaceName={login?.workspace.name}
+            source={endedSource}
+            onContinue={continueAsClient}
+          />
+        </div>
+      </>
+    );
+  }
+
+  // The account session was refused for this link and the retry without it is in flight.
+  if (loginRequired && sentFrom === 'account-login' && bootstrapQuery.isFetching) {
+    return <ShellSkeleton />;
   }
 
   if (loginPayload && workspace && token) {
@@ -279,6 +488,18 @@ export function HubShell() {
     );
   }
 
+  // Team mode lands on the Hub home when the section the client switcher kept does not exist
+  // for this client (the pages of a disabled section render a disabled state, not the portal).
+  if (readOnly) {
+    const section = /^\/[^/]+\/hub\/[^/]+\/([^/]+)/.exec(pathname)?.[1];
+    const missing =
+      (section === 'mensagens' && !bootstrap.feature_mensagens) ||
+      (section === 'agenda' && bootstrap.feature_agenda !== true);
+    if (missing) {
+      return <Navigate to={`/${workspace}/hub/${urlToken}`} replace />;
+    }
+  }
+
   const config = buildHubThemeConfig(bootstrap.workspace.brand_color, ht);
 
   const resolved = resolveHubTheme(config, theme === 'dark', look);
@@ -295,13 +516,16 @@ export function HubShell() {
         theme,
         toggleTheme,
         person: bootstrap.person ?? null,
-        signOut: () => void signOut(),
+        signOut: () => void signOut(readOnly),
+        viewer,
+        readOnly,
       }}
     >
       <style>{`:root { ${styleText} }`}</style>
       <div
         className="hub-root min-h-screen flex flex-col"
         data-hub-look={look === 'pauta' ? 'pauta' : undefined}
+        style={readOnly ? ({ '--hub-staff-h': `${staffH}px` } as CSSProperties) : undefined}
       >
         <HubSidebar />
         <HubMobileNav />
@@ -314,6 +538,13 @@ export function HubShell() {
         <main
           className={look === 'pauta' ? 'flex-1 md:pl-[240px]' : 'hub-noise flex-1 md:pl-[240px]'}
         >
+          {viewer.kind === 'staff' && (
+            <>
+              <StaffBanner nome={viewer.nome} onHeight={setStaffH} />
+              {/* Desktop only: on a phone the phone-nav spacer already reserves it. */}
+              <div aria-hidden="true" className="hidden md:block" style={{ height: staffH }} />
+            </>
+          )}
           <div className="mx-auto w-full max-w-5xl px-5 sm:px-8 py-8 sm:py-12 pb-28 md:pb-16">
             <Outlet />
             {!effectiveHideBranding && <PoweredByMesaas />}

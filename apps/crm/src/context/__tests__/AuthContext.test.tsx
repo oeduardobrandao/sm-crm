@@ -1187,4 +1187,83 @@ describe('AuthProvider Vidro look on identity change', () => {
 
     expect(document.documentElement.hasAttribute('data-look')).toBe(false);
   });
+  it('sign-out removes a crm staff record; a different user signing in removes the previous user record', async () => {
+    const KEY = 'mesaas:hub-account-session';
+    signedInAs('user-A');
+    renderWithAuth();
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('user-A'));
+
+    localStorage.setItem(KEY, JSON.stringify({ token: 't', source: 'crm', crmUserId: 'user-A' }));
+    await act(async () => {
+      mockedSupabase.__emitAuthChange('SIGNED_OUT', null);
+    });
+    expect(localStorage.getItem(KEY)).toBeNull();
+
+    localStorage.setItem(KEY, JSON.stringify({ token: 't', source: 'crm', crmUserId: 'user-A' }));
+    await act(async () => {
+      mockedSupabase.__emitAuthChange('SIGNED_IN', { user: { id: 'user-B' } });
+    });
+    expect(localStorage.getItem(KEY)).toBeNull();
+
+    // A client login record is never touched.
+    localStorage.setItem(KEY, JSON.stringify({ token: 't', source: 'login' }));
+    await act(async () => {
+      mockedSupabase.__emitAuthChange('SIGNED_IN', { user: { id: 'user-C' } });
+    });
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+  describe('stale staff record on initial session', () => {
+    const KEY = 'mesaas:hub-account-session';
+    const crmRecord = () =>
+      localStorage.setItem(KEY, JSON.stringify({ token: 't', source: 'crm', crmUserId: 'user-A' }));
+
+    it('clears it when the initial session resolves to no user', async () => {
+      mockedSupabase.__resetSupabaseMock();
+      mockedSupabase.__setCurrentUser(null);
+      crmRecord();
+      renderWithAuth();
+      await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('keeps it when the initial session is null because a refresh failed on the network (an error, the person is still signed in)', async () => {
+      mockedSupabase.__resetSupabaseMock();
+      mockedSupabase.__setCurrentUser(null);
+      const spy = vi.spyOn(mockedSupabase.supabase.auth, 'getSession').mockResolvedValueOnce({
+        data: { session: null },
+        error: new Error('Failed to fetch'),
+      } as never);
+      try {
+        crmRecord();
+        renderWithAuth();
+        await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+        expect(localStorage.getItem(KEY)).not.toBeNull();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('keeps it when the initial session has a user', async () => {
+      signedInAs('user-A');
+      crmRecord();
+      renderWithAuth();
+      await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('user-A'));
+      expect(localStorage.getItem(KEY)).not.toBeNull();
+    });
+
+    it('keeps it on TOKEN_REFRESHED and on a focus-style SIGNED_IN of the same user', async () => {
+      signedInAs('user-A');
+      renderWithAuth();
+      await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('user-A'));
+      crmRecord();
+      await act(async () => {
+        mockedSupabase.__emitAuthChange('TOKEN_REFRESHED', { user: { id: 'user-A' } });
+      });
+      expect(localStorage.getItem(KEY)).not.toBeNull();
+      await act(async () => {
+        mockedSupabase.__emitAuthChange('SIGNED_IN', { user: { id: 'user-A' } });
+      });
+      expect(localStorage.getItem(KEY)).not.toBeNull();
+    });
+  });
 });

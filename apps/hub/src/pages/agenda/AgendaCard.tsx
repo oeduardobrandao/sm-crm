@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { agendaIcsUrl, cancelarRemarcacao, downloadAgendaIcs, responderAgenda } from '../../api';
 import { useHub } from '../../HubContext';
+import { useReadOnly } from '../../shell/useReadOnly';
 import { hubAgendaPeriodoPrefix, invalidateHubAgenda, setHubAgendaItem } from '../../queries';
 import type { HubAgendaItem } from '../../types';
 import { AgendaCardView } from './AgendaCardView';
@@ -21,6 +22,7 @@ interface AgendaCardProps {
 export function AgendaCard({ item, token, agora, highlighted = false }: AgendaCardProps) {
   const qc = useQueryClient();
   const { bootstrap } = useHub();
+  const readOnly = useReadOnly();
   const [remarcarAberto, setRemarcarAberto] = useState(false);
 
   // Moved, ended or already resolved: the view shows the message; reload what the client sees.
@@ -63,12 +65,17 @@ export function AgendaCard({ item, token, agora, highlighted = false }: AgendaCa
         onResponder={async (resposta, inicioVisto) => {
           await responder.mutateAsync({ resposta, inicioVisto });
         }}
-        onRemarcar={() => setRemarcarAberto(true)}
-        onCancelarRemarcacao={async (id) => {
-          await cancelar.mutateAsync(id);
-        }}
+        somenteLeitura={readOnly}
+        onRemarcar={readOnly ? undefined : () => setRemarcarAberto(true)}
+        onCancelarRemarcacao={
+          readOnly
+            ? undefined
+            : async (id) => {
+                await cancelar.mutateAsync(id);
+              }
+        }
       />
-      {remarcarAberto && (
+      {remarcarAberto && !readOnly && (
         <RemarcarDialog
           item={item}
           token={token}

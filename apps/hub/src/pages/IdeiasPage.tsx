@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
+import { useReadOnly } from '../shell/useReadOnly';
 import { PageHeader } from '../components/PageHeader';
 import {
   fetchIdeias,
@@ -232,6 +233,7 @@ function IdeiaImages({
 export function IdeiasPage() {
   const { t } = useTranslation('hubIdeas');
   const { token, bootstrap } = useHub();
+  const readOnly = useReadOnly();
   const audioEnabled = bootstrap.feature_briefing_audio === true;
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
@@ -268,13 +270,15 @@ export function IdeiasPage() {
           'Envie ideias e solicitações e a agência responderá em breve.',
         )}
         action={
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 shrink-0 px-4 py-2.5 rounded-[var(--hub-r-ctl)] hub-btn-primary text-sm font-semibold transition-colors"
-          >
-            <Plus size={16} strokeWidth={2.5} />
-            {t('page.newIdea', 'Nova ideia')}
-          </button>
+          readOnly ? undefined : (
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 shrink-0 px-4 py-2.5 rounded-[var(--hub-r-ctl)] hub-btn-primary text-sm font-semibold transition-colors"
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              {t('page.newIdea', 'Nova ideia')}
+            </button>
+          )
         }
       />
 
@@ -301,18 +305,22 @@ export function IdeiasPage() {
           <p className="font-display text-lg font-semibold hub-txt mb-1">
             {t('empty.title', 'Nenhuma ideia ainda')}
           </p>
-          <p className="text-sm hub-tx2 mb-6">
-            {t(
-              'empty.description',
-              'Clique em "Nova ideia" para enviar sua primeira sugestão ou solicitação.',
-            )}
-          </p>
-          <button
-            onClick={openCreate}
-            className="px-4 py-2 rounded-[var(--hub-r-ctl)] hub-btn-primary text-sm font-semibold transition-colors"
-          >
-            {t('empty.addIdea', 'Adicionar ideia')}
-          </button>
+          {!readOnly && (
+            <>
+              <p className="text-sm hub-tx2 mb-6">
+                {t(
+                  'empty.description',
+                  'Clique em "Nova ideia" para enviar sua primeira sugestão ou solicitação.',
+                )}
+              </p>
+              <button
+                onClick={openCreate}
+                className="px-4 py-2 rounded-[var(--hub-r-ctl)] hub-btn-primary text-sm font-semibold transition-colors"
+              >
+                {t('empty.addIdea', 'Adicionar ideia')}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -334,7 +342,7 @@ export function IdeiasPage() {
         </div>
       )}
 
-      {modalOpen && (
+      {modalOpen && !readOnly && (
         <IdeiaModal
           token={token}
           editing={editing}
@@ -516,7 +524,8 @@ function IdeiaCard({
   onDelete: () => void;
 }) {
   const { t } = useTranslation('hubIdeas');
-  const mutable = isMutable(ideia);
+  const readOnly = useReadOnly();
+  const mutable = isMutable(ideia) && !readOnly;
 
   // Group reactions by emoji
   const reactionMap = new Map<string, string[]>();
@@ -593,7 +602,7 @@ function IdeiaCard({
 
       {/* Images: full manage UI for the client's own ideias (not lock-gated);
           agency-suggested ideias show the images read-only, with no upload/remove controls. */}
-      {ideia.origem === 'cliente' ? (
+      {ideia.origem === 'cliente' && !readOnly ? (
         <IdeiaImages token={token} ideiaId={ideia.id} images={ideia.images} onChanged={onChanged} />
       ) : (
         ideia.images.length > 0 && (
@@ -632,7 +641,7 @@ function IdeiaCard({
       <IdeiaAudioBlock
         token={token}
         ideia={ideia}
-        canWrite={ideia.origem === 'cliente'}
+        canWrite={ideia.origem === 'cliente' && !readOnly}
         audioEnabled={audioEnabled}
         onChanged={onChanged}
       />

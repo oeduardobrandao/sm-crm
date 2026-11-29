@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
+import { useReadOnly } from '../shell/useReadOnly';
 import {
   deleteBriefingAudio,
   fetchBriefing,
@@ -180,6 +181,7 @@ function QuestionItem({
   onAudioChanged: () => void;
 }) {
   const { t } = useTranslation('hubBriefing');
+  const readOnly = useReadOnly();
   const [answer, setAnswer] = useState(question.answer ?? '');
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [phase, setPhase] = useState<RecorderPhase>('idle');
@@ -239,6 +241,7 @@ function QuestionItem({
 
   const handleChange = useCallback(
     (value: string) => {
+      if (readOnly) return;
       setAnswer(value);
       setStatus('saving');
       pendingRef.current = { value, dirty: true };
@@ -257,7 +260,7 @@ function QuestionItem({
         }
       }, 800);
     },
-    [onSave],
+    [onSave, readOnly],
   );
 
   // Flushes a pending debounced save synchronously instead of letting
@@ -404,6 +407,7 @@ function QuestionItem({
         className="hub-focus-accent w-full border hub-border rounded-lg px-3.5 py-3 text-[14px] resize-none min-h-[112px] bg-[color-mix(in_srgb,var(--hub-soft)_40%,transparent)] hub-txt placeholder:text-[var(--hub-tx3)] focus:outline-none focus:bg-[var(--hub-card)] focus:border-[var(--hub-bd2)] focus:ring-4 transition-all disabled:opacity-60"
         value={answer}
         disabled={locked}
+        readOnly={readOnly}
         onChange={(e) => handleChange(e.target.value)}
         placeholder={t('question.placeholder', 'Digite sua resposta ou grave um áudio…')}
       />
@@ -421,7 +425,7 @@ function QuestionItem({
             <span className={audio.transcription_status === 'failed' ? 'text-red-500' : 'hub-tx3'}>
               {transcriptionLabel}
             </span>
-            {audioEnabled && audio.transcription_status !== 'done' && (
+            {!readOnly && audioEnabled && audio.transcription_status !== 'done' && (
               <button
                 type="button"
                 className="font-semibold underline hub-txt disabled:opacity-50"
@@ -433,21 +437,23 @@ function QuestionItem({
                   : t('question.retry', 'Tentar novamente')}
               </button>
             )}
-            <button
-              type="button"
-              className="font-semibold underline hub-tx3 disabled:opacity-50"
-              disabled={busyAction !== null || locked}
-              onClick={() => void handleRemove()}
-            >
-              {busyAction === 'remove'
-                ? t('question.removing', 'Removendo…')
-                : t('question.remove', 'Remover áudio')}
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className="font-semibold underline hub-tx3 disabled:opacity-50"
+                disabled={busyAction !== null || locked}
+                onClick={() => void handleRemove()}
+              >
+                {busyAction === 'remove'
+                  ? t('question.removing', 'Removendo…')
+                  : t('question.remove', 'Remover áudio')}
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {audioEnabled && isRecordingSupported() && (
+      {!readOnly && audioEnabled && isRecordingSupported() && (
         <div style={HUB_AUDIO_VARS}>
           <AudioRecorder
             phase={phase}

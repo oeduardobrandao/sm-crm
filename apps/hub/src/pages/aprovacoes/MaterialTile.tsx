@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { StatusPill } from '../../components/StatusPill';
 import { shortDate } from '../../lib/materialDates';
 import { getTipoLabel } from '../../lib/postView';
+import { useReadOnly } from '../../shell/useReadOnly';
 import { materialTitle, type HubMaterialRequest } from '../../services/materialRequests';
 
 export function MaterialTile({
@@ -14,6 +15,7 @@ export function MaterialTile({
 }) {
   const { t, i18n } = useTranslation('hubMaterial');
   const tCommon = useTranslation().t;
+  const readOnly = useReadOnly();
   const items = request.request.items;
   const total = items.length;
   const done = items.filter((i) => i.done).length;
@@ -86,7 +88,7 @@ export function MaterialTile({
       <span className="mt-auto flex items-center justify-between gap-2 text-[12px] hub-tx3">
         <span>{request.tipo ? `${getTipoLabel(tCommon, request.tipo)} · ${date}` : date}</span>
         <span className="flex items-center gap-1 font-semibold hub-txt">
-          {t('enviar')}
+          {readOnly ? t('aviso.ver') : t('enviar')}
           <ArrowRight aria-hidden="true" size={13} />
         </span>
       </span>

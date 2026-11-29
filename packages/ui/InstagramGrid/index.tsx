@@ -55,6 +55,7 @@ const lockIcon = (
 const GRID_STYLE = `
 .igp-tile .igp-date, .igp-tile .igp-lock { opacity: 0; transition: opacity .12s ease; }
 .igp-tile.igp-movable:hover { cursor: grab; }
+.igp-tile.igp-movable.igp-readonly:hover { cursor: default; }
 .igp-tile.igp-movable:hover .igp-date { opacity: 1; }
 .igp-tile.igp-fixed:hover .igp-lock { opacity: 1; }
 .igp-tile.igp-drag .igp-date, .igp-tile.igp-over .igp-date { opacity: 1; }
@@ -72,6 +73,11 @@ export interface InstagramGridProps {
   className?: string;
   saveLabel?: string;
   savedLabel?: string;
+  /**
+   * Look only: tiles render exactly as for an editor (same badges, locks only on fixed
+   * tiles) but nothing can be dragged, no Save bar shows and `onReorder` is never called.
+   */
+  readOnly?: boolean;
 }
 
 /**
@@ -90,6 +96,7 @@ export function InstagramGrid({
   className,
   saveLabel = 'Salvar agendamento',
   savedLabel = 'Agendamento atualizado',
+  readOnly = false,
 }: InstagramGridProps) {
   const [gridItems, setGridItems] = useState<GridItem[]>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -172,10 +179,10 @@ export function InstagramGrid({
 
   const handleDragStart = useCallback(
     (idx: number) => {
-      if (gridItems[idx]?.mobility !== 'movable') return;
+      if (readOnly || gridItems[idx]?.mobility !== 'movable') return;
       setDragIdx(idx);
     },
-    [gridItems],
+    [gridItems, readOnly],
   );
 
   const handleDragOver = useCallback((e: React.DragEvent, idx: number) => {
@@ -196,11 +203,11 @@ export function InstagramGrid({
 
   const handleTouchStart = useCallback(
     (e: React.TouchEvent, idx: number) => {
-      if (gridItems[idx]?.mobility !== 'movable') return;
+      if (readOnly || gridItems[idx]?.mobility !== 'movable') return;
       const touch = e.touches[0];
       touchRef.current = { startX: touch.clientX, startY: touch.clientY, idx, dragging: false };
     },
-    [gridItems],
+    [gridItems, readOnly],
   );
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
@@ -241,6 +248,7 @@ export function InstagramGrid({
   );
 
   async function handleSave() {
+    if (readOnly) return;
     const initial = initialSchedulesRef.current;
     const updates = gridItems
       .filter(
@@ -344,6 +352,7 @@ export function InstagramGrid({
           const cls = [
             'igp-tile',
             movable ? 'igp-movable' : 'igp-fixed',
+            readOnly ? 'igp-readonly' : '',
             dragIdx === idx ? 'igp-drag' : '',
             dragOverIdx === idx && dragIdx !== idx && movable ? 'igp-over' : '',
           ]
@@ -353,7 +362,7 @@ export function InstagramGrid({
             <div
               key={item.id}
               data-grid-idx={idx}
-              draggable={movable}
+              draggable={movable && !readOnly}
               onDragStart={() => handleDragStart(idx)}
               onDragOver={(e) => handleDragOver(e, idx)}
               onDrop={() => handleDrop(idx)}
@@ -493,7 +502,7 @@ export function InstagramGrid({
         })}
       </div>
 
-      {(hasChanges || saved || saveError) && (
+      {!readOnly && (hasChanges || saved || saveError) && (
         <div
           style={{
             borderTop: '0.5px solid #efefef',

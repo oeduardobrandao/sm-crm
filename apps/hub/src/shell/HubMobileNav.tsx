@@ -12,6 +12,7 @@ import { PAUTA_BADGE_CLASS, pautaBadgeStyle } from './pautaNav';
 import { ClientAvatar } from '../components/ClientAvatar';
 import { WorkspaceMark, isWordmarkStyle } from '../components/WorkspaceMark';
 import { HubAccountMenu } from './HubAccountMenu';
+import { HubClientSwitcher } from './HubClientSwitcher';
 import { FlagIcon } from '@mesaas/ui/FlagIcon';
 import { changeLanguage, SUPPORTED_LANGUAGES } from '@mesaas/i18n';
 import type { Language } from '@mesaas/i18n';
@@ -22,7 +23,11 @@ function cycleLanguage(current: string) {
 }
 
 export function HubMobileNav() {
-  const { bootstrap, theme, toggleTheme, token, workspace, person, signOut } = useHub();
+  const { bootstrap, theme, toggleTheme, token, workspace, person, signOut, viewer, readOnly } =
+    useHub();
+  const accountPerson = readOnly
+    ? { nome: viewer.kind === 'staff' ? viewer.nome : '', email: '' }
+    : person;
   const { pathname } = useLocation();
   const { t, i18n } = useTranslation();
   const pauta = useHubLook() === 'pauta';
@@ -96,7 +101,7 @@ export function HubMobileNav() {
     <>
       <div ref={sentinelRef} aria-hidden="true" className="md:hidden h-px -mb-px" />
       {/* Reserves the flow height the fixed bar no longer occupies. */}
-      <div aria-hidden="true" className="md:hidden h-[70px]" />
+      <div aria-hidden="true" className="md:hidden h-[calc(70px+var(--hub-staff-h,0px))]" />
 
       {/* The bar detaches into a floating, blurred pill once the page scrolls;
           at rest it sits flush so the page still opens on its own heading.
@@ -108,7 +113,7 @@ export function HubMobileNav() {
           overflow-y to `auto`, making #root a scroll container whose scrollport
           is its own full height — so a sticky descendant has nothing to stick
           to and just scrolls away. Ancestor overflow doesn't affect `fixed`. */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-20 px-3 py-2 pointer-events-none">
+      <header className="md:hidden fixed top-[var(--hub-staff-h,0px)] left-0 right-0 z-20 px-3 py-2 pointer-events-none">
         <div
           className={`pointer-events-auto h-[54px] px-4 ${
             pauta ? 'rounded-[var(--hub-r-card)]' : 'rounded-2xl'
@@ -146,12 +151,16 @@ export function HubMobileNav() {
                 still in the drawer. */}
             <span
               className={`text-[12px] hub-tx3 truncate max-w-[100px] ${
-                person ? 'max-[359px]:hidden' : ''
+                accountPerson ? 'max-[359px]:hidden' : ''
               }`}
             >
               {bootstrap.cliente_nome}
             </span>
-            {person && <HubAccountMenu person={person} onSignOut={signOut} />}
+            {accountPerson && (
+              <HubAccountMenu person={accountPerson} onSignOut={signOut} staff={readOnly}>
+                {(close) => readOnly && <HubClientSwitcher onPick={close} />}
+              </HubAccountMenu>
+            )}
             <button
               type="button"
               ref={triggerRef}

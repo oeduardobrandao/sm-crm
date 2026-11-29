@@ -7,9 +7,21 @@ import {
   queryOptions,
 } from '@tanstack/react-query';
 import { matchPath } from 'react-router-dom';
+import { toast } from 'sonner';
+import { i18n } from '@mesaas/i18n';
 import { canonicalHubToken } from './lib/hubLinks';
-import { clearHubSession, getHubSession } from './lib/hubSession';
 import {
+  clearHubSession,
+  getHubAccountSession,
+  getHubSession,
+  skipAccountSessionForLink,
+  tokenFingerprint,
+} from './lib/hubSession';
+import { markStaffSessionEnded } from './lib/staffSessionEnded';
+import { STAFF_READ_ONLY } from './lib/staffMode';
+import type { HubLoginPayload } from './types';
+import {
+  fetchAccountHubs,
   fetchAgenda,
   fetchAgendaItem,
   fetchAgendaPeriodo,
@@ -246,6 +258,22 @@ export function invalidateHubAgenda(qc: QueryClient, token: string) {
   ]);
 }
 
+// ── Link-less login: the Hubs this person can open ──────────────────────────
+
+/**
+ * `meta.skipLoginRequired`: a 401 here is the page's own signal (it clears the account session
+ * and shows the e-mail step), never the per-link login-required handling.
+ */
+export const hubAccountHubsQuery = () =>
+  queryOptions({
+    queryKey: ['hub-account-hubs'],
+    queryFn: fetchAccountHubs,
+    staleTime: 60_000,
+    retry: retryOnce,
+    retryDelay: 300,
+    meta: { skipLoginRequired: true },
+  });
+
 // ── Guest invite ────────────────────────────────────────────────────────────
 
 /** The invite page. Its 404 ("não está mais disponível") is an answer, never retried. */
@@ -269,6 +297,52 @@ export const conviteQuery = (token: string) =>
  */
 export function handleLoginRequired(queryClient: QueryClient, error: unknown) {
   if (!isLoginRequiredError(error)) return;
+  const sentFrom = (error as { sentFrom?: unknown }).sentFrom;
+  // An account session was the one refused: the link's own entry was never refused, so it is
+  // never cleared here. A late answer about a session that is no longer the current one is ignored.
+  if (sentFrom === 'account-crm' || sentFrom === 'account-login') {
+    if ((error as { staleSession?: unknown }).staleSession === true) return;
+    const e = error as { sentLink?: unknown; sentFingerprint?: unknown };
+    const link = typeof e.sentLink === 'string' ? e.sentLink : null;
+    // A login session that was showing this link as a team member (an e-mail that is also staff)
+    // is treated like a CRM one: retrying without it could turn the read-only view into the
+    // client's own, with working buttons.
+    if (sentFrom === 'account-crm' || (link !== null && cachedViewerIsStaff(queryClient, link))) {
+      // Nothing is cleared and nothing is retried: a retry with no session could show the client
+      // view (working write buttons) to a team member who thinks they are in read-only mode.
+      markStaffSessionEnded(
+        loginPayloadOf(error),
+        link,
+        typeof e.sentFingerprint === 'string' ? e.sentFingerprint : null,
+        sentFrom === 'account-crm' ? 'crm' : 'login',
+      );
+      return;
+    }
+    // A logged-in person this link does not accept: stop sending this account session to the
+    // link the request was for and retry once; a second refusal is the link's own login screen.
+    const stored = getHubAccountSession();
+    if (link && stored && tokenFingerprint(stored.token) === e.sentFingerprint) {
+      skipAccountSessionForLink(link, stored.token);
+    }
+    void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+    return;
+  }
+  // The link's own entry was refused while this link showed a team view (an e-mail that is also
+  // staff, signed in through the link): the same ended screen, nothing cleared or retried until the
+  // person clicks. Checked before the stale and missing-entry branches, because an entry removed
+  // in another tab must not turn the view anonymous either.
+  {
+    const e = error as { sentLink?: unknown; sentFingerprint?: unknown };
+    const link = typeof e.sentLink === 'string' ? e.sentLink : null;
+    if (
+      typeof e.sentFingerprint === 'string' &&
+      link !== null &&
+      cachedViewerIsStaff(queryClient, link)
+    ) {
+      markStaffSessionEnded(loginPayloadOf(error), link, e.sentFingerprint, 'link');
+      return;
+    }
+  }
   if (getHubSession() === null) {
     const bootstrapOk = queryClient
       .getQueryCache()
@@ -286,11 +360,46 @@ export function handleLoginRequired(queryClient: QueryClient, error: unknown) {
   void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
 }
 
+/** True when the cached bootstrap of this link (canonical token) says the viewer is staff. */
+function cachedViewerIsStaff(queryClient: QueryClient, link: string): boolean {
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ['hub-bootstrap'] })
+    .some(
+      (q) =>
+        q.queryKey[2] === link &&
+        (q.state.data as { viewer?: { kind?: unknown } } | undefined)?.viewer?.kind === 'staff',
+    );
+}
+
+/** The `login` payload a 401 carries (workspace name, logo, colour), or null when absent. */
+export function loginPayloadOf(error: unknown): HubLoginPayload | null {
+  const login = (error as { body?: { login?: Partial<HubLoginPayload> } } | null)?.body?.login;
+  const ws = login?.workspace;
+  if (!ws || typeof ws.name !== 'string' || typeof ws.brand_color !== 'string') return null;
+  return login as HubLoginPayload;
+}
+
 export function createHubQueryClient() {
   const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError: (error) => handleLoginRequired(queryClient, error) }),
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (query.meta?.skipLoginRequired === true) return;
+        handleLoginRequired(queryClient, error);
+      },
+    }),
     mutationCache: new MutationCache({
-      onError: (error) => handleLoginRequired(queryClient, error),
+      onError: (error) => {
+        // A write a team member attempted (the guard or the server refused it): one toast,
+        // however many fire together (the fixed id makes sonner update it in place).
+        if ((error as { code?: unknown } | null)?.code === STAFF_READ_ONLY) {
+          toast(i18n.t('common:hub.staff.readOnly', 'Modo equipe: somente leitura.'), {
+            id: 'hub-staff-read-only',
+          });
+          return;
+        }
+        handleLoginRequired(queryClient, error);
+      },
     }),
     defaultOptions: {
       queries: {

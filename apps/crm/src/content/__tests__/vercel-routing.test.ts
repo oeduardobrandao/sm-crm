@@ -63,6 +63,18 @@ describe('vercel.json routing contract', () => {
     expect(noindexSources).toContain('/relatorios/print/:docId');
   });
 
+  test('login sem link do Hub (/hub/entrar) reescreve para o hub, com noindex', () => {
+    const idx = rewrites.findIndex((r) => r.source === '/hub/entrar');
+    const appShellIdx = rewrites.findIndex((r) => r.destination === '/app.html');
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(rewrites[idx].destination).toBe('/hub/index.html');
+    expect(idx).toBeLessThan(appShellIdx);
+    const noindexSources = headers
+      .filter((h) => h.headers.some((x) => x.key === 'X-Robots-Tag' && /noindex/.test(x.value)))
+      .map((h) => h.source);
+    expect(noindexSources).toContain('/hub/entrar');
+  });
+
   test('convite de agenda reescreve para o hub ANTES do app-shell', () => {
     const conviteIdx = rewrites.findIndex((r) => r.source === '/convite/:token');
     const appShellIdx = rewrites.findIndex((r) => r.destination === '/app.html');

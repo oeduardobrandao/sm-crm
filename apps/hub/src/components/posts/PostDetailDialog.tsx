@@ -36,6 +36,7 @@ import { isNoLongerPendingError } from '../../lib/approvalErrors';
 import { createMediaNote, replyMediaNote } from '../../services/mediaNotes';
 import { canWriteNotes, notesForPost, openNoteCount } from '../../lib/mediaNotes';
 import { useEditSuggestion } from '../../hooks/useEditSuggestion';
+import { useReadOnly } from '../../shell/useReadOnly';
 import { computePostNavigation, usePostNavigation } from '../../hooks/usePostNavigation';
 import { usePostAdvance, type ConfirmFlash, type SlideDir } from '../../hooks/usePostAdvance';
 import { usePostReferences } from '../../hooks/usePostReferences';
@@ -299,6 +300,8 @@ function PostDetailContent({
   const dateLang = i18n.language === 'en' ? 'en-US' : 'pt-BR';
   const kind = pickPostCardKind(post);
   const isPending = post.status === 'enviado_cliente';
+  // Team member viewing the Hub: no approve, correct, comment or note controls.
+  const readOnly = useReadOnly();
   const inProduction = isInProduction(post);
   const [tab, setTab] = useState<PostTab>('content');
   const [panelOpen, setPanelOpen] = useState(false);
@@ -371,7 +374,8 @@ function PostDetailContent({
     setLightboxIdx(i);
   }, []);
   const slideMedia = post.media[slideIdx];
-  const slideWritable = canWriteNotes(post) && !!slideMedia && !slideMedia.media_lost_at;
+  const notesWritable = !readOnly && canWriteNotes(post);
+  const slideWritable = notesWritable && !!slideMedia && !slideMedia.media_lost_at;
   // Image: pin a spot or the whole slide here. Video: the moment is picked in the lightbox,
   // so Comentar only opens it on this slide.
   const canComment = slideWritable && slideMedia.kind === 'image';
@@ -436,7 +440,7 @@ function PostDetailContent({
   const [suggestionView, setSuggestionView] = useState<SuggestionView>('diff');
   const showOriginal = suggestion !== null && suggestionView === 'original';
   const caption =
-    showOriginal || !edit.isEditable
+    showOriginal || !edit.showsSuggestion
       ? deriveCaption(post, post.ig_caption)
       : suggestionAwareCaption(post, suggestion);
   const bodyConteudo = showOriginal ? post.conteudo : draftConteudo;
@@ -452,14 +456,14 @@ function PostDetailContent({
     captionTargets !== null && !(captionTargets.length === 1 && captionTargets[0] === 'instagram');
   const igRawShown =
     !showOriginal &&
-    edit.isEditable &&
+    edit.showsSuggestion &&
     suggestion?.suggested_ig_caption != null &&
     suggestion.changed_fields?.includes('ig_caption')
       ? suggestion.suggested_ig_caption
       : post.ig_caption;
   // TikTok and Geral follow the pending suggestion the same way (only the columns it changed).
   const captionPost =
-    !showOriginal && edit.isEditable
+    !showOriginal && edit.showsSuggestion
       ? { ...post, ...suggestionAwareRawCaptions(post, suggestion) }
       : post;
   const mediaCaptionGroups = multiCaption
@@ -499,7 +503,7 @@ function PostDetailContent({
     (tab === 'postText' && !showPostTextTab) || (tab === 'references' && !showReferencesTab)
       ? 'content'
       : tab;
-  const showPanel = panelOpen && isPending;
+  const showPanel = panelOpen && isPending && !readOnly;
   // Once the client edits the text/caption (or a save is queued, in flight or failed), the
   // footer's primary action becomes Salvar edição: Aprovar is blocked until the edit is
   // saved anyway, and the in-panel button sat at the bottom of a long scroll. This slot must
@@ -1198,7 +1202,7 @@ function PostDetailContent({
                         </h3>
                         <MediaNotesList
                           notes={postNotes}
-                          canReply={canWriteNotes(post)}
+                          canReply={notesWritable}
                           onJump={jumpToNote}
                           onReply={sendReply}
                         />
@@ -1210,14 +1214,17 @@ function PostDetailContent({
             </div>
           </div>
 
-          {(isPending || inProduction || publishedLinks.length > 0 || geralDownload) && (
+          {((isPending && !readOnly) ||
+            inProduction ||
+            publishedLinks.length > 0 ||
+            geralDownload) && (
             <div className="px-4 py-3 border-t hub-border hub-bg-soft shrink-0 space-y-2">
               {error && (
                 <p className="text-[12px] text-rose-700 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300 rounded-lg px-3 py-2">
                   {error}
                 </p>
               )}
-              {isPending ? (
+              {isPending && !readOnly ? (
                 <>
                   <div className="flex gap-2">
                     {showPanel ? (
@@ -1353,7 +1360,7 @@ function PostDetailContent({
           onClose={() => setLightboxIdx(null)}
           onStaleUrl={onApprovalSubmitted}
           notes={postNotes}
-          canWrite={canWriteNotes(post)}
+          canWrite={notesWritable}
           onCreateNote={writeNote}
           initialSeek={lightboxSeek}
           onOverlayChange={handleOverlayChange}

@@ -27,6 +27,7 @@ import { HubDialog } from '../ui/HubDialog';
 import { ReferenceViewer } from '../posts/references/ReferenceViewer';
 import type { ReferenceItem } from '../../types/postReferences';
 import { MaterialItemRow } from './MaterialItemRow';
+import { useReadOnly } from '../../shell/useReadOnly';
 
 interface MaterialRequestDialogProps {
   token: string;
@@ -64,6 +65,8 @@ function DialogBody({
   const tRoot = useTranslation().t;
   const { t: tPosts } = useTranslation('hubPosts');
   const { workspace } = useHub();
+  // Team member viewing the Hub: items and files are readable, nothing is sent or closed.
+  const readOnly = useReadOnly();
   const qc = useQueryClient();
   const platformNames = usePlatformNames();
   const refs = usePostReferences(token, entry.post_id);
@@ -133,6 +136,7 @@ function DialogBody({
   };
 
   async function confirmClose() {
+    if (readOnly) return;
     setConfirming(false);
     setClosing(true);
     setCloseError(null);
@@ -323,12 +327,12 @@ function DialogBody({
                       />
                     ))}
                   </ul>
-                  {atCap && !closed && (
+                  {atCap && !closed && !readOnly && (
                     <p role="status" className="text-[12.5px] font-medium hub-txt">
                       {t('dialogo.limite10')}
                     </p>
                   )}
-                  <p className="text-[12px] hub-tx3">{t('dialogo.limites')}</p>
+                  {!readOnly && <p className="text-[12px] hub-tx3">{t('dialogo.limites')}</p>}
                 </div>
               </div>
               {entry.client_visible && historyVisited && (
@@ -362,14 +366,18 @@ function DialogBody({
           </div>
 
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-3 border-t hub-border hub-bg-soft">
-            {closed ? (
+            {closed || readOnly ? (
               <>
-                <p
-                  role="status"
-                  className="flex-1 text-center md:text-left text-[13px] font-semibold leading-[1.4] hub-txt"
-                >
-                  {done === total ? t('dialogo.tudoEnviado') : t('dialogo.encerrado')}
-                </p>
+                {closed ? (
+                  <p
+                    role="status"
+                    className="flex-1 text-center md:text-left text-[13px] font-semibold leading-[1.4] hub-txt"
+                  >
+                    {done === total ? t('dialogo.tudoEnviado') : t('dialogo.encerrado')}
+                  </p>
+                ) : (
+                  <span className="flex-1" />
+                )}
                 <button
                   type="button"
                   onClick={requestClose}

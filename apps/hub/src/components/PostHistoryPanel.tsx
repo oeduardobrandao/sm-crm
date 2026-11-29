@@ -24,6 +24,7 @@ import { TextDiff } from './TextDiff';
 import { ReferenceTiles } from './posts/references/ReferenceTiles';
 import type { ReferenceItem } from '../types/postReferences';
 import type { HubPost, PostApproval, PostHistoryResponse } from '../types';
+import { useReadOnly } from '../shell/useReadOnly';
 
 interface PostHistoryPanelProps {
   post: HubPost;
@@ -69,7 +70,8 @@ export function PostHistoryPanel({
   const [openVersions, setOpenVersions] = useState<Set<string>>(new Set());
   const visible = isPostClientVisible(post);
   // Em produção is read-only: hub-approve rejects comments on internal statuses.
-  const canComment = !isInProduction(post);
+  const readOnly = useReadOnly();
+  const canComment = !isInProduction(post) && !readOnly;
   // The composer unmounts when the post moves into production: an unsent comment typed
   // before that can't stay "dirty" with no field left for the client to clear or send.
   const dirty = canComment && (text.trim() !== '' || sending);
@@ -108,7 +110,7 @@ export function PostHistoryPanel({
 
   async function handleSend() {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending || readOnly) return;
     setSending(true);
     setSendError(false);
     try {

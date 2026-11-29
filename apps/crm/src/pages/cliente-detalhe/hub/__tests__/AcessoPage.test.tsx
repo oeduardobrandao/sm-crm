@@ -136,6 +136,11 @@ vi.mock('@/hooks/useEntitlements', () => ({
 vi.mock('@/context/AuthContext', () => ({ useAuth: vi.fn() }));
 
 vi.mock('@/store/hub');
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/lib/hubStaffSession', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/hubStaffSession')>('@/lib/hubStaffSession')),
+  openHubAsStaff: vi.fn(),
+}));
 // Keep the pure helpers (query key, limit, error mapping) real; only the RPC calls are mocked.
 vi.mock('@/store/hubPeople', async () => ({
   ...(await vi.importActual<typeof import('@/store/hubPeople')>('@/store/hubPeople')),
@@ -158,6 +163,8 @@ import { makeCan, fakeMembership } from '@/test/makeCan';
 import AcessoPage from '../AcessoPage';
 import * as hubStore from '@/store/hub';
 import * as hubPeople from '@/store/hubPeople';
+import { openHubAsStaff, PopupBlockedError } from '@/lib/hubStaffSession';
+import { toast } from 'sonner';
 import { usePortalFill } from '../usePortalFill';
 import type { PortalFill } from '@/store';
 
@@ -210,6 +217,7 @@ const CLIENTE: Cliente = {
 function setAuth(workspaceRole: 'owner' | 'admin' | 'agent' | null) {
   mockedUseAuth.mockReturnValue({
     workspaceRole,
+    user: { id: 'user-1' },
     can: makeCan(workspaceRole === null ? null : fakeMembership({ role: workspaceRole })),
   } as never);
 }
@@ -653,5 +661,97 @@ describe('AcessoPage', () => {
       expect(screen.getByTestId('fill-marca')).toBeInTheDocument();
       expect(screen.getByTestId('fill-paginas')).toBeInTheDocument();
     });
+  });
+});
+
+describe('AcessoPage: Ver como cliente', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockEntitlements = { hasFeature: () => true };
+    desktop.value = true;
+    setAuth('owner');
+    vi.mocked(hubStore.getWorkspaceSlug).mockResolvedValue('dk-marketing-medico');
+    vi.mocked(hubPeople.getHubPeople).mockResolvedValue({
+      require_login: false,
+      people: [],
+      claimable_email: null,
+    });
+    mockedUsePortalFill.mockReturnValue({
+      data: ZERO_FILL,
+      isLoading: false,
+      isError: false,
+      isSuccess: true,
+    } as never);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('with an active link: the button calls openHubAsStaff with the hub url and the user id', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue(token(360));
+    vi.mocked(openHubAsStaff).mockResolvedValue(undefined);
+    renderPage();
+
+    const button = await screen.findByRole('button', { name: /Ver como cliente/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() => expect(openHubAsStaff).toHaveBeenCalledTimes(1));
+    const [url, userId] = vi.mocked(openHubAsStaff).mock.calls[0];
+    expect(url).toMatch(/\/dk-marketing-medico\/hub\/[^/]+$/);
+    expect(userId).toBe('user-1');
+  });
+
+  it('without a link: the button is disabled', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue({ ...token(360), is_active: false });
+    renderPage();
+
+    const button = await screen.findByRole('button', { name: /Ver como cliente/ });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(openHubAsStaff).not.toHaveBeenCalled();
+  });
+  it('an expired link: the button is disabled', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue(token(-1));
+    renderPage();
+    expect(await screen.findByRole('button', { name: /Ver como cliente/ })).toBeDisabled();
+  });
+
+  it('popup blocked: shows the popupBlocked toast', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue(token(360));
+    vi.mocked(openHubAsStaff).mockRejectedValue(new PopupBlockedError());
+    renderPage();
+    const button = await screen.findByRole('button', { name: /Ver como cliente/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('bloqueou a nova aba')),
+    );
+  });
+
+  it('rpc failure: shows the error toast', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue(token(360));
+    vi.mocked(openHubAsStaff).mockRejectedValue(new Error('forbidden'));
+    renderPage();
+    const button = await screen.findByRole('button', { name: /Ver como cliente/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Não foi possível abrir')),
+    );
+  });
+
+  it('busy: the button is disabled while the call is pending', async () => {
+    vi.mocked(hubStore.getHubToken).mockResolvedValue(token(360));
+    let finish!: () => void;
+    vi.mocked(openHubAsStaff).mockReturnValue(new Promise<void>((r) => (finish = r)));
+    renderPage();
+    const button = await screen.findByRole('button', { name: /Ver como cliente/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    finish();
+    await waitFor(() => expect(button).toBeEnabled());
   });
 });

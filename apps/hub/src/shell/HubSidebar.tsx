@@ -11,6 +11,7 @@ import { PAUTA_BADGE_CLASS, pautaBadgeStyle } from './pautaNav';
 import { ClientAvatar } from '../components/ClientAvatar';
 import { WorkspaceMark, isWordmarkStyle } from '../components/WorkspaceMark';
 import { HubAccountMenu } from './HubAccountMenu';
+import { HubClientSwitcher } from './HubClientSwitcher';
 import { FlagIcon } from '@mesaas/ui/FlagIcon';
 import { changeLanguage, SUPPORTED_LANGUAGES } from '@mesaas/i18n';
 import type { Language } from '@mesaas/i18n';
@@ -21,7 +22,11 @@ function cycleLanguage(current: string) {
 }
 
 export function HubSidebar() {
-  const { bootstrap, theme, toggleTheme, token, workspace, person, signOut } = useHub();
+  const { bootstrap, theme, toggleTheme, token, workspace, person, signOut, viewer, readOnly } =
+    useHub();
+  const accountPerson = readOnly
+    ? { nome: viewer.kind === 'staff' ? viewer.nome : '', email: '' }
+    : person;
   const { pathname } = useLocation();
   const { t, i18n } = useTranslation();
   const pauta = useHubLook() === 'pauta';
@@ -69,6 +74,11 @@ export function HubSidebar() {
           </>
         )}
       </div>
+      {readOnly && (
+        <div className="px-3 pb-3">
+          <HubClientSwitcher />
+        </div>
+      )}
       <nav className="flex flex-col gap-0.5 px-3 py-3 border-t hub-border overflow-y-auto">
         {navItems.map(({ label, labelKey, icon: Icon, path, badge: badgeKey }) => {
           const href = `${base}${path}`;
@@ -135,8 +145,14 @@ export function HubSidebar() {
         >
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        {person && (
-          <HubAccountMenu person={person} onSignOut={signOut} placement="above-start" size={32} />
+        {accountPerson && (
+          <HubAccountMenu
+            person={accountPerson}
+            onSignOut={signOut}
+            placement="above-start"
+            size={32}
+            staff={readOnly}
+          />
         )}
       </div>
     </aside>
