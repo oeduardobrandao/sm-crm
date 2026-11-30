@@ -22,8 +22,15 @@ export interface RowPatch {
 
 export interface CapiDeps {
   claim(limit: number): Promise<ClaimedRow[]>;
-  isGranted(userId: string): Promise<boolean>;
-  mark(id: number, patch: RowPatch): Promise<void>;
+  /**
+   * Last gate before a POST (RPC openai_ads_reserve): true only when the row is still
+   * `processing` and its owner's consent is still granted, checked in one statement under the
+   * consent row lock. A revoke committed before it wins; one committed after it lands on a
+   * request already going out (bounded by the POST timeout).
+   */
+  reserve(id: number): Promise<boolean>;
+  /** Resolves false when the row was no longer `processing` (nothing was written). */
+  mark(id: number, patch: RowPatch): Promise<boolean>;
   post(body: unknown): Promise<{ status: number; retryAfter: string | null }>;
   now(): Date;
   send: boolean;
@@ -38,6 +45,11 @@ export interface CapiReport {
   failed: number;
   retried: number;
   deferred: number;
+  /**
+   * POSTs that succeeded but whose row had left `processing` meanwhile (a revoke or the expiry
+   * landed while the request was in flight). The row keeps what that writer recorded.
+   */
+  unrecorded: number;
   /** Rows marked failed in this run, by short code (e.g. http_400, build_error). */
   failedByCode: Record<string, number>;
   /** Set when OpenAI answered 401/403: the run stopped and the row went back to pending. */
@@ -66,6 +78,7 @@ export function alertFor(report: CapiReport): CronFailureDetail | null {
       sent: report.sent,
       retried: report.retried,
       deferred: report.deferred,
+      unrecorded: report.unrecorded,
     },
   };
 }
@@ -98,11 +111,24 @@ function errorCode(e: unknown): string {
   return name === "TimeoutError" || name === "AbortError" ? "timeout" : "network";
 }
 
-/** Hands unprocessed claims back to pending (best effort: the 10-minute lease is the backstop). */
-async function release(deps: CapiDeps, rows: ClaimedRow[], report: CapiReport): Promise<void> {
+/**
+ * Hands unprocessed claims back to pending (best effort: the 10-minute lease is the backstop).
+ * `deferUntil` carries a 429's wait to the whole released batch: without it those rows would be
+ * due at once and the next run would POST them inside the Retry-After window.
+ */
+async function release(
+  deps: CapiDeps,
+  rows: ClaimedRow[],
+  report: CapiReport,
+  deferUntil: string | null = null,
+): Promise<void> {
   for (const rest of rows) {
     try {
-      await deps.mark(rest.id, { status: "pending", claimed_at: null });
+      await deps.mark(rest.id, {
+        status: "pending",
+        ...(deferUntil ? { next_attempt_at: deferUntil } : {}),
+        claimed_at: null,
+      });
     } catch {
       // swallowed: the lease expiry returns it
     }
@@ -111,7 +137,14 @@ async function release(deps: CapiDeps, rows: ClaimedRow[], report: CapiReport): 
 }
 
 export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
-  const report: CapiReport = { sent: 0, failed: 0, retried: 0, deferred: 0, failedByCode: {} };
+  const report: CapiReport = {
+    sent: 0,
+    failed: 0,
+    retried: 0,
+    deferred: 0,
+    unrecorded: 0,
+    failedByCode: {},
+  };
   if (!deps.configured) return { ...report, skipped: "not_configured" };
   if (!deps.send) return { ...report, skipped: "switch_off" };
 
@@ -131,7 +164,7 @@ export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
       if (stop) {
         // Rate limited or key rejected: stop and hand the unprocessed claims back instead of
         // waiting out the lease (with a bad key every further POST would fail the same way).
-        await release(deps, rows.slice(i + 1), report);
+        await release(deps, rows.slice(i + 1), report, stop.deferUntil);
         break;
       }
     } catch {
@@ -148,20 +181,27 @@ export async function runOpenAiCapiCron(deps: CapiDeps): Promise<CapiReport> {
   return report;
 }
 
-/** Returns true when the run must stop (429, 401, 403). */
-async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): Promise<boolean> {
-  if (!(await deps.isGranted(row.user_id))) {
-    await deps.mark(row.id, { status: "skipped", last_error: "consent_revoked", claimed_at: null });
-    return false;
-  }
+/** Why a run stops early; `deferUntil` is set on a 429 and applies to the released rows. */
+interface Stop {
+  deferUntil: string | null;
+}
 
+/** Returns a Stop when the run must end (429, 401, 403), null otherwise. */
+async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): Promise<Stop | null> {
   let event;
   try {
     event = await buildCapiEvent(row);
   } catch {
     await deps.mark(row.id, { status: "failed", last_error: "build_error", claimed_at: null });
     countFailed(report, "build_error");
-    return false;
+    return null;
+  }
+
+  // After the build (hashing is async) so nothing but the request itself sits between this
+  // check and the POST. A no-op mark when the revoke already made the row terminal.
+  if (!(await deps.reserve(row.id))) {
+    await deps.mark(row.id, { status: "skipped", last_error: "consent_revoked", claimed_at: null });
+    return null;
   }
 
   const attempts = row.attempts + 1;
@@ -179,15 +219,18 @@ async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): 
   const now = deps.now();
   if (code === null && status >= 200 && status < 300) {
     // A re-send after a failed mark is safe: OpenAI dedups on the same event id.
-    await deps.mark(row.id, {
+    const recorded = await deps.mark(row.id, {
       status: "sent",
       attempts,
       sent_at: now.toISOString(),
       last_error: null,
       claimed_at: null,
     });
-    report.sent++;
-    return false;
+    // Zero rows matched: a revoke (or the expiry) made the row terminal while the request was
+    // in flight. The export cannot be undone, so it is counted, never recorded as a clean send.
+    if (recorded) report.sent++;
+    else report.unrecorded++;
+    return null;
   }
 
   const lastError = code ?? `http_${status}`;
@@ -202,23 +245,24 @@ async function processRow(deps: CapiDeps, row: ClaimedRow, report: CapiReport): 
     });
     report.retried++;
     report.authError = lastError as "http_401" | "http_403";
-    return true;
+    return { deferUntil: null };
   }
 
   const retryable = code !== null || status === 429 || status === 408 || status >= 500;
+  const wait = (status === 429 ? retryAfterMs(retryAfter, now) : null) ?? backoffMs(attempts);
+  const nextAttemptAt = new Date(now.getTime() + wait).toISOString();
   if (!retryable || attempts >= MAX_ATTEMPTS) {
     await deps.mark(row.id, { status: "failed", attempts, last_error: lastError, claimed_at: null });
     countFailed(report, lastError);
   } else {
-    const wait = (status === 429 ? retryAfterMs(retryAfter, now) : null) ?? backoffMs(attempts);
     await deps.mark(row.id, {
       status: "pending",
       attempts,
-      next_attempt_at: new Date(now.getTime() + wait).toISOString(),
+      next_attempt_at: nextAttemptAt,
       last_error: lastError,
       claimed_at: null,
     });
     report.retried++;
   }
-  return status === 429;
+  return status === 429 ? { deferUntil: nextAttemptAt } : null;
 }

@@ -99,6 +99,22 @@ Picked 1: the only one with reliable retries and a consent check at send time.
   every boot; a device only reports its own changes. On failure it keeps the old synced value
   and retries on the next consent change or boot. Never on native (`isNativeApp()`): the app's
   forced "no" is not a user choice and must not revoke what was granted on the web.
+- **Amendment (2026-11-30, review of #906), two changes to the rule above:**
+  - *A grant made signed in is owed until the server has it.* Before the RPC the device writes
+    `mesaas:ads-consent-pending-grant:<uid>` with the `decidedAt` of that exact choice, and
+    clears it on success. After a reload the grant is re-sent only for the same user and only
+    while the stored consent still has that `decidedAt`, so a choice made signed out (or by
+    someone else on the device) never rides it. A failed call (grant or revoke) also retries on
+    the bounded timer and on `online`.
+  - *An opted-out browser says "no" again.* The server row is per user, so a grant made in
+    another browser used to switch conversions back on for a session with marketing off here.
+    A browser holding an explicit "no" now re-sends the revoke at every sign-in on it, and
+    otherwise once its last revoke (`mesaas:ads-consent-revoke-sent:<uid>`) is older than one
+    hour, checked at boot and when the tab becomes visible again; never on every page load.
+    This replaces "devices never flip each other": an explicit "no" on a device in use wins,
+    and since grants are sent only as changes the other browser does not grant back on boot.
+    Costs, accepted: up to one hour in which the other browser's grant stands, and the
+    re-sent revoke skips that user's pending events and clears the click ids.
 - **No choice on the device** (`getConsent()` null, e.g. a fresh Brazilian browser): never
   syncs. Signing in on a new device never revokes what another device granted.
 - **Revoking while signed out (Codex P1, guarantee narrowed):** the browser cannot tell which
@@ -185,6 +201,15 @@ Trials started in the iOS app are never sent (Apple ATT): the web bundle passes 
   10-second timeout. `set_ads_consent(false)` also moves the user's `pending` rows to
   `skipped` and the sender re-reads `granted` right before each POST, so the window is that one
   request at most.
+  **Amendment (2026-11-30):** that re-read is now the RPC `openai_ads_reserve(p_id)`
+  (migration `20261218000001`), called after the event is built and right before the POST. It
+  answers true only when the row is still `processing` and consent is still granted, in one
+  transaction with a blocking `FOR SHARE` on the consent row (lock order consent, then event,
+  the same as `set_ads_consent`). This closes revoke-then-grant-again between claim and send,
+  where the old read saw `granted = true` for a row the revoke had already skipped. The
+  in-flight window itself stays: when the final status update matches no row, the run counts
+  the send as `unrecorded` (response and log, counts only) and leaves the row as the revoke
+  or the expiry wrote it.
 - For each claimed row, POST `https://bzr.openai.com/v1/events?pid=<OPENAI_PIXEL_ID>` with
   `Authorization: Bearer <OPENAI_CAPI_KEY>`, `Content-Type: application/json` and
   `AbortSignal.timeout(10_000)`. Body (Codex P1, the batch envelope):
@@ -198,6 +223,10 @@ Trials started in the iOS app are never sent (Apple ATT): the web bundle passes 
        `{ type: 'plan_enrollment', amount, currency }`.
   Response handling:
   - 2xx → `sent`. 
+  - **429, released rows (amendment 2026-11-30):** the rows of the claim that were not
+    processed go back to `pending` with the same `next_attempt_at` as the row that got the 429,
+    so the batch waits out the `Retry-After`. Rows outside that claim stay due: the next run
+    may send one probe request.
   - **429** → `pending`, `next_attempt_at` = `Retry-After` or exponential
      backoff, `attempts + 1`; stop the run (Codex P1).
   - **401/403** (rotated, revoked or mistyped key) → `pending` with backoff, `attempts`

@@ -430,6 +430,7 @@ Deno.test("buildCheckoutSessionParams maps each trial kind", async () => {
   const base = {
     customerId: "cus_1",
     workspaceId: "ws-1",
+    userId: "user-1",
     planId: "pro",
     priceId: "price_1",
     currency: "usd" as const,

@@ -32,6 +32,11 @@
 --      telefone, marca processing; segundo claim não devolve; processing com 15 min é
 --      reclamado; pending com 8 dias vira skipped/expired; sent com 100 dias é apagado;
 --      authenticated e anon não executam.
+--  12. openai_ads_reserve (migration 20261218000001): true só para linha processing de quem
+--      tem consentimento, renovando claimed_at; false para linha pending, para id
+--      inexistente, depois de set_ads_consent(false) (linha skipped) e depois de revogar e
+--      conceder de novo (consentimento true, linha segue skipped); false também com a linha
+--      processing e o consentimento false; authenticated e anon não executam.
 --
 -- Os inserts em auth.users rodam como postgres (ver 99_workspace_acquisition.sql).
 
@@ -507,6 +512,81 @@ begin
   end loop;
   if not has_function_privilege('service_role', 'public.openai_ads_claim(integer)', 'EXECUTE') then
     raise exception 'service_role must execute openai_ads_claim';
+  end if;
+end;
+$$;
+rollback;
+
+-- 12. openai_ads_reserve.
+begin;
+do $$
+declare
+  v_u uuid := gen_random_uuid();
+  v_proc bigint;
+  v_pend bigint;
+  v_role text;
+begin
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into auth.users (id, email, raw_user_meta_data)
+    values (v_u, 'reserve@example.com', jsonb_build_object('empresa', 'Reserve',
+      'ads', jsonb_build_object('granted', true)));
+
+  insert into public.openai_ads_events (event_key, event_type, user_id, status, claimed_at)
+    values ('r-proc:' || v_u, 'trial_started', v_u, 'processing', now() - interval '5 minutes')
+    returning id into v_proc;
+  insert into public.openai_ads_events (event_key, event_type, user_id, status)
+    values ('r-pend:' || v_u, 'subscription_created', v_u, 'pending')
+    returning id into v_pend;
+
+  -- (a) processing + consentimento: true, lease renovado.
+  if not public.openai_ads_reserve(v_proc) then
+    raise exception 'case 12: processing row with consent must reserve';
+  end if;
+  if (select claimed_at from public.openai_ads_events where id = v_proc) < now() - interval '1 minute' then
+    raise exception 'case 12: reserve must refresh claimed_at';
+  end if;
+  -- (b) pending e id inexistente: false, sem tocar na linha.
+  if public.openai_ads_reserve(v_pend) or public.openai_ads_reserve(-1) then
+    raise exception 'case 12: pending or unknown row must not reserve';
+  end if;
+  if (select claimed_at from public.openai_ads_events where id = v_pend) is not null then
+    raise exception 'case 12: a refused reserve must not stamp the row';
+  end if;
+
+  -- (c) linha processing com consentimento false (sem passar pelo set_ads_consent): false.
+  update public.ads_consent set granted = false where user_id = v_u;
+  if public.openai_ads_reserve(v_proc) then
+    raise exception 'case 12: processing row without consent must not reserve';
+  end if;
+  update public.ads_consent set granted = true where user_id = v_u;
+
+  -- (d) revogação pelo usuário: a linha vira skipped e não reserva.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
+  perform public.set_ads_consent(false, null, null);
+  if public.openai_ads_reserve(v_proc) then
+    raise exception 'case 12: revoked row must not reserve';
+  end if;
+  -- (e) concedeu de novo: o consentimento volta, a linha pulada não.
+  perform public.set_ads_consent(true, null, null);
+  if not (select granted from public.ads_consent where user_id = v_u) then
+    raise exception 'case 12: setup, consent must be granted again';
+  end if;
+  if public.openai_ads_reserve(v_proc) then
+    raise exception 'case 12: a row skipped by a revoke must not reserve after a re-grant';
+  end if;
+  if (select status || '/' || last_error from public.openai_ads_events where id = v_proc) <> 'skipped/consent_revoked' then
+    raise exception 'case 12: the revoked row must stay skipped/consent_revoked';
+  end if;
+  perform set_config('request.jwt.claims', '{}', true);
+
+  -- (f) privilégios.
+  foreach v_role in array array['authenticated', 'anon'] loop
+    if has_function_privilege(v_role, 'public.openai_ads_reserve(bigint)', 'EXECUTE') then
+      raise exception '% must not execute openai_ads_reserve', v_role;
+    end if;
+  end loop;
+  if not has_function_privilege('service_role', 'public.openai_ads_reserve(bigint)', 'EXECUTE') then
+    raise exception 'service_role must execute openai_ads_reserve';
   end if;
 end;
 $$;

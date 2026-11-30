@@ -33,18 +33,23 @@ function harness(rows: ClaimedRow[], over: Partial<CapiDeps> = {}) {
   const marks: Array<{ id: number; patch: RowPatch }> = [];
   const posts: unknown[] = [];
   const calls = { claim: 0, limit: 0 };
+  const order: string[] = [];
   const deps: CapiDeps = {
     claim: (limit) => {
       calls.claim++;
       calls.limit = limit;
       return Promise.resolve(rows);
     },
-    isGranted: () => Promise.resolve(true),
+    reserve: (id) => {
+      order.push(`reserve:${id}`);
+      return Promise.resolve(true);
+    },
     mark: (id, patch) => {
       marks.push({ id, patch });
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     post: (body) => {
+      order.push("post");
       posts.push(body);
       return Promise.resolve({ status: 200, retryAfter: null });
     },
@@ -53,7 +58,7 @@ function harness(rows: ClaimedRow[], over: Partial<CapiDeps> = {}) {
     configured: true,
     ...over,
   };
-  return { deps, marks, posts, calls };
+  return { deps, marks, posts, calls, order };
 }
 
 Deno.test("not configured: skipped, never claims", async () => {
@@ -88,7 +93,7 @@ Deno.test("2xx marks sent with the batch envelope", async () => {
 });
 
 Deno.test("revoked between claim and POST: no post, skipped consent_revoked", async () => {
-  const h = harness([row(1)], { isGranted: () => Promise.resolve(false) });
+  const h = harness([row(1)], { reserve: () => Promise.resolve(false) });
   await runOpenAiCapiCron(h.deps);
   assertEquals(h.posts.length, 0);
   assertEquals(h.marks[0].patch.status, "skipped");
@@ -115,12 +120,62 @@ Deno.test("429 with Retry-After seconds: pending, stops, releases the rest", asy
       claimed_at: null,
     },
   });
+  // The whole released batch waits out the Retry-After, not only the row that got the 429.
+  const until = new Date(NOW.getTime() + 120_000).toISOString();
   assertEquals(h.marks.slice(1), [
-    { id: 2, patch: { status: "pending", claimed_at: null } },
-    { id: 3, patch: { status: "pending", claimed_at: null } },
+    { id: 2, patch: { status: "pending", next_attempt_at: until, claimed_at: null } },
+    { id: 3, patch: { status: "pending", next_attempt_at: until, claimed_at: null } },
   ]);
   assertEquals(r.retried, 1);
   assertEquals(r.deferred, 2);
+});
+
+Deno.test("429 without Retry-After: the released rows take the same backoff as the row", async () => {
+  const h = harness([row(1, 2), row(2)], {
+    post: () => Promise.resolve({ status: 429, retryAfter: null }),
+  });
+  await runOpenAiCapiCron(h.deps);
+  const until = new Date(NOW.getTime() + 8 * 60_000).toISOString();
+  assertEquals(h.marks[0].patch.next_attempt_at, until);
+  assertEquals(h.marks[1], { id: 2, patch: { status: "pending", next_attempt_at: until, claimed_at: null } });
+});
+
+Deno.test("429 on the last attempt fails the row and still defers the released rows", async () => {
+  const h = harness([row(1, 19), row(2)], {
+    post: () => Promise.resolve({ status: 429, retryAfter: "300" }),
+  });
+  const r = await runOpenAiCapiCron(h.deps);
+  assertEquals(h.marks[0].patch.status, "failed");
+  assertEquals(h.marks[1], {
+    id: 2,
+    patch: {
+      status: "pending",
+      next_attempt_at: new Date(NOW.getTime() + 300_000).toISOString(),
+      claimed_at: null,
+    },
+  });
+  assertEquals(r.deferred, 1);
+});
+
+Deno.test("reserve runs after the build, right before each POST", async () => {
+  const h = harness([row(1), row(2)]);
+  await runOpenAiCapiCron(h.deps);
+  assertEquals(h.order, ["reserve:1", "post", "reserve:2", "post"]);
+});
+
+Deno.test("sent but the row was no longer processing: counted as unrecorded, not as sent", async () => {
+  const h = harness([row(1), row(2)], {
+    mark: (id, patch) => {
+      h.marks.push({ id, patch });
+      return Promise.resolve(id !== 1);
+    },
+  });
+  const r = await runOpenAiCapiCron(h.deps);
+  assertEquals(h.posts.length, 2);
+  assertEquals(r.sent, 1);
+  assertEquals(r.unrecorded, 1);
+  // Never a second write that would overwrite what the revoke or the expiry recorded.
+  assertEquals(h.marks.length, 2);
 });
 
 Deno.test("429 with an HTTP date Retry-After", async () => {
@@ -214,9 +269,9 @@ Deno.test("deadline: stops and releases the remaining claims", async () => {
   ]);
 });
 
-Deno.test("isolation: a throwing isGranted does not strand the next row; run reports failure", async () => {
+Deno.test("isolation: a throwing reserve does not strand the next row; run reports failure", async () => {
   const h = harness([row(1), row(2)], {
-    isGranted: (id) => (id.endsWith("1") ? Promise.reject(new Error("db")) : Promise.resolve(true)),
+    reserve: (id) => (id === 1 ? Promise.reject(new Error("db")) : Promise.resolve(true)),
   });
   let threw = false;
   try {
@@ -232,7 +287,7 @@ Deno.test("isolation: a throwing isGranted does not strand the next row; run rep
 
 Deno.test("isolation: a throwing mark is swallowed on the fallback too", async () => {
   const h = harness([row(1), row(2)], {
-    mark: (id) => (id === 1 ? Promise.reject(new Error("db")) : Promise.resolve()),
+    mark: (id) => (id === 1 ? Promise.reject(new Error("db")) : Promise.resolve(true)),
   });
   let threw = false;
   try {
@@ -249,6 +304,7 @@ Deno.test("build error: failed build_error, never posted", async () => {
   const h = harness([bad]);
   const r = await runOpenAiCapiCron(h.deps);
   assertEquals(h.posts.length, 0);
+  assertEquals(h.order, []);
   assertEquals(r.failed, 1);
   assertEquals(h.marks[0].patch.last_error, "build_error");
   assertEquals(h.marks[0].patch.status, "failed");
@@ -303,7 +359,7 @@ Deno.test("408 is retried, not failed", async () => {
 Deno.test("alert: none for a clean run", async () => {
   const h = harness([row(1)]);
   assertEquals(alertFor(await runOpenAiCapiCron(h.deps)), null);
-  assertEquals(alertFor({ sent: 0, failed: 0, retried: 0, deferred: 0, failedByCode: {}, skipped: "switch_off" }), null);
+  assertEquals(alertFor({ sent: 0, failed: 0, retried: 0, deferred: 0, unrecorded: 0, failedByCode: {}, skipped: "switch_off" }), null);
 });
 
 Deno.test("alert: auth error is reported with a constant message", async () => {
