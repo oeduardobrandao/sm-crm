@@ -31,8 +31,6 @@ import type {
   InstagramProfile,
   PostApproval,
 } from '../../types';
-import { submitApproval } from '../../api';
-import { isNoLongerPendingError } from '../../lib/approvalErrors';
 import { createMediaNote, replyMediaNote } from '../../services/mediaNotes';
 import { canWriteNotes, notesForPost, openNoteCount } from '../../lib/mediaNotes';
 import { useEditSuggestion } from '../../hooks/useEditSuggestion';
@@ -40,6 +38,9 @@ import { useReadOnly } from '../../shell/useReadOnly';
 import { computePostNavigation, usePostNavigation } from '../../hooks/usePostNavigation';
 import { usePostAdvance, type ConfirmFlash, type SlideDir } from '../../hooks/usePostAdvance';
 import { usePostReferences } from '../../hooks/usePostReferences';
+import { usePostApproval } from '../../hooks/usePostApproval';
+import { postCaptions, textCaptionGroups as buildTextCaptionGroups } from '../../lib/postCaptions';
+import { postFacts, publishedLinks as postPublishedLinks, type Fact } from '../../lib/postFacts';
 import {
   useOpenMaterialRequest,
   useStickyMaterialRequest,
@@ -48,17 +49,10 @@ import { MaterialRequestDialog } from '../material/MaterialRequestDialog';
 import type { ReferenceItem } from '../../types/postReferences';
 import {
   autoPublishDestinations,
-  deriveCaption,
-  destinationCaptions,
   getPostPublishState,
-  groupCaptions,
-  getTipoLabel,
   hasDistinctPostText,
   isInProduction,
   pickPostCardKind,
-  resolvePostTargets,
-  suggestionAwareCaption,
-  suggestionAwareRawCaptions,
 } from '../../lib/postView';
 import { canDownloadGeral } from '../../lib/geralDownload';
 import { GeralDownload } from './GeralDownload';
@@ -316,8 +310,6 @@ function PostDetailContent({
   // Same for Referências: an unsaved note survives a tab flip.
   const [referencesVisited, setReferencesVisited] = useState(false);
   const [referencesDirty, setReferencesDirty] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   const edit = useEditSuggestion({ token, post, onSaved: onApprovalSubmitted });
@@ -332,6 +324,23 @@ function PostDetailContent({
   } = edit;
   // One references query per post card. The outgoing ghost card reads the same cache entry.
   const refs = usePostReferences(token, post.id);
+  const approval = usePostApproval({
+    token,
+    post,
+    refs,
+    // From here the hold, the move and the list refresh belong to usePostAdvance. The
+    // target is chosen now (this render's nav), before any refetch shifts the list, and
+    // re-checked at hold end.
+    onConfirmed: (sent, flash) => {
+      setPanelDirty(false);
+      onConfirmed(sent, flash, nav.nextPending);
+    },
+    onNoLongerPending: onApprovalSubmitted,
+    // The card is about to leave: an unsent comment typed in the Histórico tab, or an
+    // unsaved reference note, would go with it. Only then is the client asked.
+    confirm: (message) => !(historyDirty || referencesDirty) || window.confirm(message),
+  });
+  const { submitting, error } = approval;
   const [viewerItem, setViewerItem] = useState<ReferenceItem | null>(null);
   // The add sheet and the link form are nested dialogs: while one is up, this card's arrow
   // keys and close path stand down (Radix already gives Escape to the top layer only).
@@ -439,41 +448,19 @@ function PostDetailContent({
   const suggestion = isPending ? edit.suggestion : null;
   const [suggestionView, setSuggestionView] = useState<SuggestionView>('diff');
   const showOriginal = suggestion !== null && suggestionView === 'original';
-  const caption =
-    showOriginal || !edit.showsSuggestion
-      ? deriveCaption(post, post.ig_caption)
-      : suggestionAwareCaption(post, suggestion);
+  const captions = postCaptions(post, !showOriginal && edit.showsSuggestion ? suggestion : null);
+  const caption = captions.caption;
   const bodyConteudo = showOriginal ? post.conteudo : draftConteudo;
   const bodyPlain = showOriginal
     ? post.conteudo_plain
     : (suggestion?.suggested_conteudo_plain ?? post.conteudo_plain);
   const textCaption = showOriginal ? post.ig_caption : (draftIgCaption ?? post.ig_caption);
   // Each destination's caption. Null = keep the single Instagram-style block (Instagram-only
-  // post, or a payload too old to carry the other captions). The raw Instagram caption feeds
-  // TikTok when it has none of its own, and follows the pending suggestion like the IG block.
-  const captionTargets = resolvePostTargets(post);
-  const multiCaption =
-    captionTargets !== null && !(captionTargets.length === 1 && captionTargets[0] === 'instagram');
-  const igRawShown =
-    !showOriginal &&
-    edit.showsSuggestion &&
-    suggestion?.suggested_ig_caption != null &&
-    suggestion.changed_fields?.includes('ig_caption')
-      ? suggestion.suggested_ig_caption
-      : post.ig_caption;
-  // TikTok and Geral follow the pending suggestion the same way (only the columns it changed).
-  const captionPost =
-    !showOriginal && edit.showsSuggestion
-      ? { ...post, ...suggestionAwareRawCaptions(post, suggestion) }
-      : post;
-  const mediaCaptionGroups = multiCaption
-    ? groupCaptions(destinationCaptions(captionPost, captionTargets, caption, igRawShown))
-    : null;
-  const textCaptionGroups = multiCaption
-    ? groupCaptions(
-        destinationCaptions(captionPost, captionTargets, textCaption ?? '', textCaption),
-      )
-    : null;
+  // post, or a payload too old to carry the other captions). See lib/postCaptions.
+  const captionTargets = captions.targets;
+  const multiCaption = captions.multi;
+  const mediaCaptionGroups = captions.groups;
+  const textCaptionGroups = buildTextCaptionGroups(captions, textCaption);
   const hasTextCaptions = textCaptionGroups
     ? textCaptionGroups.some((g) => g.text !== '')
     : Boolean(textCaption);
@@ -600,64 +587,16 @@ function PostDetailContent({
     if (!ghost && enteredFrom) cardRef.current?.focus({ preventScroll: true });
   }, [ghost, enteredFrom]);
 
-  async function submit(
+  // Frozen during the confirmation hold; the rest (in-flight guard, confirm, request,
+  // refresh, hand-off to usePostAdvance) lives in usePostApproval.
+  function submit(
     action: 'aprovado' | 'correcao',
     comentario = '',
     motivo: CorrectionReason | null = null,
     referenceIds: number[] = [],
-  ) {
-    if (submitting || locked) return;
-    // The card is about to leave: an unsent comment typed in the Histórico tab, or an unsaved
-    // reference note, would go with it.
-    if (
-      (historyDirty || referencesDirty) &&
-      !window.confirm(t('shared.discardCorrectionConfirm', 'Descartar as alterações não enviadas?'))
-    )
-      return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      let res: { scheduled?: boolean } | undefined;
-      // reference_ids only when something is staged, so the call keeps its old shape otherwise.
-      if (action === 'correcao')
-        res =
-          referenceIds.length > 0
-            ? await submitApproval(
-                token,
-                post.id,
-                'correcao',
-                comentario,
-                motivo ?? undefined,
-                referenceIds,
-              )
-            : await submitApproval(token, post.id, 'correcao', comentario, motivo ?? undefined);
-      else res = await submitApproval(token, post.id, 'aprovado', undefined);
-      setPanelDirty(false);
-      // The post just left enviado_cliente: can_add, can_remove and approval links changed.
-      refs.refresh();
-      // From here the hold, the move and the list refresh belong to usePostAdvance. The
-      // target is chosen now, before any refetch shifts the list, and re-checked at hold end.
-      onConfirmed(
-        post,
-        action === 'correcao'
-          ? 'correctionSent'
-          : res?.scheduled
-            ? 'approvedScheduled'
-            : 'approved',
-        nav.nextPending,
-      );
-    } catch (err) {
-      if (isNoLongerPendingError(err)) {
-        // The team (or another tab) already moved the post on: say so and refetch so the
-        // footer stops offering Aprovar.
-        setError(err.message);
-        onApprovalSubmitted();
-      } else {
-        setError(t('posts.submitError', 'Não foi possível enviar. Tente novamente.'));
-      }
-    } finally {
-      setSubmitting(false);
-    }
+  ): Promise<boolean> {
+    if (locked) return Promise.resolve(false);
+    return approval.submit(action, comentario, motivo, referenceIds);
   }
 
   // Closing the composer keeps the card (and any running upload, which lands in the
@@ -689,17 +628,15 @@ function PostDetailContent({
   // One status tag, then the post's facts as plain text. Five same-weight pills (status,
   // type, platform, date, workflow) wrapped into a ragged block that read as noise; only the
   // status is a state the client acts on, so only it keeps a tag.
-  const typeLabel =
-    kind === 'story'
-      ? t('posts.storyFrames', 'Story · {{count}}', { count: post.media.length })
-      : kind === 'text'
-        ? `${getTipoLabel(t, post.tipo)} · ${t('posts.noMedia', 'Sem mídia')}`
-        : post.media.length > 1
-          ? `${getTipoLabel(t, post.tipo)} · ${t('posts.slides', '{{count}} slides', { count: post.media.length })}`
-          : getTipoLabel(t, post.tipo);
-  // Collab post: a stale cached payload may lack the field, so null/undefined reads as [].
-  const collaborators = post.ig_collaborators ?? [];
-  const collaboratorNames = formatCollaboratorNames(collaborators, i18n.language);
+  const facts = postFacts(post, t, i18n.language);
+  const typeLabel = facts.find(
+    (f): f is Extract<Fact, { kind: 'type' }> => f.kind === 'type',
+  )!.text;
+  const collaboratorsFact = facts.find(
+    (f): f is Extract<Fact, { kind: 'collaborators' }> => f.kind === 'collaborators',
+  );
+  const collaborators = collaboratorsFact?.handles ?? [];
+  const collaboratorNames = collaboratorsFact?.names ?? '';
   const dot = (
     <span aria-hidden="true" className="mx-1.5 hub-tx3">
       ·
@@ -757,19 +694,13 @@ function PostDetailContent({
   );
 
   // Every published destination's link (a post on both platforms gets both).
-  const publishedLinks =
-    post.status === 'postado'
-      ? [
-          post.instagram_permalink && {
-            href: post.instagram_permalink,
-            label: t('shared.viewOnInstagram', 'Ver no Instagram'),
-          },
-          post.tiktok_post_url && {
-            href: post.tiktok_post_url,
-            label: t('shared.viewOnTikTok', 'Ver no TikTok'),
-          },
-        ].filter((l): l is { href: string; label: string } => !!l)
-      : [];
+  const publishedLinks = postPublishedLinks(post).map((link) => ({
+    href: link.url,
+    label:
+      link.platform === 'instagram'
+        ? t('shared.viewOnInstagram', 'Ver no Instagram')
+        : t('shared.viewOnTikTok', 'Ver no TikTok'),
+  }));
 
   const geralDownload = canDownloadGeral(post);
 
@@ -1381,15 +1312,4 @@ function PostDetailContent({
       )}
     </>
   );
-}
-
-/** "@a, @b e @c" no idioma do Hub. Intl.ListFormat falta em Safari < 14.5: cai para vírgulas. */
-function formatCollaboratorNames(collaborators: string[], language: string): string {
-  if (collaborators.length === 0) return '';
-  const handles = collaborators.map((name) => `@${name}`);
-  try {
-    return new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(handles);
-  } catch {
-    return handles.join(', ');
-  }
 }

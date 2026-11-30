@@ -11,6 +11,7 @@ import { routeInfo } from './navModel';
 import { HubNavBar } from './HubNavBar';
 import { HubTabBar } from './HubTabBar';
 import { AppStaffBanner } from './AppStaffBanner';
+import { AppChromeProvider, useAppChromeState } from './AppChromeContext';
 
 /** The part of the path after /:workspace/hub/:token, without slashes at the ends. */
 function subpathOf(pathname: string): string {
@@ -20,10 +21,19 @@ function subpathOf(pathname: string): string {
 
 /** The Hub as the app shows it: header or nav bar, content, floating tab bar. */
 export default function HubAppShell() {
+  return (
+    <AppChromeProvider>
+      <HubAppShellInner />
+    </AppChromeProvider>
+  );
+}
+
+function HubAppShellInner() {
   const { bootstrap, token, workspace, viewer } = useHub();
   const { t } = useTranslation('hubApp');
   const { pathname } = useLocation();
   const dark = useAppDark();
+  const chrome = useAppChromeState();
   const brandColor = bootstrap.workspace.brand_color;
 
   // Before paint, so the default accent never shows for a frame.
@@ -37,7 +47,9 @@ export default function HubAppShell() {
 
   return (
     <AppProviders>
-      <div className="hub-root phone-kit hub-app-shell">
+      <div
+        className={`hub-root phone-kit hub-app-shell${chrome.hideTabBar ? ' hub-app-shell--no-tabs' : ''}`}
+      >
         {info.isTabRoot ? (
           <header className="hub-app-header">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -47,7 +59,8 @@ export default function HubAppShell() {
           </header>
         ) : (
           <HubNavBar
-            title={t(info.titleKey)}
+            title={chrome.title ?? t(info.titleKey)}
+            trailing={chrome.trailing}
             backTo={info.parent ? `${base}/${info.parent}` : base}
           />
         )}
@@ -55,7 +68,7 @@ export default function HubAppShell() {
         <main className="hub-app-content px-4 pt-2 pb-6">
           <Outlet />
         </main>
-        <HubTabBar active={info.tab} />
+        {!chrome.hideTabBar && <HubTabBar active={info.tab} />}
         <Toaster
           position="bottom-center"
           theme={dark ? 'dark' : 'light'}

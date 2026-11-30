@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { pinNumbers } from '@mesaas/ui/mediaPins/geometry';
-import { fetchPostHistory, submitApproval } from '../api';
 import {
   buildHistoryEntries,
   computePostKpis,
@@ -18,12 +17,13 @@ import {
   pickPostCardKind,
 } from '../lib/postView';
 import { anchorLabel } from '../lib/mediaNotes';
+import { usePostHistory } from '../hooks/usePostHistory';
 import { formatDate } from './PostCard';
 import { StatusPill } from './StatusPill';
 import { TextDiff } from './TextDiff';
 import { ReferenceTiles } from './posts/references/ReferenceTiles';
 import type { ReferenceItem } from '../types/postReferences';
-import type { HubPost, PostApproval, PostHistoryResponse } from '../types';
+import type { HubPost, PostApproval } from '../types';
 import { useReadOnly } from '../shell/useReadOnly';
 
 interface PostHistoryPanelProps {
@@ -40,12 +40,6 @@ interface PostHistoryPanelProps {
   onOpenReference?: (item: ReferenceItem) => void;
 }
 
-type LoadState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; data: PostHistoryResponse };
-
 export function PostHistoryPanel({
   post,
   token,
@@ -61,14 +55,13 @@ export function PostHistoryPanel({
   const [expanded, setExpanded] = useState(false);
   const open = !!embedded || expanded;
   const [tab, setTab] = useState<'history' | 'comments'>('history');
-  const [load, setLoad] = useState<LoadState>({ status: 'idle' });
-  const [reloadKey, setReloadKey] = useState(0);
   const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
   const [openDiffs, setOpenDiffs] = useState<Set<string>>(new Set());
   const [openVersions, setOpenVersions] = useState<Set<string>>(new Set());
   const visible = isPostClientVisible(post);
+  const history = usePostHistory(token, post.id, open && visible);
+  const { sending } = history;
   // Em produção is read-only: hub-approve rejects comments on internal statuses.
   const readOnly = useReadOnly();
   const canComment = !isInProduction(post) && !readOnly;
@@ -85,22 +78,6 @@ export function PostHistoryPanel({
   }, [dirty]);
   useEffect(() => () => onDirtyChangeRef.current?.(false), []);
 
-  useEffect(() => {
-    if (!open || !visible) return;
-    let cancelled = false;
-    setLoad({ status: 'loading' });
-    fetchPostHistory(token, post.id)
-      .then((data) => {
-        if (!cancelled) setLoad({ status: 'ready', data });
-      })
-      .catch(() => {
-        if (!cancelled) setLoad({ status: 'error' });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, visible, token, post.id, reloadKey]);
-
   if (!visible) return null;
 
   const mine = approvals.filter((a) => a.post_id === post.id);
@@ -111,18 +88,11 @@ export function PostHistoryPanel({
   async function handleSend() {
     const body = text.trim();
     if (!body || sending || readOnly) return;
-    setSending(true);
     setSendError(false);
-    try {
-      await submitApproval(token, post.id, 'mensagem', body);
+    if (await history.send(body)) {
       setText('');
-      setReloadKey((k) => k + 1);
       onCommentSent?.();
-    } catch {
-      setSendError(true);
-    } finally {
-      setSending(false);
-    }
+    } else setSendError(true);
   }
 
   function toggleDiff(key: string) {
@@ -300,7 +270,7 @@ export function PostHistoryPanel({
     );
   }
 
-  const data = load.status === 'ready' ? load.data : null;
+  const data = history.data;
   const isTextPost = pickPostCardKind(post) === 'text';
   const entries = data ? buildHistoryEntries(data, { bodyPost: isTextPost }) : [];
   const pinNumberOf = pinNumbers(data?.media_notes ?? [], (n) => n.link_id);
@@ -353,10 +323,10 @@ export function PostHistoryPanel({
             ))}
           </div>
 
-          {load.status === 'loading' && (
+          {history.loading && (
             <p className="text-[12px] hub-tx3">{t('history.loading', 'Carregando histórico...')}</p>
           )}
-          {load.status === 'error' && (
+          {history.error && (
             <p className="text-[12px] text-rose-700">
               {t('history.loadError', 'Não foi possível carregar o histórico.')}
             </p>

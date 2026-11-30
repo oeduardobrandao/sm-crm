@@ -28,15 +28,24 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        lazy: async () => ({ Component: (await import('./pages/HomePage')).HomePage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/InicioPage')).InicioPage }
+            : { Component: (await import('./pages/HomePage')).HomePage },
       },
       {
         path: 'aprovacoes/:postId?',
-        lazy: async () => ({ Component: (await import('./pages/AprovacoesPage')).AprovacoesPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/AprovacoesRoute')).AprovacoesRoute }
+            : { Component: (await import('./pages/AprovacoesPage')).AprovacoesPage },
       },
       {
         path: 'postagens/:postId?',
-        lazy: async () => ({ Component: (await import('./pages/PostagensPage')).PostagensPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/PostagensRoute')).PostagensRoute }
+            : { Component: (await import('./pages/PostagensPage')).PostagensPage },
       },
       {
         path: 'agenda',

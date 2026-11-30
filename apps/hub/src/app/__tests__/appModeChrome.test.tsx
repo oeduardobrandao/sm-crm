@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import { router } from '../../router';
 import { HubShell } from '../../shell/HubShell';
 import { resetAppSessionForTests } from '../appSession';
 import { setAppNavigator } from '../mode';
+import { PostAppPage } from '../pages/PostAppPage';
 import ptHubApp from '../../../../../packages/i18n/locales/pt/hubApp.json';
 
 const COMPACT = '11111111222243338444555555555555';
@@ -140,5 +141,63 @@ describe('Hub chrome in app mode', () => {
     for (const call of fetchCalls) {
       expect(Object.keys(call.headers).map((h) => h.toLowerCase())).not.toContain('x-hub-app');
     }
+  });
+
+  it('app mode at /aprovacoes/123 (real Post screen): no tab bar, nav bar with back', async () => {
+    window.sessionStorage.setItem('mesaas:hub-app-mode', '1');
+    const POSTS = {
+      posts: [
+        {
+          id: 123,
+          titulo: 'Post 123',
+          tipo: 'feed',
+          status: 'enviado_cliente',
+          scheduled_at: null,
+          ig_caption: 'Legenda do post 123',
+          media: [],
+          cover_media: null,
+        },
+      ],
+      postApprovals: [],
+      mediaNotes: [],
+      propertyValues: [],
+      workflowSelectOptions: [],
+      instagramProfile: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const body = String(input).includes('hub-posts') ? POSTS : BOOTSTRAP;
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          json: async () => body,
+          text: async () => '',
+        } as Response;
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`${BASE}/aprovacoes/123`]}>
+          <Routes>
+            <Route path="/:workspace/hub/:token" element={<HubShell />}>
+              <Route path="aprovacoes/:postId" element={<PostAppPage parent="aprovacoes" />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Legenda do post 123')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).toBeNull(),
+    );
+    expect(screen.getByRole('link', { name: 'Voltar' })).toHaveAttribute(
+      'href',
+      `${BASE}/aprovacoes`,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Post' })).toBeInTheDocument();
   });
 });
