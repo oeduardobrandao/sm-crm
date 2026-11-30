@@ -160,8 +160,14 @@ export function rememberCheckoutValue(
 /**
  * Reports a successful checkout return, with the remembered price: the Google Ads "Compra"
  * conversion, the Meta Pixel `Purchase` event and the ChatGPT ads `subscription_created` event.
+ *
+ * The ChatGPT event has a server-side twin (Conversions API, id `subscription:<workspace>`), and
+ * OpenAI only merges the two when both carry that id. The workspace remembered at checkout start
+ * is used first; `fallbackWorkspaceId` (the signed-in workspace) covers a return in another tab
+ * or with storage cleared. With neither, the browser event is not sent at all: it could only
+ * be counted a second time.
  */
-export function reportPurchaseConversion(): void {
+export function reportPurchaseConversion(fallbackWorkspaceId?: string | null): void {
   let cents: number | null = null;
   let currency = 'BRL';
   let workspaceId: string | null = null;
@@ -180,6 +186,8 @@ export function reportPurchaseConversion(): void {
     cents ? { amount: cents / 100, currency } : undefined,
   );
   trackMetaEvent('Purchase', cents ? { value: cents / 100, currency } : undefined);
+  workspaceId = workspaceId || fallbackWorkspaceId || null;
+  if (!workspaceId) return;
   trackOpenAiAdsEvent(
     {
       name: 'subscription_created',
@@ -187,6 +195,6 @@ export function reportPurchaseConversion(): void {
         ? { type: 'plan_enrollment', amount: Math.round(cents), currency }
         : { type: 'plan_enrollment' },
     },
-    workspaceId ? { eventId: `subscription:${workspaceId}` } : undefined,
+    { eventId: `subscription:${workspaceId}` },
   );
 }
