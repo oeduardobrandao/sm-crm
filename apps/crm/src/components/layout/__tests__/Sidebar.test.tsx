@@ -230,6 +230,24 @@ describe('Sidebar', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('closes the user menu on a pointer down outside it and on Escape', async () => {
+    setAuth();
+    renderSidebar('/dashboard');
+    fireEvent.click(screen.getByText('Ana Maria'));
+    expect(await screen.findByText('Opções da conta')).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByText('Opções da conta'));
+    expect(screen.getByText('Opções da conta')).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByText('Opções da conta')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Ana Maria'));
+    expect(await screen.findByText('Opções da conta')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByText('Opções da conta')).not.toBeInTheDocument();
+  });
+
   it('shows workspace options in the user menu and lets the user sign out', async () => {
     const signOut = vi.fn();
     setAuth({ signOut });
@@ -252,7 +270,7 @@ describe('Sidebar', () => {
     renderSidebar('/dashboard');
     fireEvent.click(screen.getByText('Ana Maria'));
 
-    expect(await screen.findByText('Opções da Conta')).toBeInTheDocument();
+    expect(await screen.findByText('Opções da conta')).toBeInTheDocument();
     expect(await screen.findByText('Workspace Principal')).toBeInTheDocument();
     expect(screen.getByText('Workspace Secundario')).toBeInTheDocument();
 
@@ -668,7 +686,7 @@ describe('Sidebar', () => {
 
       // One workspace: the account menu still has no switcher section.
       fireEvent.click(screen.getByText('Ana Maria'));
-      expect(await screen.findByText('Opções da Conta')).toBeInTheDocument();
+      expect(await screen.findByText('Opções da conta')).toBeInTheDocument();
       expect(screen.queryByText('Workspace')).not.toBeInTheDocument();
     });
 
@@ -834,7 +852,7 @@ describe('Sidebar', () => {
       });
 
       fireEvent.click(screen.getByText('Ana Maria'));
-      expect(screen.getByText('Opções da Conta')).toBeInTheDocument();
+      expect(screen.getByText('Opções da conta')).toBeInTheDocument();
       expect(screen.queryByText('Visual clássico')).not.toBeInTheDocument();
       expect(screen.queryByText('Visual novo')).not.toBeInTheDocument();
     });
@@ -916,7 +934,7 @@ describe('Sidebar', () => {
       });
 
       fireEvent.click(screen.getByText('Ana Maria'));
-      expect(screen.getByText('Opções da Conta')).toBeInTheDocument();
+      expect(screen.getByText('Opções da conta')).toBeInTheDocument();
       expect(screen.queryByText('Visual clássico')).not.toBeInTheDocument();
     });
 

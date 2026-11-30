@@ -87,6 +87,7 @@ export default function Sidebar({
   const [keyboardFocused, setKeyboardFocused] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -186,6 +187,28 @@ export default function Sidebar({
       document.removeEventListener('pointerdown', handlePointerDown);
     };
   }, [railOpen]);
+
+  // The wrapper's onBlur misses clicks on non-focusable areas (Safari never moves focus there).
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const close = () => {
+      setUserMenuOpen(false);
+      setLanguageMenuOpen(false);
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      if (userMenuRef.current?.contains(e.target as Node)) return;
+      close();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userMenuOpen]);
 
   useEffect(() => {
     if (!isDrawer || !isOpen) return;
@@ -411,6 +434,7 @@ export default function Sidebar({
             <GuideNavItem source="sidebar" className="sidebar-guide-item" onBeforeOpen={onClose} />
           )}
           <div
+            ref={userMenuRef}
             className="sidebar-user-menu"
             id="user-menu-wrap"
             tabIndex={0}
