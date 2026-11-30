@@ -49,23 +49,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (error) throw new Error("openai_ads_claim failed");
         return (data ?? []) as ClaimedRow[];
       },
-      isGranted: async (userId) => {
-        const { data, error } = await svc
-          .from("ads_consent")
-          .select("granted")
-          .eq("user_id", userId)
-          .maybeSingle();
-        if (error) throw new Error("ads_consent read failed");
-        return data?.granted === true;
+      reserve: async (id) => {
+        const { data, error } = await svc.rpc("openai_ads_reserve", { p_id: id });
+        if (error) throw new Error("openai_ads_reserve failed");
+        return data === true;
       },
       mark: async (id, patch) => {
-        // 0 rows matched is fine: the claim's expiry step may have made the row terminal.
-        const { error } = await svc
+        // 0 rows matched is not an error (a revoke or the claim's expiry step made the row
+        // terminal), but the caller needs to know: a send it could not record is counted.
+        const { data, error } = await svc
           .from("openai_ads_events")
           .update(patch)
           .eq("id", id)
-          .eq("status", "processing");
+          .eq("status", "processing")
+          .select("id");
         if (error) throw new Error("openai_ads_events update failed");
+        return (data?.length ?? 0) > 0;
       },
       post: async (body) => {
         const res = await fetch(`${ENDPOINT}?pid=${encodeURIComponent(pixelId!)}`, {
@@ -86,6 +85,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (alert) {
       console.error(`[${CRON_NAME}] ${alert.errors?.map((e) => e.error).join("; ")}`, alert.context);
       await reportCronFailure(svc, CRON_NAME, alert);
+    }
+    if (result.unrecorded > 0) {
+      // Not an operator problem (nothing to fix), so no triage: a count in the log only.
+      console.warn(`[${CRON_NAME}] ${result.unrecorded} send(s) landed after the row left processing`);
     }
     return json({ success: true, ...result });
   } catch (e) {
