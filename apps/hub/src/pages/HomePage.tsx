@@ -22,6 +22,7 @@ import { HomePagePauta } from './HomePagePauta';
 import { RESOURCE_LINKS } from './home/resourceLinks';
 import { MaterialBanner } from './home/MaterialBanner';
 import { CalendarSkeleton } from '../components/Skeleton';
+import { homeStats } from '../lib/homeStats';
 
 const CALENDAR_STATUSES = new Set([
   'enviado_cliente',
@@ -50,7 +51,6 @@ export function HomePage() {
   const { data, isLoading } = useQuery(hubPostsQuery(token));
 
   const allPosts = data?.posts ?? [];
-  const pendingCount = allPosts.filter((p) => p.status === 'enviado_cliente').length;
   const posts = allPosts.filter((p) => CALENDAR_STATUSES.has(p.status) || isInProduction(p));
 
   // Months that start before the shell's window are fetched on demand by scheduled_at range
@@ -89,29 +89,19 @@ export function HomePage() {
     (p) => CALENDAR_STATUSES.has(p.status) || isInProduction(p),
   );
 
-  const now = new Date();
-  const thisMonthCount = allPosts.filter((p) => {
-    if (!p.scheduled_at) return false;
-    const d = new Date(p.scheduled_at);
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  }).length;
-
-  const decided = allPosts.filter(
-    (p) => p.status === 'aprovado_cliente' || p.status === 'correcao_cliente',
-  );
-  const approvalRate =
-    decided.length === 0
-      ? '—'
-      : `${Math.round((decided.filter((p) => p.status === 'aprovado_cliente').length / decided.length) * 100)}%`;
-
-  const upcoming = allPosts
-    .filter((p) => p.scheduled_at && new Date(p.scheduled_at) >= now)
-    .sort((a, b) => (a.scheduled_at ?? '').localeCompare(b.scheduled_at ?? ''));
-  const nextPost = upcoming[0];
+  const {
+    pendingCount,
+    thisMonthCount,
+    approvalRate: rate,
+    nextPost,
+  } = homeStats(allPosts, new Date());
+  const approvalRate = rate === null ? '—' : `${rate}%`;
 
   const firstName = bootstrap.cliente_nome.split(' ')[0];
   const dateLocale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
-  const nextPostLabel = nextPost ? formatNextPost(nextPost.scheduled_at!, dateLocale) : '—';
+  const nextPostLabel = nextPost?.scheduled_at
+    ? formatNextPost(nextPost.scheduled_at, dateLocale)
+    : '—';
 
   const kpis = [
     {
