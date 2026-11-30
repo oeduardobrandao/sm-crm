@@ -33,6 +33,10 @@ interface DbOpts {
   appVerify?: { data: unknown; error: unknown };
   appHubs?: { data: unknown; error: unknown };
   appLang?: { data: unknown; error: unknown };
+  pushRegister?: { data: unknown; error: unknown };
+  pushUnregister?: { data: unknown; error: unknown };
+  prefsGet?: { data: unknown; error: unknown };
+  prefSet?: { data: unknown; error: unknown };
   /** hub_app_login_issue waits for this before answering. */
   appIssueGate?: Promise<void>;
 }
@@ -76,6 +80,10 @@ function makeDb(opts: DbOpts = {}) {
         return opts.appHubs ?? { data: { person_email: "ana@h.com", hubs: [] }, error: null };
       }
       if (fn === "hub_app_email_lang") return opts.appLang ?? { data: "pt", error: null };
+      if (fn === "hub_push_register_device") return opts.pushRegister ?? { data: "ok", error: null };
+      if (fn === "hub_push_unregister_device") return opts.pushUnregister ?? { data: null, error: null };
+      if (fn === "hub_push_prefs_get") return opts.prefsGet ?? { data: { prefs: { message: false } }, error: null };
+      if (fn === "hub_push_pref_set") return opts.prefSet ?? { data: "ok", error: null };
       return { data: null, error: { message: `unexpected rpc ${fn}` } };
     },
   };
@@ -952,4 +960,231 @@ Deno.test("HUB_APP_LOGIN off does not affect the web actions", async () => {
   assertEquals((await v.handler(verify(CODE))).status, 200);
   const l = setup({ appLogin: "off" });
   assertEquals((await l.handler(post({ action: "logout" }))).status, 200);
+});
+
+
+// ---------------------------------------------------------------- push actions
+
+const PUSH_TOKEN = "apns-device-token-0123456789abcdef";
+const SH = { "x-hub-session": SESSION };
+const regBody = (extra: Record<string, unknown> = {}) => ({
+  action: "register_device",
+  token: PUSH_TOKEN,
+  platform: "ios",
+  environment: "sandbox",
+  app_version: "1.2.3",
+  ...extra,
+});
+const DEVICE_LIMIT = { key: `hub-app-device:ip:${IP}`, max: 30, win: 600 };
+const PREFS_LIMIT = { key: `hub-app-prefs:ip:${IP}`, max: 60, win: 600 };
+const BADSESSION = { key: `hub-badsession:${IP}`, max: 30, win: 600 };
+
+Deno.test("register_device: calls the RPC with sha256Hex(session) and the validated fields, answers { ok: true }", async () => {
+  const t = setup();
+  const res = await t.handler(post(regBody(), SH));
+  assertEquals(res.status, 200);
+  const text = await res.text();
+  assertEquals(JSON.parse(text), { ok: true });
+  assert(!text.includes(PUSH_TOKEN) && !text.includes(SESSION));
+  assertEquals(appCalls(t.db, "hub_push_register_device"), [{
+    fn: "hub_push_register_device",
+    params: {
+      p_session_hash: await sha256Hex(SESSION),
+      p_token: PUSH_TOKEN,
+      p_platform: "ios",
+      p_environment: "sandbox",
+      p_app_version: "1.2.3",
+    },
+  }]);
+  assertEquals(t.limits, [DEVICE_LIMIT]);
+  assertEquals(t.db.fromCalls, []);
+});
+
+Deno.test("register_device: app_version is optional (null to the RPC)", async () => {
+  const t = setup();
+  const b = regBody();
+  delete (b as Record<string, unknown>).app_version;
+  assertEquals((await t.handler(post(b, SH))).status, 200);
+  assertEquals(appCalls(t.db, "hub_push_register_device")[0].params.p_app_version, null);
+});
+
+Deno.test("register_device: bad input answers 400 with no RPC and no rate limit", async () => {
+  const bad: Record<string, unknown>[] = [
+    { platform: "windows" },
+    { platform: 1 },
+    { environment: "staging" },
+    { token: "" },
+    { token: 42 },
+    { token: "x".repeat(513) },
+    { app_version: "v".repeat(33) },
+    { app_version: 3 },
+  ];
+  for (const extra of bad) {
+    const t = setup();
+    const res = await t.handler(post(regBody(extra), SH));
+    assertEquals(res.status, 400, JSON.stringify(extra).slice(0, 40));
+    assertEquals(t.db.rpcCalls.length, 0);
+    assertEquals(t.limits.length, 0);
+  }
+  // 512 chars and a 32-char version are the accepted edges
+  const edge = setup();
+  assertEquals((await edge.handler(post(regBody({ token: "x".repeat(512), app_version: "v".repeat(32) }), SH))).status, 200);
+});
+
+Deno.test("register_device: missing or over-long session header answers 401 login_required with no RPC", async () => {
+  const none = setup();
+  const r1 = await none.handler(post(regBody()));
+  assertEquals(r1.status, 401);
+  assertEquals((await r1.json()).code, "login_required");
+  assertEquals(none.db.rpcCalls.length, 0);
+  assertEquals(none.limits, [], "no header: no debit");
+
+  const long = setup();
+  const r2 = await long.handler(post(regBody(), { "x-hub-session": "s".repeat(201) }));
+  assertEquals(r2.status, 401);
+  assertEquals(long.db.rpcCalls.length, 0);
+  assertEquals(long.limits, [BADSESSION]);
+});
+
+Deno.test("register_device: no_session -> 401 login_required (debits hub-badsession); staff -> 403 staff_read_only with no debit", async () => {
+  const ns = setup({ pushRegister: { data: "no_session", error: null } });
+  const r1 = await ns.handler(post(regBody(), SH));
+  assertEquals(r1.status, 401);
+  assertEquals((await r1.json()).code, "login_required");
+  assertEquals(ns.limits, [DEVICE_LIMIT, BADSESSION]);
+
+  const st = setup({ pushRegister: { data: "staff", error: null } });
+  const r2 = await st.handler(post(regBody(), SH));
+  assertEquals(r2.status, 403);
+  const body = await r2.text();
+  assertEquals(JSON.parse(body).code, "staff_read_only");
+  assert(!body.includes(PUSH_TOKEN) && !body.includes(SESSION));
+  assertEquals(st.limits, [DEVICE_LIMIT], "the staff refusal debits nothing more");
+});
+
+Deno.test("register_device: unexpected RPC answer and RPC error -> 500 generic, log carries only the code", async () => {
+  await silenceErrors(async (logged) => {
+    const odd = setup({ pushRegister: { data: "weird", error: null } });
+    assertEquals((await odd.handler(post(regBody(), SH))).status, 500);
+    const err = setup({ pushRegister: { data: null, error: { code: "XX000", message: `bad ${PUSH_TOKEN} ${SESSION} ana@h.com` } } });
+    const res = await err.handler(post(regBody(), SH));
+    assertEquals(res.status, 500);
+    assertEquals(await res.json(), { error: "Erro interno." });
+    const text = JSON.stringify(logged);
+    assert(!text.includes(PUSH_TOKEN) && !text.includes(SESSION) && !text.includes("ana@h.com"));
+  });
+});
+
+Deno.test("register_device: device rate limit hit answers 429 with no RPC", async () => {
+  const t = setup({ rateLimit: (k) => !k.startsWith("hub-app-device:") });
+  assertEquals((await t.handler(post(regBody(), SH))).status, 429);
+  assertEquals(t.db.rpcCalls.length, 0);
+});
+
+Deno.test("unregister_device: RPC with the hash and token, { ok: true }, device limit", async () => {
+  const t = setup();
+  const res = await t.handler(post({ action: "unregister_device", token: PUSH_TOKEN }, SH));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true });
+  assertEquals(appCalls(t.db, "hub_push_unregister_device"), [{
+    fn: "hub_push_unregister_device",
+    params: { p_session_hash: await sha256Hex(SESSION), p_token: PUSH_TOKEN },
+  }]);
+  assertEquals(t.limits, [DEVICE_LIMIT]);
+});
+
+Deno.test("unregister_device: bad token 400 no RPC; no header 401; RPC error 500", async () => {
+  for (const token of ["", 5, "x".repeat(513), undefined]) {
+    const t = setup();
+    assertEquals((await t.handler(post({ action: "unregister_device", token }, SH))).status, 400);
+    assertEquals(t.db.rpcCalls.length, 0);
+  }
+  const none = setup();
+  const r = await none.handler(post({ action: "unregister_device", token: PUSH_TOKEN }));
+  assertEquals(r.status, 401);
+  assertEquals((await r.json()).code, "login_required");
+  assertEquals(none.db.rpcCalls.length, 0);
+  await silenceErrors(async () => {
+    const e = setup({ pushUnregister: { data: null, error: { code: "XX000", message: "x" } } });
+    assertEquals((await e.handler(post({ action: "unregister_device", token: PUSH_TOKEN }, SH))).status, 500);
+  });
+});
+
+Deno.test("get_push_prefs: returns { ok: true, prefs }, prefs limit; null RPC -> 401; no header -> 401", async () => {
+  const t = setup();
+  const res = await t.handler(post({ action: "get_push_prefs" }, SH));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true, prefs: { message: false } });
+  assertEquals(appCalls(t.db, "hub_push_prefs_get"), [{
+    fn: "hub_push_prefs_get",
+    params: { p_session_hash: await sha256Hex(SESSION) },
+  }]);
+  assertEquals(t.limits, [PREFS_LIMIT]);
+
+  const nul = setup({ prefsGet: { data: null, error: null } });
+  const r = await nul.handler(post({ action: "get_push_prefs" }, SH));
+  assertEquals(r.status, 401);
+  assertEquals((await r.json()).code, "login_required");
+  assertEquals(nul.limits, [PREFS_LIMIT, BADSESSION]);
+
+  const none = setup();
+  assertEquals((await none.handler(post({ action: "get_push_prefs" }))).status, 401);
+  assertEquals(none.db.rpcCalls.length, 0);
+});
+
+Deno.test("set_push_pref: RPC with type and enabled; { ok: true }", async () => {
+  const t = setup();
+  const res = await t.handler(post({ action: "set_push_pref", type: "message", enabled: false }, SH));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true });
+  assertEquals(appCalls(t.db, "hub_push_pref_set"), [{
+    fn: "hub_push_pref_set",
+    params: { p_session_hash: await sha256Hex(SESSION), p_type: "message", p_enabled: false },
+  }]);
+  assertEquals(t.limits, [PREFS_LIMIT]);
+});
+
+Deno.test("set_push_pref: non-boolean enabled or non-string type -> 400 no RPC; bad_type -> 400; staff -> 403; no_session -> 401", async () => {
+  for (const b of [{ type: "message", enabled: "yes" }, { type: "message" }, { type: 3, enabled: true }, { enabled: true }]) {
+    const t = setup();
+    assertEquals((await t.handler(post({ action: "set_push_pref", ...b }, SH))).status, 400);
+    assertEquals(t.db.rpcCalls.length, 0);
+    assertEquals(t.limits.length, 0);
+  }
+  const bt = setup({ prefSet: { data: "bad_type", error: null } });
+  assertEquals((await bt.handler(post({ action: "set_push_pref", type: "nope", enabled: true }, SH))).status, 400);
+
+  const st = setup({ prefSet: { data: "staff", error: null } });
+  const r = await st.handler(post({ action: "set_push_pref", type: "message", enabled: true }, SH));
+  assertEquals(r.status, 403);
+  assertEquals((await r.json()).code, "staff_read_only");
+  assertEquals(st.limits, [PREFS_LIMIT]);
+
+  const ns = setup({ prefSet: { data: "no_session", error: null } });
+  const r2 = await ns.handler(post({ action: "set_push_pref", type: "message", enabled: true }, SH));
+  assertEquals(r2.status, 401);
+  assertEquals(ns.limits, [PREFS_LIMIT, BADSESSION]);
+
+  const none = setup();
+  assertEquals((await none.handler(post({ action: "set_push_pref", type: "message", enabled: true }))).status, 401);
+  assertEquals(none.db.rpcCalls.length, 0);
+});
+
+Deno.test("push actions with HUB_APP_LOGIN off: 401 login_required for all four, no RPC, no debit", async () => {
+  const bodies = [
+    regBody(),
+    { action: "unregister_device", token: PUSH_TOKEN },
+    { action: "get_push_prefs" },
+    { action: "set_push_pref", type: "message", enabled: true },
+  ];
+  for (const appLogin of [undefined, "off"]) {
+    for (const b of bodies) {
+      const t = setup({ appLogin });
+      const res = await t.handler(post(b, SH));
+      assertEquals(res.status, 401);
+      assertEquals((await res.json()).code, "login_required");
+      assertEquals(t.db.rpcCalls.length, 0);
+      assertEquals(t.limits.length, 0);
+    }
+  }
 });

@@ -5,7 +5,7 @@ import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.t
 
 const FUNCTIONS_DIR = new URL("../", import.meta.url);
 const RESOLVE_TOKEN_ALLOWLIST = new Set(["hub-auth/handler.ts"]);
-const NO_ACCESS_CALL = new Set(["hub-auth"]);
+const NO_ACCESS_CALL = new Set(["hub-auth", "hub-push-cron"]);
 
 async function hubEntryFiles(): Promise<{ fn: string; rel: string; src: string }[]> {
   const out: { fn: string; rel: string; src: string }[] = [];
@@ -156,7 +156,7 @@ function writeSites(src: string): { direct: number; rpcs: string[]; unknownRpcs:
 Deno.test("staff read-only guard: every hub-* function (except hub-auth) is classified", async () => {
   const names: string[] = [];
   for await (const e of Deno.readDir(FUNCTIONS_DIR)) {
-    if (e.isDirectory && e.name.startsWith("hub-") && e.name !== "hub-auth") names.push(e.name);
+    if (e.isDirectory && e.name.startsWith("hub-") && e.name !== "hub-auth" && e.name !== "hub-push-cron") names.push(e.name);
   }
   assertEquals(names.sort(), Object.keys(SHAPES).sort());
 });

@@ -5,11 +5,13 @@ import { resolveLang } from "../_shared/i18n/lang.ts";
 import { hubLoginText } from "../_shared/i18n/catalogs/hub-login.ts";
 import { CODE_RE, errorCode, MAX_SESSION_LENGTH, normalizeEmail } from "./logic.ts";
 import type { DbClient, HubAuthDeps } from "./handler.ts";
+import { handlePushAction, isPushAction, PUSH_ACTIONS } from "./push-actions.ts";
 
 // Login of the Mesaas Hub app: by e-mail, with no workspace or link. No workspace is known
 // on these paths, so limits and errors speak pt (the code e-mail itself uses the language of
 // the person's workspaces, resolved inside the deferred work).
-const APP_ACTIONS = ["app_request_code", "app_verify_code", "app_hubs"] as const;
+// The push actions (device and switches) share the same gate: no workspace, the session header.
+const APP_ACTIONS = ["app_request_code", "app_verify_code", "app_hubs", ...PUSH_ACTIONS] as const;
 export type AppAction = (typeof APP_ACTIONS)[number];
 
 export const isAppAction = (action: unknown): action is AppAction =>
@@ -44,6 +46,7 @@ export function handleAppAction(action: AppAction, ctx: AppCtx): Promise<Respons
       rateLimit: () => Promise.resolve(true),
     });
   }
+  if (isPushAction(action)) return handlePushAction(action, ctx);
   if (action === "app_request_code") return requestCode(ctx);
   if (action === "app_verify_code") return verifyCode(ctx);
   return hubs(ctx, false);

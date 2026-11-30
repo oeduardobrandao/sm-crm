@@ -528,6 +528,7 @@ async function guardReferencedTemplates(db: DbClient, conta_id: string, ids: str
  *   hub_client_people      cliente_id  conta_id      20261129000001_hub_client_login.sql:24
  *   hub_client_settings    cliente_id  conta_id      20261129000001_hub_client_login.sql:34
  *   hub_login_codes        cliente_id  (none)        20261129000001_hub_client_login.sql:43
+ *   hub_client_events      cliente_id  conta_id      20261217000001_hub_push.sql
  *
  * The last two are the exact failure this list's warning predicts, and they are
  * worth understanding rather than just patching. They back the live Endereços
@@ -590,6 +591,8 @@ const CLIENTE_CASCADE_CHILDREN: Array<{ table: string; column: string; scopeCol:
   // Códigos de login de 10 minutos, sem conta_id: entram pela regra (cascata de
   // clientes) e só existem para cliente com link do Hub, que client_hub_tokens já segura.
   { table: "hub_login_codes", column: "cliente_id", scopeCol: null },
+  // Outbox de push do app do cliente: escrita só por gatilhos, nunca pelo import.
+  { table: "hub_client_events", column: "cliente_id", scopeCol: "conta_id" },
 ];
 
 /**
