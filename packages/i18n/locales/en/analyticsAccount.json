@@ -290,8 +290,13 @@
       "taps_forward": "Forward taps",
       "taps_back": "Back taps",
       "exits": "Exits",
-      "replies": "Replies"
-    }
+      "replies": "Replies",
+      "navigation": "Navigation",
+      "no_tap": "No tap"
+    },
+    "median": "Period median",
+    "navigationHint": "% of impressions",
+    "navigationLabel": "Forward {{forward}} · Back {{back}} · Exits {{exits}} ({{exitRate}} of impressions)"
   },
   "baseline": {
     "rate": {

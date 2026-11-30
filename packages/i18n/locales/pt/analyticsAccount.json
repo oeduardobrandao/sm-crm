@@ -290,8 +290,13 @@
       "taps_forward": "Avançaram",
       "taps_back": "Voltaram",
       "exits": "Saídas",
-      "replies": "Respostas"
-    }
+      "replies": "Respostas",
+      "navigation": "Navegação",
+      "no_tap": "Sem toque"
+    },
+    "median": "Mediana do período",
+    "navigationHint": "% das impressões",
+    "navigationLabel": "Avançaram {{forward}} · Voltaram {{back}} · Saídas {{exits}} ({{exitRate}} das impressões)"
   },
   "baseline": {
     "rate": {
