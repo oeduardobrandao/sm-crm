@@ -4,29 +4,10 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../../HubContext';
 import { hubLinhasQuery } from '../../queries';
-import type { HubLinha } from '../../types';
+import { splitLinhas } from '../../lib/linhaView';
 import { LinhaCard } from './LinhaCard';
-import { currentPeriodo } from './linhaWeeks';
 
-/**
- * Past months already decided sit under "Anteriores". Everything else, the linhas waiting
- * for the client and the decided ones of this month or later, stays in view so the client
- * sees the outcome of what they just sent.
- */
-export function splitLinhas(linhas: HubLinha[], now: Date = new Date()) {
-  const current = currentPeriodo(now);
-  const byPeriodo = (a: HubLinha, b: HubLinha) => a.periodo.localeCompare(b.periodo);
-  const isPrevious = (l: HubLinha) =>
-    l.status !== 'enviada' && l.periodo.slice(0, 7) < current.slice(0, 7);
-  const main = linhas.filter((l) => !isPrevious(l));
-  return {
-    main: [
-      ...main.filter((l) => l.status === 'enviada').sort(byPeriodo),
-      ...main.filter((l) => l.status !== 'enviada').sort(byPeriodo),
-    ],
-    previous: linhas.filter(isPrevious).sort((a, b) => byPeriodo(b, a)),
-  };
-}
+export { splitLinhas };
 
 export function LinhaEditorialTab() {
   const { t } = useTranslation('hubLinha');

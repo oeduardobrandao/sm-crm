@@ -1,39 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
-import { submitLinhaAcao } from '../../api';
 import { useReadOnly } from '../../shell/useReadOnly';
 import { StatusPill } from '../../components/StatusPill';
 import { useHubLook } from '../../hooks/useHubLook';
 import { sanitizeExternalUrl } from '../../lib/security';
-import { HUB_LINHAS_KEY } from '../../queries';
-import type {
-  HubLinha,
-  HubLinhaAcaoBody,
-  HubLinhaColuna,
-  HubLinhaFormato,
-  HubLinhaItem,
-  HubLinhaResposta,
-} from '../../types';
+import { useLinhaActions } from '../../hooks/useLinhaActions';
+import { itemHasClientComment, itemNotes, linhaSummary, linhaWeeks } from '../../lib/linhaView';
+import type { HubLinha, HubLinhaColuna, HubLinhaItem, HubLinhaResposta } from '../../types';
 import { dayParts, formatColumnValue, instantLabel, monthName } from './linhaFormat';
-import { groupByWeek, type LinhaWeek } from './linhaWeeks';
-
-const FORMATOS: HubLinhaFormato[] = ['feed', 'carrossel', 'reels', 'stories'];
-
-/**
- * A comment of the client in the current rodada (the GET returns only that rodada), whatever
- * its acao: team replies never count. The server's "a comment is required unless..." rules use
- * the same predicate, per linha and per row (§13.2).
- */
-function isClientComment(r: HubLinhaResposta): boolean {
-  return !r.is_workspace_user && !!r.comentario?.trim();
-}
-
-/** The finish refused because a row has an ajuste (409 from a stale tab). */
-function isItensComAjustes(err: unknown): boolean {
-  return (err as { code?: unknown } | null)?.code === 'itens_com_ajustes';
-}
 
 function Thread({ respostas }: { respostas: HubLinhaResposta[] }) {
   const { t } = useTranslation('hubLinha');
@@ -297,7 +272,6 @@ export interface LinhaCardProps {
 export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps) {
   const { t, i18n } = useTranslation('hubLinha');
   const pauta = useHubLook() === 'pauta';
-  const qc = useQueryClient();
   // Team member viewing the Hub: rows and the decision bar stay out; notes and state are read.
   const readOnly = useReadOnly();
   const editable = linha.status === 'enviada' && !readOnly;
@@ -306,80 +280,35 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
   const [composing, setComposing] = useState<{ id: string; mode: ComposeMode } | null>(null);
   const [asking, setAsking] = useState(false);
   const [ajustesText, setAjustesText] = useState('');
-  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
 
-  const mutation = useMutation({
-    mutationFn: (body: HubLinhaAcaoBody) => submitLinhaAcao(token, body),
-    // Success or not, resync: a 409 means the agency changed the linha under the client.
-    onSettled: () => qc.invalidateQueries({ queryKey: [HUB_LINHAS_KEY, token] }),
-  });
-  const busy = mutation.isPending;
+  const actions = useLinhaActions(token, linha);
+  const { busy, error } = actions;
+  const summary = linhaSummary(linha);
+  // With a row in ajuste the finish can only be "Enviar ajustes": the server refuses aprovado.
+  const { total, aprovados, comAjuste, pendentes, hasAjuste, generalNotes } = summary;
   // The general ajustes form hides once a row is in ajuste: its leftover draft must not count.
-  const rowInAjuste = linha.itens.some((i) => i.aprovacao === 'ajustes');
-  useUnsavedWork(busy || (asking && !rowInAjuste && ajustesText.trim() !== ''));
+  useUnsavedWork(asking && !hasAjuste && ajustesText.trim() !== '');
 
-  async function send(scope: string, body: Omit<HubLinhaAcaoBody, 'linha_id'>): Promise<boolean> {
-    setError(null);
-    try {
-      await mutation.mutateAsync({ linha_id: linha.id, ...body });
-      return true;
-    } catch (err) {
-      setError({
-        scope,
-        message: isItensComAjustes(err) ? t('erroItensComAjustes') : t('erroAcao'),
-      });
-      return false;
-    }
-  }
+  const weeks = linhaWeeks(linha, lang, t);
 
-  const respostas = linha.respostas;
-  const clientComments = respostas.filter(isClientComment).length;
-  const rowHasClientComment = (id: string) =>
-    respostas.some((r) => r.item_id === id && isClientComment(r));
-  const generalNotes = respostas.filter((r) => r.item_id === null && !!r.comentario?.trim());
-  const itemNotes = (id: string) =>
-    respostas.filter((r) => r.item_id === id && !!r.comentario?.trim());
-
-  const formatWeek = (w: LinhaWeek) => {
-    if (w.semData) return t('semData');
-    const mes = monthName(w.mes, lang);
-    if (w.mesInicio === w.mes) return t('semana', { inicio: w.inicio, fim: w.fim, mes });
-    const mesInicio = monthName(w.mesInicio, lang);
-    return t('semanaEntreMeses', { inicio: w.inicio, mesInicio, fim: w.fim, mes });
-  };
-  const weeks = groupByWeek(linha.itens, linha.periodo, formatWeek);
-
-  const total = linha.itens.length;
   const sentOn = instantLabel(linha.enviada_at, lang);
   const summaryKey = `resumo.${sentOn ? '' : 'semEnvio.'}${total === 1 ? 'um' : 'varios'}`;
-  const counts = FORMATOS.map((f) => ({
-    f,
-    n: linha.itens.filter((i) => i.tipo === f).length,
-  })).filter((c) => c.n > 0);
+  const counts = summary.formatos;
 
   const decidedOn = instantLabel(linha.decidida_at, lang);
-  const aprovados = linha.itens.filter((i) => i.aprovacao === 'aprovado').length;
-  const comAjuste = linha.itens.filter((i) => i.aprovacao === 'ajustes').length;
-  const pendentes = total - aprovados - comAjuste;
-  // With a row in ajuste the finish can only be "Enviar ajustes": the server refuses aprovado.
-  const hasAjuste = rowInAjuste;
 
-  async function askAdjustments() {
-    if (clientComments > 0) {
-      await send('linha', { acao: 'ajustes' });
+  function askAdjustments() {
+    // Open the form in the same tick as the click (no await): the hook would only answer 'ask'.
+    if (summary.clientComments === 0) {
+      actions.clearError();
+      setAsking(true);
       return;
     }
-    setError(null);
-    setAsking(true);
+    void actions.askAdjustments();
   }
 
   async function submitAdjustments() {
-    const text = ajustesText.trim();
-    if (!text) {
-      setError({ scope: 'linha', message: t('ajustesObrigatorio') });
-      return;
-    }
-    if (await send('linha', { acao: 'ajustes', comentario: text })) {
+    if (await actions.submitAdjustments(ajustesText)) {
       setAsking(false);
       setAjustesText('');
     }
@@ -434,37 +363,31 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
                   key={item.id}
                   item={item}
                   colunas={linha.colunas}
-                  respostas={itemNotes(item.id)}
+                  respostas={itemNotes(linha, item.id)}
                   editable={editable}
                   busy={busy}
                   composing={composing?.id === item.id ? composing.mode : null}
-                  hasClientComment={rowHasClientComment(item.id)}
+                  hasClientComment={itemHasClientComment(linha, item.id)}
                   error={error?.scope === item.id ? error.message : null}
                   onOpen={(mode) => {
-                    setError(null);
+                    actions.clearError();
                     setComposing({ id: item.id, mode });
                   }}
                   onCancel={() => {
-                    setError(null);
+                    actions.clearError();
                     setComposing(null);
                   }}
-                  onInvalid={(message) => setError({ scope: item.id, message })}
-                  onDecide={(acao) => void send(item.id, { acao, item_id: item.id })}
+                  // Row only reports an empty ajuste without a client comment: the hook refuses
+                  // it locally with the same item.ajusteObrigatorio message, sending nothing.
+                  onInvalid={() => void actions.ajusteItem(item.id, '')}
+                  onDecide={(acao) => void actions.decideItem(item.id, acao)}
                   onSave={async (text) => {
-                    const saved = await send(item.id, {
-                      acao: 'comentario',
-                      item_id: item.id,
-                      comentario: text,
-                    });
+                    const saved = await actions.commentItem(item.id, text);
                     if (saved) setComposing(null);
                     return saved;
                   }}
                   onAjuste={async (text) => {
-                    const saved = await send(item.id, {
-                      acao: 'ajustes',
-                      item_id: item.id,
-                      ...(text ? { comentario: text } : {}),
-                    });
+                    const saved = await actions.ajusteItem(item.id, text);
                     if (saved) setComposing(null);
                     return saved;
                   }}
@@ -509,7 +432,7 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
                       type="button"
                       onClick={() => {
                         setAsking(false);
-                        setError(null);
+                        actions.clearError();
                       }}
                       disabled={busy}
                       className="hub-btn-secondary px-3.5 py-2 min-h-[44px] rounded-[4px] text-[13px] font-semibold"
@@ -538,7 +461,7 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
                   {hasAjuste ? (
                     <button
                       type="button"
-                      onClick={() => void send('linha', { acao: 'ajustes' })}
+                      onClick={() => void actions.sendAjustesLinha()}
                       disabled={busy}
                       className="hub-btn-primary px-4 py-2.5 min-h-[44px] rounded-[4px] text-[13px] font-semibold disabled:opacity-50"
                     >
@@ -548,7 +471,7 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
                     <>
                       <button
                         type="button"
-                        onClick={() => void askAdjustments()}
+                        onClick={askAdjustments}
                         disabled={busy}
                         className="hub-btn-secondary px-4 py-2.5 min-h-[44px] rounded-[4px] text-[13px] font-semibold disabled:opacity-50"
                       >
@@ -556,7 +479,7 @@ export function LinhaCard({ linha, token, agencia, floatingBar }: LinhaCardProps
                       </button>
                       <button
                         type="button"
-                        onClick={() => void send('linha', { acao: 'aprovado' })}
+                        onClick={() => void actions.approveLinha()}
                         disabled={busy}
                         className="hub-btn-primary px-4 py-2.5 min-h-[44px] rounded-[4px] text-[13px] font-semibold disabled:opacity-50"
                       >
