@@ -12,6 +12,7 @@ import {
   PAUTA_STATUS,
   contrastRatio,
   readablePrimary,
+  readableOnDark,
   effectiveHubFonts,
   hubFontOptions,
   type HubThemeConfig,
@@ -596,4 +597,20 @@ describe('hubFontOptions', () => {
     expect(o.body.map(([id]) => id)).toContain('figtree');
     expect(o.pairings.map((p) => p.label)).toContain('Assinatura');
   });
+});
+
+describe('readableOnDark', () => {
+  it('lightens a dark brand until it reaches 4.5 on the kit dark cell', () => {
+    const { primary } = readableOnDark('#0b1f3a');
+    expect(contrastRatio(primary, '#1a1e26')).toBeGreaterThanOrEqual(4.5);
+  });
+  it('keeps a brand that already reads on dark', () => {
+    expect(readableOnDark('#ffbf30').primary).toBe('#ffbf30');
+  });
+  for (const hex of ['#0b1f3a', '#ffbf30', '#ffffff', '#e11d48']) {
+    it(`${hex}: fg on primary >= 4.5`, () => {
+      const { primary, fg } = readableOnDark(hex);
+      expect(contrastRatio(fg, primary)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

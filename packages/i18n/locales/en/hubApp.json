@@ -1,0 +1,108 @@
+{
+  "kit": {
+    "close": "Close",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "clear": "Clear",
+    "showResults": "Show {{n}}",
+    "selectedCount": "{{n}} selected"
+  },
+  "entry": {
+    "title": "Sign in",
+    "body": "Use the e-mail your agency registered. We will send a 6-digit code.",
+    "emailLabel": "E-mail",
+    "continue": "Continue",
+    "codeTitle": "Code",
+    "codeBody": "We sent a 6-digit code to {{email}}.",
+    "codeGroup": "6-digit code",
+    "digit": "Digit {{n}}",
+    "resendIn": "Resend code in {{time}}",
+    "resend": "Resend code",
+    "otherEmail": "Use another e-mail",
+    "validity": "The code is valid for 10 minutes.",
+    "invalidCode": "Invalid or expired code.",
+    "tooMany": "Too many attempts. Wait a few minutes.",
+    "genericError": "We could not continue. Try again."
+  },
+  "hubs": {
+    "title": "Your Hubs",
+    "signedInAs": "Signed in as {{email}}",
+    "settings": "Settings",
+    "unavailable": "Unavailable",
+    "paused": "Hub paused by the agency",
+    "unavailableRow": "Unavailable right now",
+    "staffTag": "Team",
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search client or agency",
+    "noResults": "No results",
+    "loading": "Loading your Hubs...",
+    "loadFailed": "We could not load your Hubs.",
+    "retry": "Try again",
+    "removedTitle": "Your access was removed",
+    "removedBody": "This e-mail is no longer on any Hub's list. Talk to your agency.",
+    "signOut": "Sign out"
+  },
+  "tabs": {
+    "label": "Main navigation",
+    "inicio": "Home",
+    "aprovacoes": "Approvals",
+    "postagens": "Posts",
+    "mensagens": "Messages",
+    "mais": "More"
+  },
+  "nav": {
+    "back": "Back",
+    "agenda": "Events",
+    "relatorios": "Reports",
+    "ideias": "Ideas",
+    "briefing": "Briefing",
+    "marca": "Brand",
+    "paginas": "Pages",
+    "post": "Post"
+  },
+  "staff": {
+    "label": "Team mode",
+    "banner": "You are viewing this Hub as a team member. Read only."
+  },
+  "paused": {
+    "title": "Portal paused",
+    "bodyAgency": "The {{agency}} portal is paused right now. Contact your agency.",
+    "body": "This portal is paused right now. Contact your agency.",
+    "switchHub": "Switch Hub"
+  },
+  "state": {
+    "unavailableTitle": "Hub unavailable",
+    "unavailableBody": "This Hub is not available right now.",
+    "failedTitle": "Could not load the Hub.",
+    "failedBody": "Check your connection and try again.",
+    "retry": "Try again"
+  },
+  "more": {
+    "switchHub": "Switch Hub",
+    "settings": "Settings"
+  },
+  "settings": {
+    "title": "Settings",
+    "alerts": "Alerts",
+    "pauseAll": "Pause all alerts",
+    "approvals": "Approvals",
+    "published": "Published posts",
+    "messages": "Messages",
+    "briefing": "Briefing",
+    "agenda": "Events",
+    "reports": "Reports",
+    "footerClient": "They apply only to you, across all your Hubs.",
+    "footerStaff": "Team members do not receive client alerts.",
+    "privacyPolicy": "Privacy policy",
+    "deleteData": "Delete my data",
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {{email}}",
+    "signInHint": "Sign in with your e-mail to see your settings.",
+    "signIn": "Sign in",
+    "deleteTitle": "Delete my data",
+    "deleteBody": "To delete your data, send an e-mail to the address below.",
+    "saveFailed": "Could not save. Try again.",
+    "loadFailed": "Could not load settings.",
+    "retry": "Try again"
+  }
+}

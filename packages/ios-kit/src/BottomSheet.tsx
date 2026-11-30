@@ -14,6 +14,7 @@ import { cn } from './cn';
 import { useSheetHistory } from './useSheetHistory';
 import { useReturnFocus } from './useReturnFocus';
 import { SheetActionsContext } from './sheetActions';
+import { useKitLabels } from './labels';
 
 /**
  * `medium` is 55% of the screen, `large` nearly full height, `fit` the content's own height
@@ -89,6 +90,7 @@ export function BottomSheet({
   popOnUnmount,
   children,
 }: BottomSheetProps) {
+  const labels = useKitLabels();
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   const { closeThen } = useSheetHistory(
     open,
@@ -198,7 +200,7 @@ export function BottomSheet({
                 type="button"
                 data-grabber
                 className="phone-sheet__grabber"
-                aria-label={canExpand ? 'Expandir' : 'Recolher'}
+                aria-label={canExpand ? labels.expand : labels.collapse}
                 onClick={() => setDetent(canExpand ? 'large' : 'medium')}
               />
             ) : (
@@ -212,7 +214,7 @@ export function BottomSheet({
               <div className="phone-sheet__header-side phone-sheet__header-side--end">
                 {headerTrailing}
                 {closeVisible && (
-                  <DialogPrimitive.Close className="phone-sheet__close" aria-label="Fechar">
+                  <DialogPrimitive.Close className="phone-sheet__close" aria-label={labels.close}>
                     <X aria-hidden="true" />
                   </DialogPrimitive.Close>
                 )}

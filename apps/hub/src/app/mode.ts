@@ -1,0 +1,68 @@
+/**
+ * App mode: the Hub running as the Mesaas Hub app (the Capacitor shell, or a tab that entered
+ * through `/hub/app`). A normal Hub link never reports it. Read inside functions only, never at
+ * module scope: the flag is set by `appBoot.ts` after other modules may already be evaluated.
+ */
+
+export const HUB_APP_ENTRY_PATH = '/hub/app';
+export const HUB_APP_FLAG_KEY = 'mesaas:hub-app-mode';
+
+const HUB_NATIVE_PLUGIN = 'MesaasHubNative';
+
+type CapacitorWindow = {
+  Capacitor?: {
+    isNativePlatform?: () => boolean;
+    Plugins?: Record<string, unknown>;
+    PluginHeaders?: { name?: unknown }[];
+  };
+};
+
+// "Native" alone is not enough: the staff app (plugin MesaasNative) shares this origin and may load a Hub link.
+export function isHubAppNative(): boolean {
+  try {
+    const cap = (window as unknown as CapacitorWindow).Capacitor;
+    if (cap?.isNativePlatform?.() !== true) return false;
+    if (cap.Plugins?.[HUB_NATIVE_PLUGIN]) return true;
+    const headers = cap.PluginHeaders;
+    return Array.isArray(headers) && headers.some((h) => h?.name === HUB_NATIVE_PLUGIN);
+  } catch {
+    return false;
+  }
+}
+
+// Memory copy of the entry: keeps app mode on for this page load when storage is blocked.
+let entered = false;
+
+export function resetAppModeForTests(): void {
+  entered = false;
+}
+
+export function isHubAppMode(): boolean {
+  if (entered || isHubAppNative()) return true;
+  try {
+    return window.sessionStorage.getItem(HUB_APP_FLAG_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function enterAppModeFromPath(pathname: string): void {
+  if (pathname !== HUB_APP_ENTRY_PATH && !pathname.startsWith(`${HUB_APP_ENTRY_PATH}/`)) return;
+  entered = true;
+  try {
+    window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
+  } catch {
+    // Storage blocked: `entered` still holds app mode until the page reloads.
+  }
+}
+
+// queries.ts cannot import the router (it is created after them), so main.tsx registers this.
+let registeredNavigator: ((to: string, state?: unknown) => void) | null = null;
+
+export function setAppNavigator(fn: ((to: string, state?: unknown) => void) | null): void {
+  registeredNavigator = fn;
+}
+
+export function appNavigate(to: string, state?: unknown): void {
+  registeredNavigator?.(to, state);
+}

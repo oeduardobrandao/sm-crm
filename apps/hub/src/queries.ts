@@ -12,6 +12,7 @@ import { i18n } from '@mesaas/i18n';
 import { canonicalHubToken } from './lib/hubLinks';
 import {
   clearHubSession,
+  currentLinkToken,
   getHubAccountSession,
   getHubSession,
   skipAccountSessionForLink,
@@ -19,9 +20,12 @@ import {
 } from './lib/hubSession';
 import { markStaffSessionEnded } from './lib/staffSessionEnded';
 import { STAFF_READ_ONLY } from './lib/staffMode';
+import { appNavigate, HUB_APP_ENTRY_PATH, isHubAppMode } from './app/mode';
+import { clearAppSession, getAppSession } from './app/appSession';
 import type { HubLoginPayload } from './types';
 import {
   fetchAccountHubs,
+  fetchPushPrefs,
   fetchAgenda,
   fetchAgendaItem,
   fetchAgendaPeriodo,
@@ -274,6 +278,17 @@ export const hubAccountHubsQuery = () =>
     meta: { skipLoginRequired: true },
   });
 
+/** Push switches of the signed-in app session. Like the Hubs list, its 401 is handled by the page. */
+export const hubPushPrefsQuery = () =>
+  queryOptions({
+    queryKey: ['hub-push-prefs'],
+    queryFn: fetchPushPrefs,
+    staleTime: 60_000,
+    retry: retryOnce,
+    retryDelay: 300,
+    meta: { skipLoginRequired: true },
+  });
+
 // ── Guest invite ────────────────────────────────────────────────────────────
 
 /** The invite page. Its 404 ("não está mais disponível") is an answer, never retried. */
@@ -294,9 +309,14 @@ export const conviteQuery = (token: string) =>
  * bootstrap last succeeded (and is not already refetching), refetch it so the shell swaps to
  * the login screen. When bootstrap itself failed with `login_required` it already knows, so
  * nothing happens (otherwise a logged-out visitor would invalidate in a loop).
+ * In app mode none of this runs: it delegates to `handleAppLoginRequired` first and returns.
  */
 export function handleLoginRequired(queryClient: QueryClient, error: unknown) {
   if (!isLoginRequiredError(error)) return;
+  if (isHubAppMode()) {
+    void handleAppLoginRequired(queryClient, error);
+    return;
+  }
   const sentFrom = (error as { sentFrom?: unknown }).sentFrom;
   // An account session was the one refused: the link's own entry was never refused, so it is
   // never cleared here. A late answer about a session that is no longer the current one is ignored.
@@ -358,6 +378,47 @@ export function handleLoginRequired(queryClient: QueryClient, error: unknown) {
   if ((error as { staleSession?: unknown }).staleSession === true) return;
   clearHubSession();
   void queryClient.invalidateQueries({ queryKey: ['hub-bootstrap'] });
+}
+
+// The transport listener and the query cache both report the same refusal: one refetch serves both.
+let appLoginInFlight: Promise<void> | null = null;
+
+/**
+ * `login_required` in app mode. The refusal alone never clears the app session (one Hub may
+ * refuse a person another Hub accepts): `app_hubs` decides. A 401 there means the session is
+ * dead (clear it and the cache, go to Entrar); any other answer keeps it and goes to "Seus
+ * Hubs". Bootstrap is cached forever, so its entries are removed first: a Hub opened again
+ * fetches anew instead of replaying the cached 401.
+ */
+export function handleAppLoginRequired(queryClient: QueryClient, error: unknown): Promise<void> {
+  if ((error as { staleSession?: unknown } | null)?.staleSession === true) return Promise.resolve();
+  // A late refusal for a Hub the person already left must not bounce them out of the one now open.
+  const sentLink = (error as { sentLink?: unknown } | null)?.sentLink;
+  if (typeof sentLink === 'string' && sentLink !== currentLinkToken()) return Promise.resolve();
+  if (appLoginInFlight) return appLoginInFlight;
+  appLoginInFlight = (async () => {
+    try {
+      await queryClient.fetchQuery({ ...hubAccountHubsQuery(), staleTime: 0 });
+    } catch (refusal) {
+      if ((refusal as { status?: unknown } | null)?.status === 401) {
+        // Another login may have stored a new session while app_hubs was in flight: keep that one.
+        const sent = (refusal as { sentFingerprint?: unknown }).sentFingerprint;
+        const stored = getAppSession();
+        if (typeof sent === 'string' && stored !== null && tokenFingerprint(stored) !== sent) {
+          return;
+        }
+        clearAppSession();
+        queryClient.clear();
+        appNavigate(HUB_APP_ENTRY_PATH);
+        return;
+      }
+    }
+    queryClient.removeQueries({ queryKey: ['hub-bootstrap'] });
+    appNavigate(HUB_APP_ENTRY_PATH, { fromHub: true });
+  })().finally(() => {
+    appLoginInFlight = null;
+  });
+  return appLoginInFlight;
 }
 
 /** True when the cached bootstrap of this link (canonical token) says the viewer is staff. */

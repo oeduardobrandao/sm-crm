@@ -1,6 +1,24 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { Navigate, createBrowserRouter } from 'react-router-dom';
+import { HUB_APP_ENTRY_PATH, isHubAppMode } from './app/mode';
 import { HubShell } from './shell/HubShell';
 import { RouteErrorPage } from './components/RouteErrorPage';
+
+// App mode never shows the web "Link inválido": a lost route goes back to the app entry.
+function NotFound() {
+  if (isHubAppMode()) return <Navigate to={HUB_APP_ENTRY_PATH} replace />;
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '100vh',
+      }}
+    >
+      <p style={{ fontFamily: 'sans-serif', color: '#666' }}>Link inválido.</p>
+    </div>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -64,6 +82,11 @@ export const router = createBrowserRouter([
         path: 'mensagens',
         lazy: async () => ({ Component: (await import('./pages/MensagensPage')).MensagensPage }),
       },
+      {
+        // App only: outside app mode the page redirects to the Hub home.
+        path: 'mais',
+        lazy: async () => ({ Component: (await import('./app/pages/MaisPage')).MaisPage }),
+      },
     ],
   },
   {
@@ -84,18 +107,17 @@ export const router = createBrowserRouter([
     lazy: async () => ({ Component: (await import('./pages/entrar/EntrarPage')).EntrarPage }),
   },
   {
+    path: HUB_APP_ENTRY_PATH,
+    lazy: async () => ({
+      Component: (await import('./app/pages/entry/AppEntryPage')).AppEntryPage,
+    }),
+  },
+  {
+    path: '/hub/app/ajustes',
+    lazy: async () => ({ Component: (await import('./app/pages/AjustesPage')).AjustesPage }),
+  },
+  {
     path: '*',
-    element: (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '100vh',
-        }}
-      >
-        <p style={{ fontFamily: 'sans-serif', color: '#666' }}>Link inválido.</p>
-      </div>
-    ),
+    element: <NotFound />,
   },
 ]);

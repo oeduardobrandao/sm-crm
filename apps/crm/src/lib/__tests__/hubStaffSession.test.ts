@@ -5,6 +5,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { rpc } }));
 
 import {
   HUB_ACCOUNT_SESSION_KEY,
+  HUB_APP_MODE_FLAG_KEY,
   PopupBlockedError,
   clearStaffSessionRecord,
   newStaffToken,
@@ -16,7 +17,12 @@ import {
 const SAME = `${window.location.origin}/dk/hub/abc123`;
 
 function fakeTab() {
-  return { location: { replace: vi.fn() }, close: vi.fn(), opener: {} as unknown };
+  return {
+    location: { replace: vi.fn() },
+    close: vi.fn(),
+    opener: {} as unknown,
+    sessionStorage: { removeItem: vi.fn() },
+  };
 }
 
 function stored() {
@@ -44,6 +50,26 @@ describe('hubStaffSession', () => {
 
   it('pins the literal storage key shared with the Hub', () => {
     expect(HUB_ACCOUNT_SESSION_KEY).toBe('mesaas:hub-account-session');
+  });
+
+  it('pins the literal app-mode flag key shared with the Hub', () => {
+    expect(HUB_APP_MODE_FLAG_KEY).toBe('mesaas:hub-app-mode');
+  });
+
+  it('openHubAsStaff: removes the cloned app-mode flag from the new tab before navigating it', async () => {
+    await openHubAsStaff(SAME, 'user-1');
+    expect(tab.sessionStorage.removeItem).toHaveBeenCalledWith(HUB_APP_MODE_FLAG_KEY);
+    expect(tab.sessionStorage.removeItem.mock.invocationCallOrder[0]).toBeLessThan(
+      tab.location.replace.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('openHubAsStaff: a throwing tab sessionStorage does not stop the open', async () => {
+    tab.sessionStorage.removeItem.mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await openHubAsStaff(SAME, 'user-1');
+    expect(tab.location.replace).toHaveBeenCalled();
   });
 
   it('newStaffToken: base64url of 32 random bytes, different each time', () => {

@@ -46,6 +46,8 @@ import {
   type SentSessionFrom,
 } from './lib/hubSession';
 import { assertCanWrite } from './lib/staffMode';
+import { isHubAppMode } from './app/mode';
+import { getAppSession } from './app/appSession';
 
 const BASE = import.meta.env.VITE_SUPABASE_URL as string;
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -57,7 +59,13 @@ const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
  */
 export function hubHeaders(base: Record<string, string> = {}): Record<string, string> {
   const session = resolveSentSession()?.token;
-  return { apikey: ANON, ...base, ...(session ? { 'x-hub-session': session } : {}) };
+  return {
+    apikey: ANON,
+    ...base,
+    ...(session ? { 'x-hub-session': session } : {}),
+    // Makes resolveHubAccess require a person (or staff) whatever the client's "Exigir login".
+    ...(isHubAppMode() ? { 'x-hub-app': '1' } : {}),
+  };
 }
 
 function edgeUrl(fn: string, params: Record<string, string>) {
@@ -175,6 +183,7 @@ export function notifyLoginRequired<E extends object>(
 
 /** Which kind of session a token is: the stored account session's, or (anything else) the link's. */
 function sessionSourceOf(token: string | null | undefined): SentSessionFrom {
+  if (isHubAppMode()) return 'app';
   if (!token) return 'link';
   const account = getHubAccountSession();
   if (account && account.token === token) {
@@ -233,6 +242,13 @@ async function request<T>(
     const headers = { ...(init.headers as Record<string, string> | undefined) };
     delete headers['x-hub-session'];
     if (session) headers['x-hub-session'] = session;
+    init = { ...init, headers };
+  }
+  // hub-auth never reads the app header (its own app actions need no marker): keep it off.
+  const sentHeaders = init.headers as Record<string, string> | undefined;
+  if (functionOf(input) === 'hub-auth' && sentHeaders?.['x-hub-app'] !== undefined) {
+    const headers = { ...(init.headers as Record<string, string>) };
+    delete headers['x-hub-app'];
     init = { ...init, headers };
   }
   for (let attempt = 0; ; attempt++) {
@@ -922,21 +938,50 @@ export async function verifyAccountCode(email: string, code: string): Promise<st
  * precedence says; without one it rejects as "not logged in" without calling the server.
  */
 export function fetchAccountHubs(): Promise<HubAccountHubs> {
-  const account = getHubAccountSession();
-  if (!account) {
+  // In app mode the app session is the account; the web account session is ignored there.
+  const token = isHubAppMode() ? getAppSession() : (getHubAccountSession()?.token ?? null);
+  if (!token) {
     return Promise.reject(new HubApiError('Login necessário.', 401, 'login_required'));
   }
   // The refusal carries a fingerprint of the token that went out, so a caller clears the stored
   // session only while it is still that one (another tab may have signed in again meanwhile).
-  const sentFingerprint = tokenFingerprint(account.token);
+  const sentFingerprint = tokenFingerprint(token);
   return postWith<HubAccountHubs>(
     'hub-auth',
     { action: 'app_hubs' },
-    { ...LOGIN_REQUEST, session: account.token },
+    { ...LOGIN_REQUEST, session: token },
   ).catch((error: unknown) => {
     if (error instanceof HubApiError) {
       Object.defineProperty(error, 'sentFingerprint', { value: sentFingerprint });
     }
     throw error;
   });
+}
+
+// ── Push preferences of the signed-in app session ───────────────────────────
+
+/** Only overrides are present; a missing type is on. */
+export async function fetchPushPrefs(): Promise<Record<string, boolean>> {
+  const token = isHubAppMode() ? getAppSession() : (getHubAccountSession()?.token ?? null);
+  if (!token) {
+    throw new HubApiError('Login necessário.', 401, 'login_required');
+  }
+  const res = await postWith<{ ok: boolean; prefs?: Record<string, boolean> }>(
+    'hub-auth',
+    { action: 'get_push_prefs' },
+    { ...LOGIN_REQUEST, session: token },
+  );
+  return res.prefs ?? {};
+}
+
+export async function setPushPref(type: string, enabled: boolean): Promise<void> {
+  const token = isHubAppMode() ? getAppSession() : (getHubAccountSession()?.token ?? null);
+  if (!token) {
+    throw new HubApiError('Login necessário.', 401, 'login_required');
+  }
+  await postWith<{ ok: true }>(
+    'hub-auth',
+    { action: 'set_push_pref', type, enabled },
+    { ...LOGIN_REQUEST, session: token },
+  );
 }

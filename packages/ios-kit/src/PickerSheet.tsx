@@ -7,6 +7,7 @@ import {
   type CheckListValue,
 } from './CheckList';
 import { Cell } from './GroupedList';
+import { useKitLabels } from './labels';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -81,6 +82,7 @@ export type PickerCellProps<T extends CheckListValue = CheckListValue> = PickerC
  * with many pickers doesn't pay for closed sheets.
  */
 export function PickerCell<T extends CheckListValue>(props: PickerCellProps<T>) {
+  const labels = useKitLabels();
   const {
     label,
     options,
@@ -109,7 +111,7 @@ export function PickerCell<T extends CheckListValue>(props: PickerCellProps<T>) 
       summary =
         typeof first === 'string'
           ? `${first} +${picked.length - 1}`
-          : `${picked.length} selecionados`;
+          : labels.selectedCount(picked.length);
     }
   } else {
     summary =

@@ -1,0 +1,108 @@
+{
+  "kit": {
+    "close": "Fechar",
+    "expand": "Expandir",
+    "collapse": "Recolher",
+    "clear": "Limpar",
+    "showResults": "Ver {{n}}",
+    "selectedCount": "{{n}} selecionados"
+  },
+  "entry": {
+    "title": "Entrar",
+    "body": "Use o e-mail cadastrado pela sua agência. Enviaremos um código de 6 dígitos.",
+    "emailLabel": "E-mail",
+    "continue": "Continuar",
+    "codeTitle": "Código",
+    "codeBody": "Enviamos um código de 6 dígitos para {{email}}.",
+    "codeGroup": "Código de 6 dígitos",
+    "digit": "Dígito {{n}}",
+    "resendIn": "Reenviar código em {{time}}",
+    "resend": "Reenviar código",
+    "otherEmail": "Usar outro e-mail",
+    "validity": "O código vale por 10 minutos.",
+    "invalidCode": "Código inválido ou expirado.",
+    "tooMany": "Muitas tentativas. Aguarde alguns minutos.",
+    "genericError": "Não foi possível continuar. Tente de novo."
+  },
+  "hubs": {
+    "title": "Seus Hubs",
+    "signedInAs": "Conectado como {{email}}",
+    "settings": "Ajustes",
+    "unavailable": "Indisponível",
+    "paused": "Hub pausado pela agência",
+    "unavailableRow": "Indisponível no momento",
+    "staffTag": "Equipe",
+    "searchLabel": "Buscar",
+    "searchPlaceholder": "Buscar cliente ou agência",
+    "noResults": "Nenhum resultado",
+    "loading": "Carregando seus Hubs...",
+    "loadFailed": "Não foi possível carregar seus Hubs.",
+    "retry": "Tentar de novo",
+    "removedTitle": "Seu acesso foi removido",
+    "removedBody": "Este e-mail não está mais na lista de nenhum Hub. Fale com a sua agência.",
+    "signOut": "Sair"
+  },
+  "tabs": {
+    "label": "Navegação principal",
+    "inicio": "Início",
+    "aprovacoes": "Aprovações",
+    "postagens": "Postagens",
+    "mensagens": "Mensagens",
+    "mais": "Mais"
+  },
+  "nav": {
+    "back": "Voltar",
+    "agenda": "Agenda",
+    "relatorios": "Relatórios",
+    "ideias": "Ideias",
+    "briefing": "Briefing",
+    "marca": "Marca",
+    "paginas": "Páginas",
+    "post": "Post"
+  },
+  "staff": {
+    "label": "Modo equipe",
+    "banner": "Você está vendo este Hub como equipe. Somente leitura."
+  },
+  "paused": {
+    "title": "Portal pausado",
+    "bodyAgency": "O portal de {{agency}} está pausado no momento. Fale com a sua agência.",
+    "body": "Este portal está pausado no momento. Fale com a sua agência.",
+    "switchHub": "Trocar de Hub"
+  },
+  "state": {
+    "unavailableTitle": "Hub indisponível",
+    "unavailableBody": "Este Hub não está disponível no momento.",
+    "failedTitle": "Não foi possível carregar o Hub.",
+    "failedBody": "Verifique sua conexão e tente de novo.",
+    "retry": "Tentar novamente"
+  },
+  "more": {
+    "switchHub": "Trocar de Hub",
+    "settings": "Ajustes"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "alerts": "Avisos",
+    "pauseAll": "Pausar todos os avisos",
+    "approvals": "Aprovações",
+    "published": "Publicações",
+    "messages": "Mensagens",
+    "briefing": "Briefing",
+    "agenda": "Agenda",
+    "reports": "Relatórios",
+    "footerClient": "Valem só para você, em todos os seus Hubs.",
+    "footerStaff": "A equipe não recebe avisos de clientes.",
+    "privacyPolicy": "Política de privacidade",
+    "deleteData": "Excluir meus dados",
+    "signOut": "Sair",
+    "signedInAs": "Conectado como {{email}}",
+    "signInHint": "Entre com o seu e-mail para ver os ajustes.",
+    "signIn": "Entrar",
+    "deleteTitle": "Excluir meus dados",
+    "deleteBody": "Para excluir os seus dados, envie um e-mail para o endereço abaixo.",
+    "saveFailed": "Não foi possível salvar. Tente de novo.",
+    "loadFailed": "Não foi possível carregar os ajustes.",
+    "retry": "Tentar de novo"
+  }
+}

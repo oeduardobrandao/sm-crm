@@ -22,6 +22,8 @@ export { ChipRow, Chip } from './src/ChipRow';
 export type { ChipRowProps, ChipProps } from './src/ChipRow';
 export { useSheetActions } from './src/sheetActions';
 export { useSheetHistory } from './src/useSheetHistory';
+export { KitLabelsProvider, useKitLabels, DEFAULT_KIT_LABELS } from './src/labels';
+export type { KitLabels } from './src/labels';
 export { useLongPress } from './src/useLongPress';
 export { CheckList } from './src/CheckList';
 export type { CheckListProps, CheckListOption, CheckListValue } from './src/CheckList';

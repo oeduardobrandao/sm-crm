@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { effectiveLanguage, i18n } from '@mesaas/i18n';
@@ -8,6 +9,7 @@ import {
   getHubAccountSession,
   setHubAccountSession,
 } from '../../lib/hubSession';
+import { HUB_APP_ENTRY_PATH, isHubAppMode } from '../../app/mode';
 import { hubAccountHubsQuery, isLoginRequiredError } from '../../queries';
 import { HubsList } from './HubsList';
 
@@ -64,6 +66,12 @@ function Mark() {
 
 /** Link-less login (`/hub/entrar`): e-mail, 6-digit code, then every Hub this person can open. */
 export function EntrarPage() {
+  // App mode has its own login (the app session, not the web account session).
+  if (isHubAppMode()) return <Navigate to={HUB_APP_ENTRY_PATH} replace />;
+  return <WebEntrarPage />;
+}
+
+function WebEntrarPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   // Only a login session counts here. A CRM (team handoff) session is read only and tied to the

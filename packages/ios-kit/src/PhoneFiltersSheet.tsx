@@ -4,6 +4,7 @@ import { BottomSheet } from './BottomSheet';
 import { CheckList } from './CheckList';
 import { Chip, ChipRow } from './ChipRow';
 import { Cell, GroupedList } from './GroupedList';
+import { useKitLabels } from './labels';
 
 /** A short list shown as toggle chips (situação, prazo, tipo). */
 export interface FilterChipsSection {
@@ -79,6 +80,7 @@ export function PhoneFiltersSheet({
   resultCount,
   returnFocusRef,
 }: PhoneFiltersSheetProps) {
+  const labels = useKitLabels();
   const [page, setPage] = useState<string | null>(null);
   const handleOpenChange = (next: boolean) => {
     if (!next) setPage(null);
@@ -108,7 +110,7 @@ export function PhoneFiltersSheet({
             disabled={activeCount === 0}
             onClick={onClear}
           >
-            Limpar
+            {labels.clear}
           </button>
         )
       }
@@ -118,7 +120,7 @@ export function PhoneFiltersSheet({
           className="phone-text-button phone-text-button--strong"
           onClick={() => handleOpenChange(false)}
         >
-          Ver {resultCount}
+          {labels.showResults(resultCount)}
         </button>
       }
     >
