@@ -290,8 +290,16 @@
       "taps_forward": "Avançaram",
       "taps_back": "Voltaram",
       "exits": "Saídas",
-      "replies": "Respostas"
-    }
+      "replies": "Respostas",
+      "navigation": "Navegação",
+      "no_tap": "Sem toque"
+    },
+    "median": "Mediana do período",
+    "showMore_one": "Ver mais 1 story anterior",
+    "showMore_other": "Ver mais {{count}} stories anteriores",
+    "showLess": "Mostrar só os últimos 7 dias",
+    "navigationHint": "% das impressões",
+    "navigationLabel": "Avançaram {{forward}} · Voltaram {{back}} · Saídas {{exits}} ({{exitRate}} das impressões)"
   },
   "baseline": {
     "rate": {
