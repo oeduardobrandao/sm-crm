@@ -372,7 +372,7 @@ export function HubPeopleSection({
                 {...form.register('email')}
               />
             </div>
-            <Button type="submit" disabled={adding || form.formState.isSubmitting}>
+            <Button type="submit" className="mb-0" disabled={adding || form.formState.isSubmitting}>
               {t('acesso.people.add')}
             </Button>
           </form>
