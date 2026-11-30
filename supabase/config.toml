@@ -306,5 +306,8 @@ verify_jwt = false
 [functions.notification-push-cron]
 verify_jwt = false
 
+[functions.hub-push-cron]
+verify_jwt = false
+
 [functions.openai-capi-cron]
 verify_jwt = false

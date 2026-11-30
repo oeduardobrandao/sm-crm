@@ -552,7 +552,7 @@ never fails the business write (same stance as `record_post_status_event`).
 | Type | Fires when | Written by | Opens |
 | --- | --- | --- | --- |
 | `post_approval` | a post's status changes to `enviado_cliente` | trigger on `workflow_posts`, `AFTER UPDATE OF status`, only when the status really changed | `aprovacoes/:postId` |
-| `post_published` | a post's status changes to `postado` and `published_at` is null or within the last 24 hours | same trigger | `postagens/:postId` |
+| `post_published` | a real publication (not a manual mark, see "As built: PR 2") changes a post's status to `postado` and `published_at` is null or within the last 24 hours | same trigger | `postagens/:postId` |
 | `linha_sent` | a linha editorial is sent (`linha_editorial_enviar`) | trigger on `linhas_editoriais` when `rodada` increases | `aprovacoes?aba=linha` |
 | `message` | the agency writes to the client: a `mensagens` row or a `post_approvals` comment with `is_workspace_user = true`, or a `post_media_note_replies` row with `author_kind = 'team'` on a note with `visibility = 'client'` (the three things the Hub's unread counter counts) | insert triggers on those three tables | `mensagens`, or the post |
 | `material_request` | a material request is opened (insert) or reopened (update of `opened_at`), status `aberto` | insert-or-update trigger on `post_material_requests` | `aprovacoes?aba=material&pedido=:postId` |
@@ -784,3 +784,42 @@ release.)
   mapping; the hook boundaries inside the `PostDetailDialog` and section extractions.
 - Whether `/hub/app` or `/hub-app` (static-asset collision check).
 - Any Hub download path missing from the table in section 3 (re-grep before PR 10).
+
+## As built: PR 2 (push backend)
+
+Where the code differs from sections 5 to 8. Plan: `docs/superpowers/plans/2026-11-28-hub-app-pr2-push-backend.md`.
+
+Plan rulings:
+
+1. `hub-push-cron` is a cron, not a Hub endpoint: it joins `NO_ACCESS_CALL` in `hub-access-structural_test.ts` and is skipped by the line-159 exclusion, not added to `SHAPES`.
+2. Workspace delete needs no list change: `hub_client_events` is picked up by the catalog scan; devices go with their session; `hub_login_cleanup` also deletes `hub_push_prefs` rows whose e-mail is on no people list.
+3. `report_ready` needs no sender change: both senders update through a service-role client, so `auth.uid()` is null.
+4. `material_request`: the reopen paths set `opened_at = now()`, so the trigger on `opened_at` is correct as specced.
+5. The claim also requires `workspaces.hub_enabled` and an active `client_hub_tokens` row (the `hub_app_hubs` "open" conditions).
+6. `register_device` and `set_push_pref` on a `staff_only` session answer 403 `staff_read_only` (no-op rate limiter); `get_push_prefs` and `unregister_device` are allowed.
+7. A message that points at a post opens `postagens/<postId>`; otherwise `mensagens`.
+8. Gate-failed and recipient-less events are stamped and never requeued.
+9. Android devices can register but are never claimed (`platform = 'ios'`) until an FCM sender exists.
+10. Stale events are dropped at claim: `post_approval` needs the post still `enviado_cliente`, `material_request` the request still `aberto`, `linha_sent` the linha still `enviada`; a deleted source row fails the gate.
+11. All-day reminders use `inicio + 9 hours` as the reference (morning, not midnight); the dedupe key still uses `inicio`.
+12. Agenda e-mail switches (`send_event_email`, empty e-mail, unsubscribe) apply where the e-mail queue is read, so the push event written inside `agenda_cliente_enfileirar` is independent of them.
+13. `data-import` writes none of the trigger tables except `workflow_posts`, by INSERT only, so imports produce no events.
+
+Ledger rulings (decided during the build):
+
+- Local apply of the shared migration was per section (CREATE TABLE is not re-runnable); a from-scratch reset is the final gate.
+- The reminder dedupe key uses the epoch of `inicio`, not its text form, so it is timezone independent (opaque key, no consumer).
+- Added index `agenda_ocorrencias_inicio_ativas_idx` on `(inicio) WHERE NOT cancelada` plus a 14h to 24h prefilter for the every-minute reminder query; cost is a brief write lock at migration time (not CONCURRENTLY).
+- `post_published` also has a still-current gate (same client, still `postado`), and a message event requires its post to belong to the event's client.
+- Owner decision (2026-11-30): `post_published` fires only for a real publication. The trigger requires `app.event_source` to be set, which `record_post_status_change` does and every publish RPC goes through; marking a post as `postado` by hand in the CRM (a direct UPDATE) writes no event, so marking a backlog does not push "N posts publicados". The source must be `system` or `workspace_user` (`client`, the Hub approval, never publishes). Known gap: the defensive story fallback in `instagram-publish-cron` (no media id, marked impossible there) writes `postado` with a direct UPDATE and pushes nothing, as would any future publish path that skips `record_post_status_change`.
+- The claim also requires `workspaces.slug IS NOT NULL`, like `hub_app_hubs`.
+- Settle windows: 30 s, 90 s for `agenda_event`; events older than 15 minutes are never sent.
+- Task 6 ran in parallel with the Task 4 review and Task 5 (disjoint files).
+- Agenda push bodies carry the event title ("Novo compromisso: <título>", and the same for the other agenda tipos and the reminder); only a blank or missing title falls back to the generic body. Past the soft deadline the cron releases only events no device was reached for.
+
+Fix wave (after the whole-branch review):
+
+- `workflow_posts_zz9_hub_event` fires on `UPDATE OF status, custom_status_id`: a custom-status pick in the CRM sends only `custom_status_id` and the BEFORE trigger `reconcile_post_custom_status` rewrites `status`, which a column-specific trigger on `status` alone never sees. A custom status that behaves as `enviado_cliente` now pushes `post_approval`.
+- `claim_hub_client_pushes` returns one row per event with `devices` (a JSON array of `{token, environment}`, distinct tokens) instead of one row per (event, device), so a large answer cannot hit the PostgREST row cap after the events are stamped. Events with no device still return no row; the cron flattens the array and skips a malformed entry.
+- The claim joins a device's session on the e-mail as well as the hash (`s.email = d.email`), and the `post_approval` and `material_request` still-current gates also require the post to belong to the event's client.
+- `agenda_cliente_enfileirar`'s push block names the earliest active occurrence (`estado = 'ativa'`) unless the effective type is `cancelamento`, falling back to any entry when none is active.

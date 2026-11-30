@@ -93,7 +93,9 @@ declare
     'instagram_account_metrics_daily', 'instagram_account_metrics_monthly',
     'instagram_story_insights', 'tiktok_account_metrics_daily',
     -- login do cliente no Hub: só service role; o CRM passa pelas RPCs hub_people_*, que aplicam o escopo
-    'hub_client_people', 'hub_client_settings', 'hub_login_codes'
+    'hub_client_people', 'hub_client_settings', 'hub_login_codes',
+    -- eventos de push do app do cliente: só service role, escritos por gatilhos
+    'hub_client_events'
   ];
 
   -- Outras isenções, cada uma com o motivo.

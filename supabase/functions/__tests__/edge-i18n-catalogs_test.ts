@@ -19,6 +19,7 @@ import { hubLoginText } from "../_shared/i18n/catalogs/hub-login.ts";
 import { clientUnsubText } from "../_shared/i18n/catalogs/client-unsub.ts";
 import { reportTemplateText } from "../_shared/i18n/catalogs/report-template.ts";
 import { reportDocsText } from "../_shared/i18n/catalogs/report-docs.ts";
+import { hubPushText } from "../_shared/i18n/catalogs/hub-push.ts";
 
 type Entry = { name: string; get: (lang: "pt" | "en") => Record<string, unknown> };
 
@@ -38,6 +39,7 @@ const CATALOGS: Entry[] = [
   { name: "client-unsub", get: clientUnsubText },
   { name: "report-template", get: reportTemplateText },
   { name: "report-docs", get: reportDocsText },
+  { name: "hub-push", get: hubPushText },
   // Append: { name: "<family>", get: <catalogAccessor> },
 ];
 
