@@ -25,11 +25,11 @@ vi.mock('../../../services/materialRequests', async (orig) => ({
   ...(await orig<typeof import('../../../services/materialRequests')>()),
   fetchMaterialRequests: fetchMaterialMock,
 }));
-vi.mock('../../../pages/aprovacoes/LinhaEditorialTab', () => ({
-  LinhaEditorialTab: () => <div>web linha tab</div>,
+vi.mock('../aprovacoes/LinhaSegment', () => ({
+  LinhaSegment: () => <div>native linha segment</div>,
 }));
-vi.mock('../../../pages/aprovacoes/MaterialTab', () => ({
-  MaterialTab: () => <div>web material tab</div>,
+vi.mock('../aprovacoes/MaterialSegment', () => ({
+  MaterialSegment: () => <div>native material segment</div>,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@mesaas/app-lifecycle', () => ({ useUnsavedWork: (v: boolean) => unsaved(v) }));
@@ -249,14 +249,14 @@ describe('AprovacoesAppPage', () => {
     renderPage({ flagLinha: true });
     await screen.findByText('Post de outubro');
     fireEvent.click(screen.getByRole('tab', { name: /Linha editorial/ }));
-    expect(await screen.findByText('web linha tab')).toBeInTheDocument();
+    expect(await screen.findByText('native linha segment')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Posts/ }));
     expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
   });
 
   it('opens on Linha with ?aba=linha', async () => {
     renderPage({ flagLinha: true, path: `${BASE}?aba=linha` });
-    expect(await screen.findByText('web linha tab')).toBeInTheDocument();
+    expect(await screen.findByText('native linha segment')).toBeInTheDocument();
   });
 
   it('ignores ?aba=linha with the flag off', async () => {
@@ -267,8 +267,9 @@ describe('AprovacoesAppPage', () => {
   it('adds Material when there are open requests', async () => {
     fetchMaterialMock.mockResolvedValue([{ post_id: 1 }]);
     renderPage({ path: `${BASE}?aba=material` });
-    expect(await screen.findByText('web material tab')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Material/ })).toBeInTheDocument();
+    expect(await screen.findByText('native material segment')).toBeInTheDocument();
+    // The segment renders while the requests load; the tab appears once they arrive.
+    expect(await screen.findByRole('tab', { name: /Material/ })).toBeInTheDocument();
   });
 
   it('shows neither cards nor the empty text while loading', async () => {
@@ -290,17 +291,17 @@ describe('AprovacoesAppPage', () => {
   it('falls back to Posts for ?aba=material with no requests, keeps Material with ?pedido', async () => {
     const first = renderPage({ path: `${BASE}?aba=material` });
     expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
-    expect(screen.queryByText('web material tab')).not.toBeInTheDocument();
+    expect(screen.queryByText('native material segment')).not.toBeInTheDocument();
     first.unmount();
     renderPage({ path: `${BASE}?aba=material&pedido=1` });
-    expect(await screen.findByText('web material tab')).toBeInTheDocument();
+    expect(await screen.findByText('native material segment')).toBeInTheDocument();
   });
 
   it('removes ?aba= when switching back to Posts', async () => {
     renderPage({ flagLinha: true });
     await screen.findByText('Post de outubro');
     fireEvent.click(screen.getByRole('tab', { name: /Linha editorial/ }));
-    await screen.findByText('web linha tab');
+    await screen.findByText('native linha segment');
     expect(screen.getByTestId('search')).toHaveTextContent('?aba=linha');
     fireEvent.click(screen.getByRole('tab', { name: /Posts/ }));
     await screen.findByText('Post de outubro');

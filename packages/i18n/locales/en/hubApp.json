@@ -176,5 +176,17 @@
     "retry": "Try again",
     "approvedScheduled": "Post approved and scheduled for publishing.",
     "discardAndContinue": "Discard and continue"
+  },
+  "linha": {
+    "actions": "Post actions",
+    "thread": "Comments",
+    "approveConfirmTitle": "Approve the editorial plan?",
+    "approvedToast": "Editorial plan approved.",
+    "sentBackToast": "Changes sent.",
+    "generalNotes": "General comments"
+  },
+  "material": {
+    "send": "Send material",
+    "view": "View request"
   }
 }

@@ -176,5 +176,17 @@
     "retry": "Tentar novamente",
     "approvedScheduled": "Post aprovado e agendado para publicação.",
     "discardAndContinue": "Descartar e continuar"
+  },
+  "linha": {
+    "actions": "Ações do post",
+    "thread": "Comentários",
+    "approveConfirmTitle": "Aprovar a linha editorial?",
+    "approvedToast": "Linha editorial aprovada.",
+    "sentBackToast": "Ajustes enviados.",
+    "generalNotes": "Comentários gerais"
+  },
+  "material": {
+    "send": "Enviar material",
+    "view": "Ver pedido"
   }
 }

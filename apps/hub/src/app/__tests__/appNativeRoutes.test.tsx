@@ -60,8 +60,8 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 });
 
 // Routes that still mount a web page in app mode. A later PR may only REMOVE entries.
-// The Linha editorial and Material segments of Aprovações are web components inside the native
-// Aprovações page until PR 4b; they are not routes, so they are not listed here.
+// The Linha editorial and Material segments of Aprovações are native since PR 4b; they are not
+// routes, so aprovacoesNativeSegments.test.tsx guards them instead.
 const STILL_WEB = [
   'postagens/:postId? (list)',
   'agenda',

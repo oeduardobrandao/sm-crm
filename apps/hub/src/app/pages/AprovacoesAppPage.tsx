@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,16 +9,8 @@ import { hubLinhasQuery, hubMaterialRequestsQuery, hubPostsQuery } from '../../q
 import { notesForPost, openNoteCount } from '../../lib/mediaNotes';
 import { sortPostsChronologically } from '../../lib/postView';
 import { ApprovalCard } from './aprovacoes/ApprovalCard';
-
-// The Linha editorial and Material segments are the web components for now (content mapping).
-const LinhaEditorialTab = lazy(() =>
-  import('../../pages/aprovacoes/LinhaEditorialTab').then((m) => ({
-    default: m.LinhaEditorialTab,
-  })),
-);
-const MaterialTab = lazy(() =>
-  import('../../pages/aprovacoes/MaterialTab').then((m) => ({ default: m.MaterialTab })),
-);
+import { LinhaSegment } from './aprovacoes/LinhaSegment';
+import { MaterialSegment } from './aprovacoes/MaterialSegment';
 
 type Segment = 'posts' | 'linha' | 'material';
 
@@ -80,22 +72,8 @@ export function AprovacoesAppPage() {
   const fatal = posts.isError && posts.data === undefined;
 
   let body;
-  if (showLinha) body = <LinhaEditorialTab />;
-  else if (showMaterial)
-    body = (
-      <MaterialTab
-        onOpen={(id) =>
-          setSearchParams(
-            (prev) => {
-              const p = new URLSearchParams(prev);
-              p.set('pedido', String(id));
-              return p;
-            },
-            { replace: true },
-          )
-        }
-      />
-    );
+  if (showLinha) body = <LinhaSegment />;
+  else if (showMaterial) body = <MaterialSegment />;
   else if (fatal)
     body = (
       <GroupedList aria-label={t('approvals.loadError')}>
@@ -135,7 +113,7 @@ export function AprovacoesAppPage() {
           semantics="tablist"
         />
       )}
-      <Suspense fallback={null}>{body}</Suspense>
+      {body}
     </div>
   );
 }
