@@ -144,7 +144,7 @@ describe('googleAdsLoader', () => {
     sessionStorage.clear();
     const { rememberCheckoutValue, reportPurchaseConversion, PURCHASE_CONVERSION_LABEL } =
       await import('../googleAdsLoader');
-    rememberCheckoutValue(9990);
+    rememberCheckoutValue(9990, 'brl', 'ws-1');
     reportPurchaseConversion();
     expect(queuedCalls().at(-1)).toEqual([
       'event',
@@ -166,7 +166,12 @@ describe('googleAdsLoader', () => {
         source: frame.contentWindow,
       }),
     );
-    expect((postSpy.mock.calls.at(-1)![0] as { call: unknown[] }).call).toEqual([
+    const sub = () =>
+      postSpy.mock.calls
+        .map(([m]) => (m as { call: unknown[] }).call)
+        .find((c) => c[1] === 'subscription_created');
+    await vi.waitFor(() => expect(sub()).toBeDefined());
+    expect(sub()!.slice(0, 3)).toEqual([
       'measure',
       'subscription_created',
       { type: 'plan_enrollment', amount: 9990, currency: 'BRL' },
@@ -185,7 +190,7 @@ describe('googleAdsLoader', () => {
     sessionStorage.clear();
     const { rememberCheckoutValue, reportPurchaseConversion, PURCHASE_CONVERSION_LABEL } =
       await import('../googleAdsLoader');
-    rememberCheckoutValue(4900, 'usd');
+    rememberCheckoutValue(4900, 'usd', 'ws-1');
     reportPurchaseConversion();
     expect(queuedCalls().at(-1)).toEqual([
       'event',
@@ -202,7 +207,12 @@ describe('googleAdsLoader', () => {
         source: frame.contentWindow,
       }),
     );
-    expect((postSpy.mock.calls.at(-1)![0] as { call: unknown[] }).call).toEqual([
+    const sub = () =>
+      postSpy.mock.calls
+        .map(([m]) => (m as { call: unknown[] }).call)
+        .find((c) => c[1] === 'subscription_created');
+    await vi.waitFor(() => expect(sub()).toBeDefined());
+    expect(sub()!.slice(0, 3)).toEqual([
       'measure',
       'subscription_created',
       { type: 'plan_enrollment', amount: 4900, currency: 'USD' },
@@ -260,16 +270,63 @@ describe('googleAdsLoader', () => {
       expect(sessionStorage.length).toBe(0);
     });
 
-    it('sends no event id when no workspace was remembered', async () => {
+    it('falls back to the signed-in workspace when nothing was remembered (new tab, storage cleared)', async () => {
+      seedConsent({ marketing: true });
+      sessionStorage.clear();
+      const { reportPurchaseConversion } = await import('../googleAdsLoader');
+      reportPurchaseConversion('ws-2');
+      const measures = await sentMeasure();
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('subscription:ws-2'),
+      );
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
+        '',
+      );
+      await vi.waitFor(() => expect(measures()).toHaveLength(1));
+      expect(measures()[0][3]).toEqual({ event_id: hex });
+    });
+
+    it('the workspace remembered at checkout start wins over the fallback', async () => {
       seedConsent({ marketing: true });
       sessionStorage.clear();
       const { rememberCheckoutValue, reportPurchaseConversion } =
         await import('../googleAdsLoader');
+      rememberCheckoutValue(9990, 'brl', 'ws-1');
+      reportPurchaseConversion('ws-2');
+      const measures = await sentMeasure();
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('subscription:ws-1'),
+      );
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
+        '',
+      );
+      await vi.waitFor(() => expect(measures()).toHaveLength(1));
+      expect(measures()[0][3]).toEqual({ event_id: hex });
+    });
+
+    it('without any workspace id the ChatGPT event is not sent: the server one could not be deduplicated', async () => {
+      seedConsent({ marketing: true });
+      sessionStorage.clear();
+      const { rememberCheckoutValue, reportPurchaseConversion, PURCHASE_CONVERSION_LABEL } =
+        await import('../googleAdsLoader');
       rememberCheckoutValue(9990, 'brl');
       reportPurchaseConversion();
-      const measures = await sentMeasure();
-      expect(measures()).toHaveLength(1);
-      expect(measures()[0]).toHaveLength(3);
+      await new Promise((r) => setTimeout(r, 20));
+      // The pixel frame is only created for an event that is going out.
+      expect(document.querySelector('iframe[src="/oaiq-frame.html"]')).toBeNull();
+      // Google and Meta have no server-side twin, so they still go out.
+      expect(queuedCalls().at(-1)).toEqual([
+        'event',
+        'conversion',
+        { send_to: `${AW_ID}/${PURCHASE_CONVERSION_LABEL}`, value: 99.9, currency: 'BRL' },
+      ]);
+      expect(window.fbq?.queue.at(-1)).toEqual([
+        'track',
+        'Purchase',
+        { value: 99.9, currency: 'BRL' },
+      ]);
     });
   });
 });

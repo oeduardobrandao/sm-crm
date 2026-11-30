@@ -323,7 +323,10 @@ describe('live revocation handler', () => {
 
         // The membership row is gone: getMyMembership() resolves to null,
         // exactly as it does after a deletion (see store/workspace.ts).
-        mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
+        // Sticky, not once: a membership fetch still in flight from mount would
+        // otherwise consume the null, and the poll would then read whatever an
+        // earlier test left as the default (allowed), flaking under CI load.
+        mockMaybeSingle.mockResolvedValue({ data: null, error: null });
 
         await act(async () => {
           pollCallbacks[pollCallbacks.length - 1]();

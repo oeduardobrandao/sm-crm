@@ -200,7 +200,7 @@ export default function CobrancaPage() {
     if (!status) return;
     if (status === 'success') {
       toast.success(t('cobrancaPage.toastPaymentConfirmed'));
-      reportPurchaseConversion();
+      reportPurchaseConversion(profile?.conta_id);
       const id = startPlanRefetchPoll();
       setSearchParams({}, { replace: true });
       return () => window.clearInterval(id);
@@ -635,7 +635,7 @@ export default function CobrancaPage() {
       onClose={() => setPagarmeDialog(null)}
       onSuccess={() => {
         // A switch moves an existing Stripe customer to Pagar.me: not a new purchase.
-        if (pagarmeDialog?.mode === 'checkout') reportPurchaseConversion();
+        if (pagarmeDialog?.mode === 'checkout') reportPurchaseConversion(profile?.conta_id);
         startPlanRefetchPoll();
       }}
     />
