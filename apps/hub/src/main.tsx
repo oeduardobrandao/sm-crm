@@ -1,5 +1,7 @@
 // Must stay the first import: it strips the dev #staff= handoff before './router' is created.
 import './lib/staffHandoffBoot';
+// Second: sets the app mode flag (on /hub/app) before any module reads it at boot.
+import './app/appBoot';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
@@ -39,8 +41,13 @@ import ptHubLinha from '../../../packages/i18n/locales/pt/hubLinha.json';
 import ptHubMaterial from '../../../packages/i18n/locales/pt/hubMaterial.json';
 import enHubLinha from '../../../packages/i18n/locales/en/hubLinha.json';
 import enHubMaterial from '../../../packages/i18n/locales/en/hubMaterial.json';
+import ptHubApp from '../../../packages/i18n/locales/pt/hubApp.json';
+import enHubApp from '../../../packages/i18n/locales/en/hubApp.json';
 import { router } from './router';
 import { createHubQueryClient, prefetchHubShell } from './queries';
+import { isHubAppMode, setAppNavigator } from './app/mode';
+import { loadAppSession } from './app/appSession';
+import { installAppAppearance } from './app/appAppearance';
 import '../../crm/style.css';
 import '../../crm/app.css';
 
@@ -68,6 +75,7 @@ initI18n({
     hubConvite: ptHubConvite,
     hubLinha: ptHubLinha,
     hubMaterial: ptHubMaterial,
+    hubApp: ptHubApp,
   },
   en: {
     common: enCommon,
@@ -84,21 +92,47 @@ initI18n({
     hubConvite: enHubConvite,
     hubLinha: enHubLinha,
     hubMaterial: enHubMaterial,
+    hubApp: enHubApp,
   },
 });
 
-const queryClient = createHubQueryClient();
-prefetchHubShell(queryClient, window.location.pathname);
+// The app uses the system font, never the web Hub's Google Fonts (static in index.html).
+function removeWebFonts() {
+  document.head
+    .querySelectorAll(
+      'link[href^="https://fonts.googleapis.com"], link[href^="https://fonts.gstatic.com"]',
+    )
+    .forEach((link) => link.remove());
+}
 
-// A deploy while this tab is open: move to the new build at the next route change, or once
-// the tab has been hidden or idle for a while, never starting over unsaved work or an in-flight mutation.
-installSilentUpdate({ router, holdWhile: () => queryClient.isMutating() > 0 });
+async function boot() {
+  const appMode = isHubAppMode();
+  if (appMode) {
+    installAppAppearance();
+    removeWebFonts();
+  }
+  // Before the first request: the app session lives in memory once loaded.
+  await loadAppSession();
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Analytics />
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+  const queryClient = createHubQueryClient();
+  // Registered before the prefetch, so a bootstrap refusal can already navigate.
+  setAppNavigator((to, state) => void router.navigate(to, { state, replace: true }));
+  prefetchHubShell(queryClient, window.location.pathname);
+
+  // A deploy while this tab is open: move to the new build at the next route change, or once
+  // the tab has been hidden or idle for a while, never starting over unsaved work or an in-flight mutation.
+  installSilentUpdate({ router, holdWhile: () => queryClient.isMutating() > 0 });
+
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        {!appMode && <Analytics />}
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+}
+
+boot().catch((error: unknown) => {
+  console.error('[hub] boot failed', error);
+});

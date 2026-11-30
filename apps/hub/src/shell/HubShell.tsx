@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
@@ -15,11 +25,15 @@ import { useTheme } from '../hooks/useTheme';
 import { PoweredByMesaas } from '../components/PoweredByMesaas';
 import { resolveHubTheme, buildGoogleFontsHref, effectiveHubFonts, type HubLook } from '../theme';
 import {
+  handleAppLoginRequired,
   hubBootstrapQuery,
   isHubPausedError,
   isLoginRequiredError,
   loginPayloadOf,
 } from '../queries';
+import { appNavigate, HUB_APP_ENTRY_PATH, isHubAppMode } from '../app/mode';
+import { clearAppSession, getAppSession } from '../app/appSession';
+import { isAppDark, subscribeAppDark } from '../app/appAppearance';
 import {
   clearHubAccountSession,
   clearHubSession,
@@ -45,6 +59,66 @@ import { ShellSkeleton } from '../components/Skeleton';
 
 const FONT_LINK_ID = 'hub-custom-fonts';
 
+// App-only UI stays out of the web Hub's bundle path: loaded only when app mode renders it.
+const HubAppShell = lazy(() => import('../app/ui/HubAppShell'));
+const AppStateScreen = lazy(() => import('../app/ui/AppStateScreen'));
+
+/**
+ * A lazy app chunk that fails to load (a deploy replaced it, the network dropped) would bubble to
+ * the web RouteErrorPage. App mode shows its own plain screen instead, with a reload. Inline
+ * styles only: the app stylesheet may be the very chunk that failed.
+ */
+class AppChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('[hub-app] render error', error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        className="hub-root phone-kit"
+        style={{
+          display: 'flex',
+          minHeight: '100dvh',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+          padding: '0 24px',
+          textAlign: 'center',
+          fontFamily: '-apple-system, BlinkMacSystemFont, system-ui, sans-serif',
+        }}
+      >
+        <p style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+          {i18n.t('hubApp:state.failedTitle')}
+        </p>
+        <p style={{ margin: 0, fontSize: 14, opacity: 0.7 }}>{i18n.t('hubApp:state.failedBody')}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          style={{
+            minHeight: 50,
+            marginTop: 8,
+            padding: '0 24px',
+            border: 0,
+            borderRadius: 14,
+            background: '#12151a',
+            color: '#ffffff',
+            fontSize: 17,
+            fontWeight: 600,
+          }}
+        >
+          {i18n.t('hubApp:state.retry')}
+        </button>
+      </div>
+    );
+  }
+}
+
 /**
  * The `login` payload of a 401 `login_required` bootstrap error, or null when the error is
  * something else or carries no usable payload (then the invalid-link screen is the safe answer).
@@ -65,7 +139,240 @@ function isDefinitiveAnswer(error: unknown): boolean {
   );
 }
 
+/**
+ * The Hub route's shell. App mode (the Mesaas Hub app) and the web Hub are two separate
+ * components, so neither runs the other's hooks; app mode is fixed for a tab's lifetime.
+ */
 export function HubShell() {
+  return isHubAppMode() ? <HubShellApp /> : <HubShellWeb />;
+}
+
+/**
+ * App mode: no web theme (no `useTheme`, no fonts, no `--hub-*` style, no default appearance),
+ * no web login or ended screens. Access problems go back to the app's entry instead.
+ */
+function HubShellApp() {
+  const { workspace, token: urlToken } = useParams<{ workspace: string; token: string }>();
+  const token = urlToken ? canonicalHubToken(urlToken) : undefined;
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+  useTouchSafeToaster();
+
+  // Same compact-token rewrite as the web shell.
+  useEffect(() => {
+    if (!urlToken) return;
+    const compact = compactHubToken(canonicalHubToken(urlToken));
+    if (compact === urlToken) return;
+    navigate(
+      { pathname: pathname.replace(`/hub/${urlToken}`, `/hub/${compact}`), search, hash },
+      { replace: true },
+    );
+  }, [urlToken, pathname, search, hash, navigate]);
+
+  const bootstrapQuery = useQuery({
+    ...hubBootstrapQuery(workspace ?? '', token ?? ''),
+    enabled: !!workspace && !!token,
+  });
+  const bootstrap = bootstrapQuery.data ?? null;
+  const queryError = bootstrapQuery.error;
+  const loading = bootstrapQuery.isPending;
+  const paused = isHubPausedError(queryError);
+  const loginRequired = isLoginRequiredError(queryError);
+  // A refusal of a session that is no longer the stored one: handleAppLoginRequired ignores it,
+  // so the shell retries with the newer session itself, once per failure.
+  const staleLogin =
+    loginRequired && (queryError as { staleSession?: unknown }).staleSession === true;
+  // The error instance whose retry is in flight; a different stale error after it = give up.
+  const staleRetryOf = useRef<unknown>(null);
+  const [staleGaveUp, setStaleGaveUp] = useState(false);
+  const failed = !paused && !loginRequired && !bootstrap && !isDefinitiveAnswer(queryError);
+  const leave =
+    !loading && !paused && !loginRequired && !failed && (!bootstrap || !bootstrap.is_active);
+
+  const workspaceLanguage = bootstrap?.language;
+  useEffect(() => {
+    if (!workspaceLanguage) return;
+    setActiveWorkspaceLanguage(workspaceLanguage === 'en' ? 'en' : 'pt');
+    const target = effectiveLanguage();
+    if (i18n.language !== target) void i18n.changeLanguage(target);
+  }, [workspaceLanguage]);
+
+  const portalTitle = t('hub.clientPortal');
+  useEffect(() => {
+    document.title = portalTitle;
+  }, [portalTitle]);
+
+  useEffect(() => {
+    if (!bootstrap?.workspace.logo_url) return;
+    let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = bootstrap.workspace.logo_url;
+  }, [bootstrap]);
+
+  // Keyed on the error object: each new refusal is handled once (the handler dedupes in flight).
+  useEffect(() => {
+    if (loginRequired && !staleLogin) void handleAppLoginRequired(queryClient, queryError);
+  }, [loginRequired, staleLogin, queryError, queryClient]);
+
+  const refetchBootstrap = bootstrapQuery.refetch;
+  useEffect(() => {
+    if (!staleLogin) return;
+    if (staleRetryOf.current === null) {
+      staleRetryOf.current = queryError;
+      void refetchBootstrap();
+    } else if (staleRetryOf.current !== queryError) {
+      setStaleGaveUp(true);
+    }
+  }, [staleLogin, queryError, refetchBootstrap]);
+  // Reset only on success: a retry's own fetch clears the error while in flight (no data yet).
+  useEffect(() => {
+    if (bootstrap && !queryError) {
+      staleRetryOf.current = null;
+      setStaleGaveUp(false);
+    }
+  }, [bootstrap, queryError]);
+
+  // Bootstrap is cached forever: a refusal this shell leaves on is dropped, so the same Hub opened
+  // again asks the server again. Dropped on unmount, not before navigating: the router navigates
+  // in a transition, so the shell can render once more and would rebuild and refetch the query.
+  const dropOnUnmount = useRef(false);
+  useEffect(() => {
+    const key = ['hub-bootstrap', workspace ?? '', token ?? ''];
+    return () => {
+      if (dropOnUnmount.current) queryClient.removeQueries({ queryKey: key, exact: true });
+    };
+  }, [queryClient, workspace, token]);
+  const leaveToEntry = useCallback(() => {
+    dropOnUnmount.current = true;
+    appNavigate(HUB_APP_ENTRY_PATH, { fromHub: true });
+  }, []);
+
+  // Invalid link or inactive client: the app has no "Link inválido" screen, it goes back to the list.
+  useEffect(() => {
+    if (leave) leaveToEntry();
+  }, [leave, leaveToEntry]);
+
+  const [dark, setDark] = useState(isAppDark);
+  useEffect(() => {
+    setDark(isAppDark());
+    return subscribeAppDark(setDark);
+  }, []);
+
+  const viewer: HubViewer = bootstrap?.viewer ?? { kind: 'client' };
+  const readOnly = viewer.kind === 'staff';
+  // Same guard pattern as the web shell: on exactly while the portal renders for staff.
+  const portalStaff =
+    readOnly && !loading && !paused && !loginRequired && bootstrap !== null && bootstrap.is_active;
+  useEffect(() => () => setStaffMode(false), []);
+  useEffect(() => {
+    setStaffMode(portalStaff);
+  }, [portalStaff]);
+
+  const signOut = useCallback(() => {
+    const ending = getAppSession();
+    if (ending) {
+      // Local sign-out never waits on the network.
+      try {
+        void Promise.resolve(logoutHub(ending)).catch(() => undefined);
+      } catch {
+        // The local copy goes either way.
+      }
+    }
+    clearAppSession();
+    queryClient.clear();
+    appNavigate(HUB_APP_ENTRY_PATH);
+  }, [queryClient]);
+
+  setStaffMode(portalStaff);
+
+  if (staleLogin && staleGaveUp && !bootstrapQuery.isFetching) {
+    const retryStale = () => {
+      // This tap is the one retry of the current failure.
+      staleRetryOf.current = queryError;
+      setStaleGaveUp(false);
+      void refetchBootstrap();
+    };
+    return (
+      <AppChunkBoundary>
+        <Suspense fallback={<ShellSkeleton />}>
+          <AppStateScreen kind="failed" onRetry={retryStale} onSwitchHub={leaveToEntry} />
+        </Suspense>
+      </AppChunkBoundary>
+    );
+  }
+
+  if (loading || loginRequired || leave) return <ShellSkeleton />;
+
+  if (paused) {
+    const name = (queryError as { agencyName?: unknown }).agencyName;
+    return (
+      <AppChunkBoundary>
+        <Suspense fallback={<ShellSkeleton />}>
+          <AppStateScreen
+            kind="paused"
+            agencyName={typeof name === 'string' ? name : null}
+            onSwitchHub={leaveToEntry}
+          />
+        </Suspense>
+      </AppChunkBoundary>
+    );
+  }
+
+  if (failed || !bootstrap) {
+    return (
+      <AppChunkBoundary>
+        <Suspense fallback={<ShellSkeleton />}>
+          <AppStateScreen
+            kind="failed"
+            onRetry={() => void refetchBootstrap()}
+            onSwitchHub={leaveToEntry}
+          />
+        </Suspense>
+      </AppChunkBoundary>
+    );
+  }
+
+  // Team mode lands on the Hub home when the section does not exist for this client.
+  if (readOnly) {
+    const section = /^\/[^/]+\/hub\/[^/]+\/([^/]+)/.exec(pathname)?.[1];
+    const missing =
+      (section === 'mensagens' && !bootstrap.feature_mensagens) ||
+      (section === 'agenda' && bootstrap.feature_agenda !== true);
+    if (missing) {
+      return <Navigate to={`/${workspace}/hub/${urlToken}`} replace />;
+    }
+  }
+
+  return (
+    <HubContext.Provider
+      value={{
+        bootstrap,
+        token: token!,
+        workspace: workspace!,
+        theme: dark ? 'dark' : 'light',
+        toggleTheme: () => undefined,
+        person: bootstrap.person ?? null,
+        signOut,
+        viewer,
+        readOnly,
+      }}
+    >
+      <AppChunkBoundary>
+        <Suspense fallback={<ShellSkeleton />}>
+          <HubAppShell />
+        </Suspense>
+      </AppChunkBoundary>
+    </HubContext.Provider>
+  );
+}
+
+function HubShellWeb() {
   const { workspace, token: urlToken } = useParams<{ workspace: string; token: string }>();
   // The URL carries the compact token (see compactHubToken); the API and the
   // query keys use the hyphenated UUID, which old links still carry.

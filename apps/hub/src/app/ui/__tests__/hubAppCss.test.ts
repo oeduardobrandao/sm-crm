@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import postcss from 'postcss';
+import { describe, expect, it } from 'vitest';
+
+const root = postcss.parse(readFileSync(path.resolve(__dirname, '../hub-app.css'), 'utf8'));
+const rules: postcss.Rule[] = [];
+root.walkRules((r) => {
+  // Keyframe steps (from/to/50%) are not selectors.
+  if (r.parent?.type === 'atrule' && /keyframes$/.test((r.parent as postcss.AtRule).name)) return;
+  rules.push(r);
+});
+
+describe('hub-app.css', () => {
+  it('has rules', () => {
+    expect(rules.length).toBeGreaterThan(10);
+  });
+
+  it('scopes every selector to html[data-hub-app]', () => {
+    for (const r of rules) {
+      for (const sel of r.selectors) {
+        expect(sel.startsWith('html[data-hub-app]'), sel).toBe(true);
+      }
+    }
+  });
+
+  it('only defines hub-app- classes', () => {
+    for (const r of rules) {
+      for (const sel of r.selectors) {
+        // Only classes of the last compound are "defined"; earlier ones are context (.hub-root, .phone-kit); .hub-card is the web card, restyled in app mode (index.html hardcodes its shadow).
+        const last = sel.split(/[\s>+~]+/).pop() ?? '';
+        for (const m of last.matchAll(/\.([\w-]+)/g)) {
+          const ctx = /^(phone-|hub-root$|hub-card$)/.test(m[1]);
+          expect(ctx || m[1].startsWith('hub-app-'), sel).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('maps the tint for light and dark kit roots', () => {
+    const selectors = rules.flatMap((r) => r.selectors);
+    expect(selectors).toContain('html[data-hub-app] .phone-kit');
+    expect(selectors).toContain("html[data-hub-app][data-theme='dark'] .phone-kit");
+    for (const sel of [
+      'html[data-hub-app] .phone-kit',
+      "html[data-hub-app][data-theme='dark'] .phone-kit",
+    ]) {
+      const decls = rules
+        .filter((r) => r.selectors.includes(sel))
+        .flatMap((r) => r.nodes.filter((n): n is postcss.Declaration => n.type === 'decl'));
+      for (const prop of ['--phone-ink', '--phone-on-ink', '--phone-accent', '--phone-on-accent']) {
+        expect(
+          decls.some((d) => d.prop === prop && d.value.includes('--hub-app')),
+          `${sel} ${prop}`,
+        ).toBe(true);
+      }
+    }
+  });
+});

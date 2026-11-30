@@ -13,6 +13,13 @@ import { supabase } from '@/lib/supabase';
  */
 export const HUB_ACCOUNT_SESSION_KEY = 'mesaas:hub-account-session';
 
+/**
+ * Mirror of the Hub's `HUB_APP_FLAG_KEY` (`apps/hub/src/app/mode.ts`), pinned by a test on both
+ * sides. A tab opened with `window.open` from a tab that visited `/hub/app` clones its
+ * sessionStorage, so the flag is removed from the new tab: it must open as the web Hub.
+ */
+export const HUB_APP_MODE_FLAG_KEY = 'mesaas:hub-app-mode';
+
 type HubAccountRecord = { token: string; source: 'crm' | 'login'; crmUserId?: string };
 
 /**
@@ -62,6 +69,11 @@ export async function sha256Hex(s: string): Promise<string> {
 export async function openHubAsStaff(hubUrl: string, crmUserId: string): Promise<void> {
   const tab = window.open('', '_blank');
   if (!tab) throw new PopupBlockedError();
+  try {
+    tab.sessionStorage.removeItem(HUB_APP_MODE_FLAG_KEY);
+  } catch {
+    // Storage blocked or the tab is cross-origin: nothing was cloned that this could remove.
+  }
 
   try {
     let url = resolveHubOpenUrl(hubUrl);

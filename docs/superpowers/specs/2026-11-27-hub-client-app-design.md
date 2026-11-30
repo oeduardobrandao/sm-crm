@@ -297,6 +297,18 @@ Entry screens, kit-built, neutral (ink tint, no agency colour yet):
 - **Acesso removido:** an email that is on no list any more sees "Seu acesso foi removido" and
   "Sair".
 
+**Staff (from `2026-11-28-hub-staff-access-design.md`, section 6).** A team member signs in with
+the same e-mail and code. "Seus Hubs" lists the staff entries under their agency with an "Equipe"
+tag, and has a search field when the list has more than eight entries. The Hubs list is the
+switcher in staff mode. A staff session never registers a device for a client's notifications
+(section 8 of that spec and "As built: PR 2" here).
+
+**Recorded from PR 1 as built (staff spec, section 7).** `hub_app_hubs` checks the pause before
+the plan feature, so a person on a paused workspace can still log in and sees that Hub as
+`paused`. The `HUB_APP_LOGIN` switch gates the three login actions. `hub_people_remove` sets the
+auto-add marker when the removed e-mail is the client's own. A team member's address is never
+auto-added as a client's person.
+
 ### 3. What app mode changes under the UI
 
 - **One session for the whole app.** In app mode `getHubSession` / `setHubSession` /
@@ -489,6 +501,11 @@ No page-level `hub-card` layout is rendered in the app.
 - Fixed bars and sheets pad with `env(safe-area-inset-*)`.
 - Kit patterns only: lists are `GroupedList`, choices are `ActionSheet` or `PickerSheet`,
   confirmations are `PhoneConfirmSheet`. No Radix dropdowns or centred modals in native screens.
+
+**Staff in the app shell (staff spec, section 6).** With `viewer.kind === 'staff'` the shell shows
+a read-only banner naming the member. Native screens take the same read-only flag: the existing
+`assertCanWrite` refuses a write before it leaves the browser, and actions are hidden or disabled
+as each screen is rebuilt. Staff sees no push switches in Ajustes.
 
 ### 4. The shell: `apps/mobile-hub`
 
@@ -823,3 +840,41 @@ Fix wave (after the whole-branch review):
 - `claim_hub_client_pushes` returns one row per event with `devices` (a JSON array of `{token, environment}`, distinct tokens) instead of one row per (event, device), so a large answer cannot hit the PostgREST row cap after the events are stamped. Events with no device still return no row; the cron flattens the array and skips a malformed entry.
 - The claim joins a device's session on the e-mail as well as the hash (`s.email = d.email`), and the `post_approval` and `material_request` still-current gates also require the post to belong to the event's client.
 - `agenda_cliente_enfileirar`'s push block names the earliest active occurrence (`estado = 'ativa'`) unless the effective type is `cancelamento`, falling back to any entry when none is active.
+
+## As built: PR 3 (app foundation, frontend only)
+
+Where the code differs from sections 2, 3, 3a and 3b. Plan: `docs/superpowers/plans/2026-11-30-hub-app-pr3-foundation.md`. No migration, no function, no backend change: merge is the deploy, rollback is the frontend. Precondition for use in production: the secret `HUB_APP_LOGIN=on`. Pre-merge check: the `hub-*` functions in production must carry the PR 1 `_shared/cors.ts` (header `x-hub-app` allowed), or the preflight of every app-mode call fails as a network error.
+
+Rulings (the spec predates staff access S2 and the recon):
+
+1. **Frontend only.** `resolveHubAccess` already accepts a staff session under `x-hub-app`, and `hub-auth` never reads the header. `x-hub-app: 1` goes on a request exactly when the function is `hub-*` and not `hub-auth`; a non-hub function (`agenda-convite`) never gets it, because its CORS bundle may predate PR 1 and would fail the preflight. `hubHeaders()` adds it in app mode, so `services/postReferences.ts` carries it with no edit; the `hub-auth` path strips it. The other direct `fetch` sites (`services/ideiaMedia.ts` presigned uploads, `lib/geralDownload.ts` media URLs) send no Hub headers and are unchanged.
+2. **App session.** Browser: `localStorage['mesaas:hub-app-session']`, a plain token string, separate from `mesaas:hub-account-session` and the per-link keys, which app mode ignores (a CRM "Ver como cliente" record never leaks into app mode). The store has an async `loadAppSession()` and sync `getAppSession()` / `setAppSession()` / `clearAppSession()` over an in-memory copy, so PR 10 swaps only the backing store for the Keychain.
+3. **Every session reader has an app-mode rule.** `resolveSentSession()` returns `{ token, from: 'app' }` or `null`; `fetchBootstrap` skips the `account-crm` check; `fetchAccountHubs` sends the app session; `handleLoginRequired` delegates to the app handler first; `/hub/entrar` redirects to `/hub/app`.
+4. **`login_required` in app mode** never clears the session by itself. `handleAppLoginRequired` refetches `app_hubs`: a 401 clears the session and goes to Entrar; any other answer (including a failed refetch) keeps the session and goes to "Seus Hubs". A stale answer is ignored. Navigation goes through a registered navigator (`setAppNavigator`), because `queries.ts` cannot import the router. Bootstrap is cached forever, so the handler removes every `['hub-bootstrap']` query before navigating; a successful login clears the whole query cache.
+5. **App mode is not just "native".** `isHubAppNative()` requires `isNativePlatform()` and the Capacitor plugin `MesaasHubNative` (in `Plugins` or `PluginHeaders`), because the staff app shares the origin and can load a Hub link. PR 10 must register the plugin under that exact name. The browser case is the `sessionStorage` flag set by `appBoot.ts` for `/hub/app` and `/hub/app/*`. This refines section 2, which names only `isNativePlatform()`. The flag is per tab and sticky until the tab closes, so a normal Hub link loaded in a tab that already visited `/hub/app` also runs in app mode (login required). `window.open` clones `sessionStorage`, so the CRM's `openHubAsStaff` removes the flag from the tab it opens (`HUB_APP_MODE_FLAG_KEY` in `apps/crm/src/lib/hubStaffSession.ts`, pinned by a test on both sides); the flag is never cleared at boot. With storage blocked, an in-memory `entered` flag keeps app mode on until the page reloads.
+6. **Kit labels.** Strings with no override before this PR ("Fechar", "Expandir" / "Recolher", "Limpar", "Ver N", "N selecionados") come from one additive `KitLabelsProvider` in `@mesaas/ios-kit` (React context, flows through portals; Portuguese defaults unchanged). "Cancelar", "Buscar", "Nenhum resultado" and "Filtros" already had props; the Hub passes them.
+7. **Tint and dark are keyed on `<html>`.** The kit's dark tokens are `[data-theme='dark'] .phone-kit` and sheets portal to `<body>`, so `hub-app.css` writes `html[data-hub-app] .phone-kit` and `html[data-hub-app][data-theme='dark'] .phone-kit`, with the tint in `--hub-app-tint` / `--hub-app-on-tint`. `data-hub-app` and `data-theme` are set once at boot by `installAppAppearance()` (called from `main.tsx`, which also follows `matchMedia` for the tab's lifetime); only the tint is per Hub. Every rule in `hub-app.css` starts with `html[data-hub-app]` (a test enforces it), and class names are prefixed `hub-app-`.
+8. **`HubShell` is split.** `HubShellWeb` is the previous body, unchanged; `HubShellApp` loads the lazy `HubAppShell` behind an `AppChunkBoundary` (a failed chunk gets a retry screen), retries once on a `login_required` that was a stale answer, and drops the bootstrap query when leaving to the entry so a reopened Hub never replays a cached paused, invalid or failed answer. It skips its own `--hub-*` `<style>`; `hub-app.css` maps the content variables on `html[data-hub-app] .hub-root`.
+9. **Scaffolding until PR 9.** Sections not yet rebuilt render the existing web page inside `HubAppShell`. Tab roots show a header bar with the agency mark; non-tab routes show `HubNavBar` with a back button to the parent and the section title. The tab bar is always visible (the hide rules in 3b arrive with the native screens). Tabs are Início, Aprovações, Postagens, Mensagens (only with `feature_mensagens`) and Mais; the active tab comes from the route model, so Agenda belongs to Mais.
+10. **"Seus Hubs" auto-skip** (exactly one `open` Hub) runs once per app start (an in-memory flag) and never when the entry was reached from inside a Hub (router state `{ fromHub: true }`), so a lost Hub cannot loop.
+11. **Ajustes groups** (the spec names "type groups" without listing them). A group switch is on when none of its types is turned off; toggling sets each type of the group.
+
+    | Row | Types |
+    | --- | --- |
+    | Aprovações | `post_approval`, `linha_sent`, `material_request` |
+    | Publicações | `post_published` |
+    | Mensagens | `message` |
+    | Briefing | `briefing_question` |
+    | Agenda | `agenda_event`, `agenda_reminder` |
+    | Relatórios | `report_ready` |
+
+    The first row, "Pausar todos os avisos" (`__all__`), pauses everything and disables the six rows. A team member with no `client` entry in `app_hubs` sees a footer saying the team receives no client notices, and no switches. This is a UI choice: the server would accept the call for an e-mail + code session (its 403 is only for `staff_only` sessions, which the app never holds), but the claim never sends a client push to someone who is not a listed person, so the switches would do nothing.
+12. **Google Fonts.** The `<link>` in `index.html` is static, so `main.tsx` removes it and its preconnects at boot in app mode; the request may already be in flight on the first load. `@vercel/analytics` is not mounted in app mode.
+13. **Staff in the app** (staff spec section 6, folded into sections 2 and 3b above). "Seus Hubs" groups by agency, tags staff entries "Equipe" and searches above eight entries. With `viewer.kind === 'staff'` the shell shows a read-only banner; `assertCanWrite` and `useReadOnly` cover writes.
+14. **Routes.** `/hub/app` (entry), `/hub/app/ajustes` and the Hub child `mais`, all lazy, with `vercel.json` rewrites (and `noindex` plus `Permissions-Policy`) for the first two; the paths do not collide with `/:workspace/hub/:token`, which needs the literal `hub` as its second segment. Outside app mode `mais` redirects to the Hub home, and an unknown route in app mode redirects to `/hub/app`. Ajustes is opened with router state `{ back: <path> }` (the Mais row passes the Hub's `mais` path, the Seus Hubs gear passes `/hub/app`); its back button goes there, and to `/hub/app` on a cold load.
+
+Guards: `apps/hub/src/__tests__/appChunkBoundary.test.ts` walks static imports from `main.tsx` and fails if the Hub entry reaches `src/app/ui/`, `src/app/pages/` or `packages/ios-kit/`. `apps/hub/src/app/__tests__/appModeChrome.test.tsx` renders each child route of the Hub in app mode and asserts a tab bar and none of the web chrome, and that a normal link keeps the web chrome and sends no `x-hub-app`.
+
+Not built here (later PRs): the Capacitor project and its Keychain-backed session, device push registration, the native screens of each tab, `saveFiles` and the other native bridges, hiding the tab bar on pushed screens.
+
+Where the code departs from this spec: section 3 describes `main.tsx` awaiting a Keychain read; in a browser the same `await loadAppSession()` reads `localStorage` before the router mounts, and only the native store is a bridge call. The entry shows Entrar, Código, Seus Hubs and the "Acesso removido" state, as specified.

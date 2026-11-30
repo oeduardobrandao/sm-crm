@@ -89,6 +89,12 @@
       "port": 5177
     },
     {
+      "name": "hub-stg-proxy",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--config", "node_modules/.cache/hub-stg.vite.config.ts"],
+      "port": 5190
+    },
+    {
       "name": "crm-env",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev:env"],

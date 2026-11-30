@@ -9,6 +9,8 @@
  */
 import { canonicalHubToken } from './hubLinks';
 import { resetStaffSessionEnded } from './staffSessionEnded';
+import { isHubAppMode } from '../app/mode';
+import { clearAppSession, getAppSession, setAppSession } from '../app/appSession';
 
 export const HUB_SESSION_STORAGE_KEY = 'mesaas:hub-session';
 
@@ -30,7 +32,10 @@ export function hubSessionKey(): string {
   return token ? `${HUB_SESSION_STORAGE_KEY}:${canonicalHubToken(token)}` : HUB_SESSION_STORAGE_KEY;
 }
 
+// In app mode the three below read and write the app's one session; the per-link entries are
+// never touched there.
 export function getHubSession(): string | null {
+  if (isHubAppMode()) return getAppSession();
   try {
     const key = hubSessionKey();
     const own = window.localStorage.getItem(key);
@@ -48,6 +53,7 @@ export function getHubSession(): string | null {
 }
 
 export function setHubSession(token: string): void {
+  if (isHubAppMode()) return setAppSession(token);
   try {
     window.localStorage.setItem(hubSessionKey(), token);
   } catch {
@@ -56,6 +62,7 @@ export function setHubSession(token: string): void {
 }
 
 export function clearHubSession(): void {
+  if (isHubAppMode()) return clearAppSession();
   try {
     window.localStorage.removeItem(hubSessionKey());
   } catch {
@@ -175,14 +182,19 @@ export function currentLinkToken(): string | null {
   }
 }
 
-export type SentSessionFrom = 'link' | 'account-crm' | 'account-login';
+export type SentSessionFrom = 'link' | 'account-crm' | 'account-login' | 'app';
 
 /**
  * The session a hub-* request carries. A CRM account session wins over everything (a team member
  * is read only, whatever link they open); then the link's own entry; then a login account
- * session. A link on the skip list never sends the account session.
+ * session. A link on the skip list never sends the account session. In app mode only the app
+ * session is ever sent (a CRM "Ver como cliente" record never leaks into the app).
  */
 export function resolveSentSession(): { token: string; from: SentSessionFrom } | null {
+  if (isHubAppMode()) {
+    const app = getAppSession();
+    return app ? { token: app, from: 'app' } : null;
+  }
   const link = currentLinkToken();
   const stored = getHubAccountSession();
   const skipped =

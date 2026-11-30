@@ -38,6 +38,11 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** Light mode: a near-white accent would vanish on white, so it falls back to graphite. */
+export function clampAccentForLight(acc: string): string {
+  return relativeLuminance(acc) > 0.85 ? '#171717' : acc;
+}
+
 export type HubLook = 'classic' | 'pauta';
 
 const INK = '#171717';
@@ -80,6 +85,18 @@ export function readablePrimary(acc: string): { primary: string; fg: string } {
     if (contrastRatio('#ffffff', candidate) >= 4.5) return { primary: candidate, fg: '#ffffff' };
   }
   return { primary: INK, fg: '#ffffff' };
+}
+
+/** Brand fill on a dark ground: keeps the color when it already reaches 4.5:1 against
+ * `ground` (default: the kit's dark cell), otherwise lightens it toward white in 10% steps. */
+export function readableOnDark(acc: string, ground = '#1a1e26'): { primary: string; fg: string } {
+  let primary = acc;
+  for (let i = 1; contrastRatio(primary, ground) < 4.5 && i <= 10; i++) {
+    primary = mixHex(acc, '#ffffff', i / 10);
+  }
+  const white = contrastRatio('#ffffff', primary);
+  const ink = contrastRatio(INK, primary);
+  return { primary, fg: white >= ink ? '#ffffff' : INK };
 }
 
 export interface HubPalette {
@@ -419,7 +436,7 @@ export function resolveHubTheme(
   let acc = config.accent && HEX_RE.test(config.accent) ? config.accent : '#171717';
   const lum = relativeLuminance(acc);
   if (dark && lum < 0.18) acc = '#F5F5F5';
-  else if (!dark && lum > 0.85) acc = '#171717';
+  else if (!dark) acc = clampAccentForLight(acc);
   const accFg = relativeLuminance(acc) > 0.55 ? '#171717' : '#ffffff';
 
   let primary: string;
