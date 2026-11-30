@@ -719,13 +719,16 @@ development and review at `/hub/app`, never a release.
 4. **Native Início, Aprovações (Posts segment) and Post** (Post without the three heavier pieces).
 4b. **Native Linha editorial and Material segments of Aprovações.** Until then they render the
    web `LinhaEditorialTab` and `MaterialTab` inside the native page. Must land before PR 9's
-   "no web layout reachable" assertion.
+   "no web layout reachable" assertion. Built (see "As built: PR 4b"); the material request
+   dialog (`MaterialRequestDialog`) stays the web one until PR 9.
 5. **Native Postagens and Mensagens.**
 6. **Native Agenda, Marca and Páginas.**
 7. **Native Briefing and Relatórios.**
 8. **Native Ideias.**
-9. **Native Desempenho and the rest of Post** (media notes, edit-suggestion editor,
-   references). After this PR no web page layout is reachable in app mode; a test asserts it.
+9. **Native Desempenho, the rest of Post** (media notes, edit-suggestion editor,
+   references) **and the material request dialog** (`MaterialRequestDialog`, opened from the
+   Material segment). After this PR no web page layout is reachable in app mode; a test asserts
+   it.
 10. **The shell.** `apps/mobile-hub`, Keychain session, push registration and tap handling,
     share sheet and calendar, end to end on a device. It depends only on PR 3, so it can be
     built in parallel with PRs 4 to 9 and used for device checks along the way.
@@ -918,4 +921,21 @@ Aprovações list: posts in `enviado_cliente`, chronologically; each card has co
 
 Guards: `apps/hub/src/app/__tests__/appNativeRoutes.test.tsx` replaces every page module with a marker and renders each Hub child route's resolved `lazy` component, in app mode and outside it, so it proves which module a route mounts. It fails if a route in `STILL_WEB` mounts an app page and if a route not listed mounts a web page, so the list can only shrink. The existing `appChunkBoundary.test.ts` still keeps `src/app/` out of the entry.
 
-Not built here: native Linha editorial and Material (PR 4b), native Postagens and Mensagens (PR 5), Desempenho and the three deferred Post pieces (PR 9), and any shell, push or Keychain work (PR 10). Not checked in a browser by the implementers: the scroll-snap media pager, the layout of the caption cells, the bottom bar over the content, and the Back behaviour after an ajuste.
+Not built here: native Linha editorial and Material (PR 4b, since built: see "As built: PR 4b"), native Postagens and Mensagens (PR 5), Desempenho and the three deferred Post pieces (PR 9), and any shell, push or Keychain work (PR 10). Not checked in a browser by the implementers: the scroll-snap media pager, the layout of the caption cells, the bottom bar over the content, and the Back behaviour after an ajuste.
+
+## As built: PR 4b (native Linha editorial and Material)
+
+Plan: `docs/superpowers/plans/2026-11-30-hub-app-pr4b-linha-material.md`. Frontend only: no migration, no function, no new `hub-*` endpoint and no new query key (`['hub-linhas', token]` and `['hub-material', token]` as before). Merge is the deploy, rollback is the frontend.
+
+Rulings as built:
+
+1. **Extract first.** The rules the web cards and the app share moved out of the web components: `lib/linhaView.ts` (split into current and "Anteriores", weeks, summary, notes, whether the client already commented on an item this round, the `itens_com_ajustes` error), `hooks/useLinhaActions.ts` (the linha and item mutations, on React Query, importing from `api.ts` only `submitLinhaAcao`) and `hooks/useMaterialPedido.ts` (the `?pedido=` param and the sticky request). None imports anything from `src/app/` or `@mesaas/ios-kit`. The web `LinhaCard`, `LinhaEditorialTab` and `MaterialTab` now use them, and the web tests pass unmodified.
+2. **Native segments.** `AprovacoesAppPage` imports `LinhaSegment` and `MaterialSegment` statically (same chunk as the page); the lazy web tabs and the `onOpen` plumbing are gone. The visibility rules and the `?aba=` handling did not change.
+3. **Linha stays inline.** Each linha is a section of the segment (header, one `GroupedList` per week, one row per item). A row opens the item in a `BottomSheet` (`LinhaItemSheet`); there is no new route. Decided linhas of past months sit under a collapsed "Anteriores" cell. A section with an open sheet (item or whole-linha ajustes) or an unsent draft stays on screen, read only, when a refetch drops its linha or moves it; the ajustes sheet lives in `LinhaSection`, outside the editable gate, so its text survives with the send button hidden. Item drafts are kept per item while the sheet is closed, but a draft whose item left the linha, or any draft once the linha is no longer editable, is dropped as soon as no open sheet shows it, so no `useUnsavedWork` hold outlives what it guards.
+4. **Decision bar.** It is pinned (`BottomActionBar aboveTabBar`) only when exactly one linha in the main list is `enviada`; otherwise it sits in the flow of its section, so two bars never stack. Approving a whole linha with pending items asks first with `PhoneConfirmSheet` (`hubLinha:aprovarPendentesAviso`); with nothing pending it sends directly. Once an item has an ajuste, the bar shows only "Enviar ajustes". Every failed action toasts once, from the handler that awaited it (`useLinhaActions().lastError()`), and stays inline. Pinned, the bar is an opaque card (`.hub-app-linha-bar--pinned`); the kit spacer inside the section is hidden and one spacer at the end of the segment clears it. Staff never pins and gets no spacer.
+5. **Material.** Only the request list is native: one `GroupedList` per open request, in the server's order, with progress, item states and "Enviar material" (staff: "Ver pedido"), which sets `?pedido=<postId>`. The request dialog is still the web `MaterialRequestDialog`, lazy, until PR 9. The group's accessible name is the visible request title, because the kit's `GroupedList` uses its header as the list name.
+6. **Staff read only.** With `useReadOnly()` neither segment shows approve, ajuste, comment or "Enviar"; each segment has a test for it.
+
+Guards: `apps/hub/src/app/__tests__/aprovacoesNativeSegments.test.tsx` replaces `LinhaEditorialTab`, `LinhaCard`, `MaterialTab` and `MaterialTile` with `web:*` markers, renders `AprovacoesAppPage` at `?aba=linha` and `?aba=material`, and fails if a marker appears or the native content is missing. `STILL_WEB` in `appNativeRoutes.test.tsx` did not change, because the segments are not routes.
+
+Not built here: the native material request dialog and the three deferred Post pieces (PR 9). Not checked in a browser by the implementers: the pinned Linha decision bar above the tab bar (its card surface and the end-of-list spacer that clears it) and the fit of the day block in the row's leading slot.
