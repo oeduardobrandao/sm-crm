@@ -295,6 +295,9 @@
       "no_tap": "No tap"
     },
     "median": "Period median",
+    "showMore_one": "Show 1 earlier story",
+    "showMore_other": "Show {{count}} earlier stories",
+    "showLess": "Show only the last 7 days",
     "navigationHint": "% of impressions",
     "navigationLabel": "Forward {{forward}} · Back {{back}} · Exits {{exits}} ({{exitRate}} of impressions)"
   },

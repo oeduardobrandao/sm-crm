@@ -1353,6 +1353,12 @@ describe('AnalyticsContaPage', () => {
     const reachColumn = () =>
       Array.from(table.querySelectorAll('tbody tr')).map((tr) => tr.children[1].textContent);
 
+    // Collapsed: only the 7 days ending at the newest story (Oct 28).
+    expect(reachColumn()).toEqual(['640']);
+    const showMore = screen.getByRole('button', { name: /Ver mais 2 stories anteriores/ });
+    expect(showMore.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(showMore);
+
     expect(reachColumn()).toEqual(['640', '600', '732']);
     const dateHeader = within(table).getByRole('button', { name: /Data/ });
     expect(dateHeader.textContent).toBe('Data ↓');
@@ -1365,6 +1371,10 @@ describe('AnalyticsContaPage', () => {
     fireEvent.click(reachHeader);
     expect(reachColumn()).toEqual(['600', '640', '732']);
     expect(reachHeader.textContent).toBe('Alcance ↑');
+
+    // Collapsing keeps the chosen sort and goes back to the last 7 days.
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar só os últimos 7 dias' }));
+    expect(reachColumn()).toEqual(['640']);
   });
 });
 

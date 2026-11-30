@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getIntlLocale } from '@mesaas/i18n';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { StoryInsight } from '../../../services/analytics';
 
 // "Detalhamento por story": every column carries a shape, not just a number.
@@ -28,6 +29,10 @@ const NAV_COLORS = {
 } as const;
 
 const MAX_REPLY_DOTS = 10;
+
+// Collapsed, the table lists only the 7 days ending at the newest story of
+// the period (not at today, so a past month still opens with its last week).
+const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 function formatNumber(n: number): string {
   return (n || 0).toLocaleString(getIntlLocale());
@@ -69,10 +74,24 @@ export function StoryBreakdownTable({ stories }: { stories: StoryInsight[] }) {
     dir: 'desc',
   });
 
+  const [expanded, setExpanded] = useState(false);
+
   const sorted = useMemo(() => {
     const sign = sort.dir === 'asc' ? 1 : -1;
     return [...stories].sort((a, b) => (sortValue(a, sort.col) - sortValue(b, sort.col)) * sign);
   }, [stories, sort]);
+
+  const recentIds = useMemo(() => {
+    const times = stories.map((s) => new Date(s.posted_at).getTime());
+    const cutoff = Math.max(...times) - RECENT_WINDOW_MS;
+    return new Set(stories.filter((_, i) => times[i] >= cutoff).map((s) => s.instagram_media_id));
+  }, [stories]);
+
+  const hiddenCount = stories.length - recentIds.size;
+  const visible =
+    expanded || hiddenCount === 0
+      ? sorted
+      : sorted.filter((s) => recentIds.has(s.instagram_media_id));
 
   const stats = useMemo(() => {
     const rets = stories.map((s) => s.retention_rate);
@@ -181,7 +200,7 @@ export function StoryBreakdownTable({ stories }: { stories: StoryInsight[] }) {
           </tr>
         </thead>
         <tbody>
-          {sorted.map((story) => {
+          {visible.map((story) => {
             const fwd = share(story.taps_forward, story);
             const back = share(story.taps_back, story);
             const exits = share(story.exits, story);
@@ -281,6 +300,24 @@ export function StoryBreakdownTable({ stories }: { stories: StoryInsight[] }) {
           })}
         </tbody>
       </table>
+      {hiddenCount > 0 && (
+        <div className="flex justify-center pt-3">
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+            style={{ color: 'var(--text-main)', border: '1px solid var(--border-color)' }}
+          >
+            {expanded ? t('stories.showLess') : t('stories.showMore', { count: hiddenCount })}
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
