@@ -45,7 +45,7 @@ import ptHubApp from '../../../packages/i18n/locales/pt/hubApp.json';
 import enHubApp from '../../../packages/i18n/locales/en/hubApp.json';
 import { router } from './router';
 import { createHubQueryClient, prefetchHubShell } from './queries';
-import { isHubAppMode, setAppNavigator } from './app/mode';
+import { isHubAppMode, isHubAppNative, setAppNavigator } from './app/mode';
 import { loadAppSession } from './app/appSession';
 import { installAppAppearance } from './app/appAppearance';
 import '../../crm/style.css';
@@ -131,6 +131,21 @@ async function boot() {
       </QueryClientProvider>
     </React.StrictMode>,
   );
+
+  // The Hub shell only: push and the parked tap live in a lazy chunk the web never loads. A tap
+  // is a PUSH (the shell's back target must work), unlike the replace of the navigator above.
+  if (isHubAppNative()) {
+    void import('./app/native/nativeBoot')
+      .then((m) =>
+        m.startNativeShell({
+          queryClient,
+          navigate: (to, state) => void router.navigate(to, { state }),
+        }),
+      )
+      .catch((error: unknown) => {
+        console.warn('[hub] native shell start failed', error);
+      });
+  }
 }
 
 boot().catch((error: unknown) => {

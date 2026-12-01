@@ -958,6 +958,39 @@ export function fetchAccountHubs(): Promise<HubAccountHubs> {
   });
 }
 
+// ── Push device of the Mesaas Hub app ───────────────────────────────────────
+// `session` is explicit: the shell registers under the session it checked, never a later one.
+
+export async function registerPushDevice(
+  session: string,
+  d: {
+    token: string;
+    platform: 'ios';
+    environment: 'sandbox' | 'production';
+    appVersion: string;
+  },
+): Promise<void> {
+  await postWith<{ ok: true }>(
+    'hub-auth',
+    {
+      action: 'register_device',
+      token: d.token,
+      platform: d.platform,
+      environment: d.environment,
+      app_version: d.appVersion,
+    },
+    { ...LOGIN_REQUEST, session },
+  );
+}
+
+export async function unregisterPushDevice(session: string, token: string): Promise<void> {
+  await postWith<{ ok: true }>(
+    'hub-auth',
+    { action: 'unregister_device', token },
+    { ...LOGIN_REQUEST, session },
+  );
+}
+
 // ── Push preferences of the signed-in app session ───────────────────────────
 
 /** Only overrides are present; a missing type is on. */
