@@ -65,14 +65,16 @@ function Target() {
   return <div data-testid="target">target</div>;
 }
 
-function setup() {
+function setup(eagerTarget = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const lazyTarget = deferred<{ Component: () => JSX.Element }>();
   const router = createMemoryRouter(
     [
       { path: '/hub/app', element: <AppEntryPage /> },
       { path: '/:workspace/hub/:token', element: <Probe /> },
-      { path: '/:workspace/hub/:token/aprovacoes/:postId', lazy: () => lazyTarget.promise },
+      eagerTarget
+        ? { path: '/:workspace/hub/:token/aprovacoes/:postId', element: <Target /> }
+        : { path: '/:workspace/hub/:token/aprovacoes/:postId', lazy: () => lazyTarget.promise },
     ],
     { initialEntries: ['/hub/app'] },
   );
@@ -141,6 +143,23 @@ describe('Seus Hubs auto-skip vs a cold-start push tap', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(TARGET));
     expect(screen.getByTestId('target')).toBeInTheDocument();
     expect(isPushTapInProgress()).toBe(false);
+  });
+
+  it('a tap whose route needs no loading (settles in microtasks) still wins over the skip', async () => {
+    const list = deferred<HubAccountHubs>();
+    mockedHubs.mockReturnValue(list.promise);
+    const { router, routeTap } = setup(true);
+    expect(await screen.findByText('Carregando seus Hubs...')).toBeInTheDocument();
+
+    const routed = routeTap({ clienteId: 1, path: 'aprovacoes/12', at: Date.now() });
+    await act(async () => {
+      list.resolve(answer());
+      await routed;
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('target')).toBeInTheDocument());
+    expect(router.state.location.pathname).toBe(TARGET);
   });
 
   it('a tap already navigating to a lazy route is not replaced by the skip', async () => {

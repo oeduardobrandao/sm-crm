@@ -76,6 +76,9 @@ export function appNavigate(to: string, state?: unknown): void {
 export const PUSH_TAP_HOLD_MS = 8_000;
 
 let tapHolds = 0;
+// Sticky for the page load once a tap issued its navigate: the router commits its state in a
+// transition, so a release on the navigate promise can come before React shows the new route.
+let tapNavigated = false;
 const tapListeners = new Set<() => void>();
 
 function emitTapHold(): void {
@@ -111,6 +114,10 @@ export function holdPushTap(): PushTapHold {
     issued() {
       if (released || timer !== null) return;
       timer = setTimeout(release, PUSH_TAP_HOLD_MS);
+      if (!tapNavigated) {
+        tapNavigated = true;
+        emitTapHold();
+      }
     },
     release,
   };
@@ -118,6 +125,11 @@ export function holdPushTap(): PushTapHold {
 
 export function isPushTapInProgress(): boolean {
   return tapHolds > 0;
+}
+
+/** Seus Hubs' auto-skip stands down: a tap is being routed, or one already navigated this run. */
+export function pushTapBlocksAutoSkip(): boolean {
+  return tapHolds > 0 || tapNavigated;
 }
 
 export function subscribePushTap(fn: () => void): () => void {
@@ -129,5 +141,6 @@ export function subscribePushTap(fn: () => void): () => void {
 
 export function resetPushTapForTests(): void {
   tapHolds = 0;
+  tapNavigated = false;
   emitTapHold();
 }

@@ -11,17 +11,18 @@ import {
   normalize,
 } from '@mesaas/ios-kit';
 import { groupHubsByWorkspace, hubPathOf } from '../../../lib/accountHubs';
-import { isPushTapInProgress, subscribePushTap } from '../../mode';
+import { pushTapBlocksAutoSkip, subscribePushTap } from '../../mode';
 import type { HubAccountHub, HubAccountHubs } from '../../../types';
 
 const SEARCH_THRESHOLD = 8;
 
 // "Seus Hubs" skips itself once per app run when there is a single open Hub. A page reload is a
 // new run; coming back from inside a Hub (`fromHub`) never skips, so a lost Hub cannot loop.
-// It also waits while a push tap is being routed (cold start of the shell: the tap's PUSH to a
-// lazy route would be interrupted by this replace) and while any navigation is pending. The
-// navigation state is read from the data router's context, not useNavigation(), so Seus Hubs
-// still renders under a plain <MemoryRouter> (the entry tests): there it counts as idle.
+// It also waits while a push tap is being routed and stands down once a tap navigated (cold
+// start of the shell: the tap's PUSH to a lazy route would be interrupted by this replace), and
+// while any navigation is pending. The navigation state is read from the data router's context,
+// not useNavigation(), so Seus Hubs still renders under a plain <MemoryRouter> (the entry
+// tests): there it counts as idle.
 let autoSkipped = false;
 export function resetEntryAutoSkipForTests() {
   autoSkipped = false;
@@ -40,17 +41,17 @@ export function SeusHubs({ data, onSignOut, signingOut = false }: Props) {
   const location = useLocation();
   const fromHub = (location.state as { fromHub?: boolean } | null)?.fromHub === true;
   const [query, setQuery] = useState('');
-  const tapInProgress = useSyncExternalStore(
+  const tapBlocks = useSyncExternalStore(
     subscribePushTap,
-    isPushTapInProgress,
-    isPushTapInProgress,
+    pushTapBlocksAutoSkip,
+    pushTapBlocksAutoSkip,
   );
   const navigationIdle =
     (useContext(UNSAFE_DataRouterStateContext)?.navigation.state ?? 'idle') === 'idle';
 
   const openHubs = useMemo(() => data.hubs.filter((h) => hubPathOf(h) !== null), [data.hubs]);
   const skipTarget =
-    !fromHub && !autoSkipped && !tapInProgress && navigationIdle && openHubs.length === 1
+    !fromHub && !autoSkipped && !tapBlocks && navigationIdle && openHubs.length === 1
       ? hubPathOf(openHubs[0])
       : null;
 

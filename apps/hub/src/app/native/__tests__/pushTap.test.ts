@@ -4,6 +4,7 @@ import {
   PUSH_TAP_KEY,
   PUSH_TAP_TTL_MS,
   clearParkedTap,
+  createTapRouter,
   hubTapTarget,
   parkPushTap,
   parsePushTap,
@@ -11,6 +12,7 @@ import {
   routePushTap,
 } from '../pushTap';
 import type { HubAccountHub, HubAccountHubs } from '../../../types';
+import { isPushTapInProgress, resetPushTapForTests } from '../../mode';
 
 const NOW = 1_800_000_000_000;
 const TOKEN = '0123456789abcdef0123456789abcdef';
@@ -263,5 +265,31 @@ describe('routePushTap', () => {
     parkPushTap(tap);
     await expect(routePushTap(tap, d)).resolves.toBeUndefined();
     expect(window.sessionStorage.getItem(PUSH_TAP_KEY)).toBeNull();
+  });
+});
+
+describe('createTapRouter', () => {
+  afterEach(() => resetPushTapForTests());
+
+  it('a newer tap supersedes an older one still looking up its Hub', async () => {
+    let resolveFresh!: (a: HubAccountHubs) => void;
+    const navigate = vi.fn();
+    const route = createTapRouter({
+      getSession: () => 'sess',
+      async hubs(fresh) {
+        if (fresh) return new Promise<HubAccountHubs>((r) => (resolveFresh = r));
+        return answer([hub()]);
+      },
+      navigate,
+    });
+    // Older: cliente 8 is not cached, so it waits on the fresh fetch.
+    const older = route({ clienteId: 8, path: '', at: NOW });
+    const newer = route({ clienteId: 7, path: 'agenda', at: NOW + 1 });
+    await newer;
+    resolveFresh(answer([hub({ cliente_id: 8, token: 'f'.repeat(32) })]));
+    await older;
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(`/agencia/hub/${TOKEN}/agenda`);
+    expect(isPushTapInProgress()).toBe(false);
   });
 });
