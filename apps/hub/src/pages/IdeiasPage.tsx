@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Trash2,
@@ -16,39 +16,27 @@ import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
 import { useReadOnly } from '../shell/useReadOnly';
 import { PageHeader } from '../components/PageHeader';
-import {
-  fetchIdeias,
-  createIdeia,
-  updateIdeia,
-  deleteIdeia,
-  deleteIdeiaImage,
-  deleteIdeiaAudio,
-  retryIdeiaTranscription,
-} from '../api';
-import { isLoginRequiredError } from '../queries';
-import { uploadIdeiaImage } from '../services/ideiaMedia';
-import { uploadIdeiaAudio } from '../services/ideiaAudio';
+import { deleteIdeia } from '../api';
 import { AudioPlayer } from '@mesaas/ui/AudioPlayer';
-import {
-  AudioRecorder,
-  formatDuration,
-  isRecordingSupported,
-  type RecorderPhase,
-} from '@mesaas/ui/AudioRecorder';
-import { describeAudioError, MAX_AUDIO_SECONDS } from '@mesaas/ui/audio/validation';
+import { AudioRecorder, formatDuration } from '@mesaas/ui/AudioRecorder';
+import { MAX_AUDIO_SECONDS } from '@mesaas/ui/audio/validation';
 import { HUB_AUDIO_VARS } from '../lib/audioVars';
 import type { HubIdeia, IdeiaImage } from '../types';
 import { sanitizeExternalUrl } from '../lib/security';
 import { ListSkeleton } from '../components/Skeleton';
-
-const STATUS_LABEL: Record<HubIdeia['status'], string> = {
-  nova: 'Nova',
-  em_analise: 'Em análise',
-  aprovada: 'Aprovada',
-  descartada: 'Descartada',
-  convertida: 'Em andamento',
-  concluida: 'Concluída',
-};
+import {
+  IDEIA_AUDIO_STATUS_LABEL,
+  IDEIA_STATUS_LABEL,
+  MAX_IDEIA_IMAGES,
+  canManageIdeiaMedia,
+  groupIdeiaReactions,
+  ideiaRecorderLabels,
+  isIdeiaMutable,
+} from '../lib/ideiaView';
+import { useHubIdeias } from '../hooks/useHubIdeias';
+import { useIdeiaImages } from '../hooks/useIdeiaImages';
+import { useIdeiaAudio } from '../hooks/useIdeiaAudio';
+import { useIdeiaForm } from '../hooks/useIdeiaForm';
 
 const STATUS_COLOR: Record<HubIdeia['status'], string> = {
   nova: 'hub-bg-soft hub-tx2',
@@ -58,52 +46,6 @@ const STATUS_COLOR: Record<HubIdeia['status'], string> = {
   convertida: 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
   concluida: 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-400',
 };
-
-function isMutable(ideia: HubIdeia): boolean {
-  return (
-    ideia.origem === 'cliente' &&
-    ideia.status === 'nova' &&
-    ideia.comentario_agencia === null &&
-    ideia.ideia_reactions.length === 0
-  );
-}
-
-const AUDIO_STATUS_LABEL: Record<'pending' | 'done' | 'failed', string> = {
-  pending: 'Transcrição pendente',
-  done: 'Transcrito',
-  failed: 'Falha na transcrição',
-};
-
-/** Builds the shared AudioRecorder's label overrides from this page's `t`. */
-function recorderLabels(
-  t: (key: string, fallback: string, opts?: Record<string, unknown>) => string,
-) {
-  return {
-    sendLabel: t('recorder.send', 'Enviar'),
-    labels: {
-      record: t('recorder.record', 'Gravar áudio'),
-      uploading: t('recorder.uploading', 'Enviando áudio…'),
-      transcribing: t('recorder.transcribing', 'Transcrevendo…'),
-      micPermissionDenied: t(
-        'recorder.micPermissionDenied',
-        'Permita o acesso ao microfone no navegador para gravar.',
-      ),
-      micUnavailable: t('recorder.micUnavailable', 'Não foi possível acessar o microfone.'),
-      stop: t('recorder.stop', 'Parar'),
-      stopAria: t('recorder.stopAria', 'Parar gravação'),
-      progressAria: t('recorder.progressAria', 'Tempo de gravação'),
-      remainingWarning: (remaining: string) =>
-        t('recorder.remainingWarning', 'Restam {{remaining}}. A gravação para sozinha no limite.', {
-          remaining,
-        }),
-      previewLabel: t('recorder.previewLabel', 'Prévia'),
-      sending: t('recorder.sending', 'Enviando…'),
-      discard: t('recorder.discard', 'Descartar'),
-    },
-  };
-}
-
-const MAX_IMAGES = 10;
 
 const TIPO_COPY: Record<
   'ideia' | 'solicitacao',
@@ -137,39 +79,25 @@ function IdeiaImages({
 }) {
   const { t } = useTranslation('hubIdeas');
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const atCap = images.length >= MAX_IMAGES;
+  const {
+    busy,
+    error: err,
+    atCap,
+    addFiles,
+    remove,
+  } = useIdeiaImages({
+    token,
+    ideiaId,
+    images,
+    onChanged,
+  });
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setErr(null);
-    setBusy(true);
-    const slots = MAX_IMAGES - images.length;
-    const chosen = Array.from(files).slice(0, slots);
     try {
-      for (let i = 0; i < chosen.length; i++) {
-        await uploadIdeiaImage({ token, ideiaId, file: chosen[i], sortOrder: images.length + i });
-      }
-      onChanged();
-    } catch (e) {
-      setErr((e as Error).message ?? t('images.uploadError', 'Erro ao enviar imagem.'));
+      await addFiles(files);
     } finally {
-      setBusy(false);
       if (inputRef.current) inputRef.current.value = '';
-    }
-  }
-
-  async function remove(fileId: number) {
-    setErr(null);
-    setBusy(true);
-    try {
-      await deleteIdeiaImage(token, ideiaId, fileId);
-      onChanged();
-    } catch (e) {
-      setErr((e as Error).message ?? t('images.removeError', 'Erro ao remover imagem.'));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -239,16 +167,7 @@ export function IdeiasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<HubIdeia | null>(null);
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['hub-ideias', token],
-    queryFn: () => fetchIdeias(token),
-    retry: (failureCount, err) => {
-      if (isLoginRequiredError(err)) return false;
-      // Don't retry 4xx errors — they won't self-heal
-      if (err instanceof Error && /HTTP 4\d{2}/.test(err.message)) return false;
-      return failureCount < 2;
-    },
-  });
+  const { data, isLoading, error } = useHubIdeias(token);
 
   const ideias = data?.ideias ?? [];
 
@@ -372,63 +291,21 @@ function IdeiaAudioBlock({
   onChanged: () => void;
 }) {
   const { t } = useTranslation('hubIdeas');
-  const [phase, setPhase] = useState<RecorderPhase>('idle');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [recording, setRecording] = useState(false);
-  const audio = ideia.audio;
-  const showRecorder = canWrite && audioEnabled && isRecordingSupported();
-  const canRemoveAudio = canWrite && !!audio;
+  const {
+    audio,
+    phase,
+    busy,
+    error: err,
+    recording,
+    setRecording,
+    showRecorder,
+    canRetry,
+    canRemove: canRemoveAudio,
+    recorded: handleRecorded,
+    retry,
+    remove,
+  } = useIdeiaAudio({ token, ideia, canWrite, audioEnabled, onChanged });
   if (!audio && !showRecorder) return null;
-
-  async function handleRecorded(blob: Blob, mime: string, seconds: number) {
-    setErr(null);
-    try {
-      await uploadIdeiaAudio({
-        token,
-        ideiaId: ideia.id,
-        blob,
-        mime,
-        durationSeconds: seconds,
-        onPhase: setPhase,
-      });
-      setRecording(false);
-      onChanged();
-    } catch (e) {
-      setErr(
-        describeAudioError(e, t('audio.uploadError', 'O envio do áudio falhou. Tente de novo.')),
-      );
-      throw e;
-    } finally {
-      setPhase('idle');
-    }
-  }
-
-  async function retry() {
-    setErr(null);
-    setBusy(true);
-    try {
-      await retryIdeiaTranscription(token, ideia.id);
-      onChanged();
-    } catch (e) {
-      setErr(describeAudioError(e, t('audio.retryError', 'Não foi possível transcrever agora.')));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    setErr(null);
-    setBusy(true);
-    try {
-      await deleteIdeiaAudio(token, ideia.id);
-      onChanged();
-    } catch (e) {
-      setErr(describeAudioError(e, t('audio.removeError', 'Não foi possível remover o áudio.')));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="space-y-2" style={HUB_AUDIO_VARS}>
@@ -437,7 +314,7 @@ function IdeiaAudioBlock({
           <p className="text-[12px] hub-tx3 font-medium">
             {t('audio.label', 'Áudio')}
             {audio.transcription_status
-              ? ` · ${t(`audio.status.${audio.transcription_status}`, AUDIO_STATUS_LABEL[audio.transcription_status])}`
+              ? ` · ${t(`audio.status.${audio.transcription_status}`, IDEIA_AUDIO_STATUS_LABEL[audio.transcription_status])}`
               : ''}
           </p>
           <AudioPlayer
@@ -456,11 +333,9 @@ function IdeiaAudioBlock({
           )}
         </>
       )}
-      {(showRecorder ||
-        canRemoveAudio ||
-        (audio?.transcription_status === 'failed' && audioEnabled && canWrite)) && (
+      {(showRecorder || canRemoveAudio || canRetry) && (
         <div className="flex flex-wrap items-center gap-2">
-          {audio?.transcription_status === 'failed' && audioEnabled && canWrite && (
+          {canRetry && (
             <button
               type="button"
               onClick={retry}
@@ -500,7 +375,7 @@ function IdeiaAudioBlock({
           hint={t('audio.recorderHint', 'Até {{duration}}.', {
             duration: formatDuration(MAX_AUDIO_SECONDS),
           })}
-          {...recorderLabels(t)}
+          {...ideiaRecorderLabels(t)}
         />
       )}
       {err && <p className="text-xs text-red-500">{err}</p>}
@@ -525,15 +400,10 @@ function IdeiaCard({
 }) {
   const { t } = useTranslation('hubIdeas');
   const readOnly = useReadOnly();
-  const mutable = isMutable(ideia) && !readOnly;
+  const mutable = isIdeiaMutable(ideia) && !readOnly;
 
   // Group reactions by emoji
-  const reactionMap = new Map<string, string[]>();
-  for (const r of ideia.ideia_reactions) {
-    const names = reactionMap.get(r.emoji) ?? [];
-    names.push(r.membros.nome);
-    reactionMap.set(r.emoji, names);
-  }
+  const reactions = groupIdeiaReactions(ideia.ideia_reactions);
 
   return (
     <div className="hub-card p-5 sm:p-6 space-y-4">
@@ -543,7 +413,7 @@ function IdeiaCard({
           <span
             className={`inline-block text-[12px] font-semibold px-2 py-0.5 rounded-full mb-2 ${STATUS_COLOR[ideia.status]}`}
           >
-            {t(`status.${ideia.status}`, STATUS_LABEL[ideia.status])}
+            {t(`status.${ideia.status}`, IDEIA_STATUS_LABEL[ideia.status])}
           </span>
           {ideia.tipo === 'solicitacao' && (
             <span className="inline-block text-[12px] font-semibold px-2 py-0.5 rounded-full mb-2 ml-1.5 border hub-border hub-tx2">
@@ -602,7 +472,7 @@ function IdeiaCard({
 
       {/* Images: full manage UI for the client's own ideias (not lock-gated);
           agency-suggested ideias show the images read-only, with no upload/remove controls. */}
-      {ideia.origem === 'cliente' && !readOnly ? (
+      {canManageIdeiaMedia(ideia, readOnly) ? (
         <IdeiaImages token={token} ideiaId={ideia.id} images={ideia.images} onChanged={onChanged} />
       ) : (
         ideia.images.length > 0 && (
@@ -641,15 +511,15 @@ function IdeiaCard({
       <IdeiaAudioBlock
         token={token}
         ideia={ideia}
-        canWrite={ideia.origem === 'cliente' && !readOnly}
+        canWrite={canManageIdeiaMedia(ideia, readOnly)}
         audioEnabled={audioEnabled}
         onChanged={onChanged}
       />
 
       {/* Reactions */}
-      {reactionMap.size > 0 && (
+      {reactions.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {[...reactionMap.entries()].map(([emoji, names]) => (
+          {reactions.map(({ emoji, names }) => (
             <span
               key={emoji}
               title={names.join(', ')}
@@ -690,220 +560,62 @@ interface ModalProps {
 function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalProps) {
   const { t } = useTranslation('hubIdeas');
   const qc = useQueryClient();
-  const [titulo, setTitulo] = useState(editing?.titulo ?? '');
-  const [descricao, setDescricao] = useState(editing?.descricao ?? '');
-  const [links, setLinks] = useState<string[]>(editing?.links.length ? editing.links : ['']);
-  const [tipo, setTipo] = useState<'ideia' | 'solicitacao'>(editing?.tipo ?? 'ideia');
-  const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<{ titulo?: string; descricao?: string }>({});
-  // The idea this modal is editing: the existing one, or the one we just created.
-  const [current, setCurrent] = useState<HubIdeia | null>(editing);
-
-  // Audio recorded before the ideia exists: held locally (preview + discard),
-  // uploaded right after create succeeds, same single-step pattern as images.
-  const audioSupported = audioEnabled && isRecordingSupported();
-  const [pendingAudio, setPendingAudio] = useState<{
-    blob: Blob;
-    mime: string;
-    durationSeconds: number;
-    url: string;
-  } | null>(null);
-  const [rerecord, setRerecord] = useState(false);
-  const [audioPhase, setAudioPhase] = useState<RecorderPhase>('idle');
-  const pendingAudioRef = useRef(pendingAudio);
-  pendingAudioRef.current = pendingAudio;
-  useEffect(
-    () => () => {
-      if (pendingAudioRef.current) URL.revokeObjectURL(pendingAudioRef.current.url);
-    },
-    [],
-  );
-
-  function discardPendingAudio() {
-    if (pendingAudio) URL.revokeObjectURL(pendingAudio.url);
-    setPendingAudio(null);
-    setRerecord(false);
-  }
-
-  // Images picked before the ideia exists: held locally, uploaded right after
-  // the create call so saving is a single step for the client.
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const [uploadErr, setUploadErr] = useState<string | null>(null);
   const pendingInputRef = useRef<HTMLInputElement>(null);
-  const pendingPreviews = useMemo(
-    () => pendingFiles.map((f) => URL.createObjectURL(f)),
-    [pendingFiles],
-  );
-  useEffect(
-    () => () => {
-      pendingPreviews.forEach((u) => URL.revokeObjectURL(u));
+  const {
+    titulo,
+    setTitulo,
+    descricao,
+    setDescricao,
+    links,
+    setLink,
+    addLink,
+    removeLink,
+    tipo,
+    setTipo,
+    errors,
+    current,
+    audioSupported,
+    pendingAudio,
+    rerecord,
+    setRerecord,
+    keepRecording,
+    discardPendingAudio,
+    audioPhase,
+    pendingFiles,
+    pendingPreviews,
+    addPendingFiles: queuePendingFiles,
+    removePendingFile,
+    uploadErr,
+    saving,
+    save,
+    refreshCurrent,
+  } = useIdeiaForm({
+    token,
+    editing,
+    audioEnabled,
+    onListChanged: () => qc.invalidateQueries({ queryKey: ['hub-ideias', token] }),
+    onCreated: onSaved,
+    report: (m) => alert(m),
+    audioFailed: {
+      withText: t(
+        'audio.createUploadError',
+        'Ideia enviada, mas o áudio falhou. Tente de novo no card.',
+      ),
+      noContent: t(
+        'audio.createUploadErrorNoContent',
+        'Ideia enviada sem conteúdo: o áudio falhou e não há descrição. Grave de novo ou escreva uma descrição no card.',
+      ),
     },
-    [pendingPreviews],
-  );
+  });
 
   function addPendingFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setUploadErr(null);
-    setPendingFiles((prev) => [...prev, ...Array.from(files)].slice(0, MAX_IMAGES));
+    queuePendingFiles(files);
     if (pendingInputRef.current) pendingInputRef.current.value = '';
   }
 
-  /** Uploads the locally queued files against a real ideia id; returns the ones that failed. */
-  async function flushPendingFiles(ideiaId: string, existingCount: number): Promise<File[]> {
-    const failed: File[] = [];
-    for (let i = 0; i < pendingFiles.length; i++) {
-      try {
-        await uploadIdeiaImage({
-          token,
-          ideiaId,
-          file: pendingFiles[i],
-          sortOrder: existingCount + i,
-        });
-      } catch {
-        failed.push(pendingFiles[i]);
-      }
-    }
-    return failed;
-  }
-
-  // descricao alone can be empty when an audio recording (new, pending upload; or
-  // already saved on the ideia being edited) conveys the idea instead. Editing an
-  // ideia with no audio at all keeps requiring text -- there's no audio UI here.
-  // While `rerecord` is true the recorder shown is empty (the user asked to replace
-  // the take) even though `pendingAudio` still holds the OLD blob until a new one is
-  // confirmed -- that stale blob doesn't count as "has audio" here or below.
-  const audioToUpload = !rerecord ? pendingAudio : null;
-  const hasAudioAlternative = !!audioToUpload || !!current?.audio;
-
-  function validate() {
-    const e: typeof errors = {};
-    if (!titulo.trim()) e.titulo = t('modal.tituloRequired', 'Título obrigatório');
-    if (!descricao.trim() && !hasAudioAlternative) {
-      e.descricao = audioSupported
-        ? t('modal.descricaoOrAudioRequired', 'Adicione uma descrição ou grave um áudio.')
-        : t('modal.descricaoRequired', 'Descrição obrigatória');
-    }
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  }
-
   async function handleSaveText() {
-    if (!validate()) return;
-    setSaving(true);
-    const cleanLinks = links.map((l) => l.trim()).filter(Boolean);
-    try {
-      if (current) {
-        const { ideia } = await updateIdeia(token, current.id, {
-          titulo: titulo.trim(),
-          descricao: descricao.trim() || null,
-          links: cleanLinks,
-          tipo,
-        });
-        setCurrent({ ...current, ...ideia });
-        if (pendingFiles.length > 0) {
-          const failed = await flushPendingFiles(current.id, current.images.length);
-          setPendingFiles(failed);
-          setUploadErr(
-            failed.length === 0
-              ? null
-              : failed.length === 1
-                ? t(
-                    'modal.imageUploadFailedOne',
-                    '1 imagem não foi enviada. Salve novamente para tentar de novo.',
-                  )
-                : t(
-                    'modal.imageUploadFailedMany',
-                    '{{count}} imagens não foram enviadas. Salve novamente para tentar de novo.',
-                    { count: failed.length },
-                  ),
-          );
-          refreshCurrent();
-        }
-        qc.invalidateQueries({ queryKey: ['hub-ideias', token] });
-      } else {
-        const { ideia } = await createIdeia(token, {
-          titulo: titulo.trim(),
-          descricao: descricao.trim() || null,
-          links: cleanLinks,
-          tipo,
-        });
-        if (audioToUpload) {
-          try {
-            await uploadIdeiaAudio({
-              token,
-              ideiaId: ideia.id,
-              blob: audioToUpload.blob,
-              mime: audioToUpload.mime,
-              durationSeconds: audioToUpload.durationSeconds,
-              onPhase: setAudioPhase,
-            });
-          } catch (e) {
-            // The blob is gone by the time the user reads this (discarded once the
-            // modal closes below, same as the success path) -- when there's no
-            // descricao either, the ideia was just created with no content at all,
-            // so say so plainly and point at the card's own recorder (works for a
-            // no-audio ideia) rather than implying "tente de novo" replays anything.
-            alert(
-              describeAudioError(
-                e,
-                descricao.trim()
-                  ? t(
-                      'audio.createUploadError',
-                      'Ideia enviada, mas o áudio falhou. Tente de novo no card.',
-                    )
-                  : t(
-                      'audio.createUploadErrorNoContent',
-                      'Ideia enviada sem conteúdo: o áudio falhou e não há descrição. Grave de novo ou escreva uma descrição no card.',
-                    ),
-              ),
-            );
-          } finally {
-            setAudioPhase('idle');
-          }
-        }
-        // Single-step save: upload any locally queued images right after create.
-        const failed = await flushPendingFiles(ideia.id, 0);
-        qc.invalidateQueries({ queryKey: ['hub-ideias', token] });
-        if (failed.length === 0) {
-          onSaved();
-          return;
-        }
-        // Some uploads failed: switch to edit mode against the created ideia so
-        // "Salvar alterações" retries only what's left.
-        setCurrent({ ...ideia, images: [], ideia_reactions: [] } as HubIdeia);
-        setPendingFiles(failed);
-        setUploadErr(
-          failed.length === 1
-            ? t(
-                'modal.imageUploadFailedOne',
-                '1 imagem não foi enviada. Salve novamente para tentar de novo.',
-              )
-            : t(
-                'modal.imageUploadFailedMany',
-                '{{count}} imagens não foram enviadas. Salve novamente para tentar de novo.',
-                { count: failed.length },
-              ),
-        );
-        refreshCurrent();
-      }
-    } catch (err: unknown) {
-      alert((err as Error).message ?? t('modal.saveError', 'Erro ao salvar.'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function refreshCurrent() {
-    qc.invalidateQueries({ queryKey: ['hub-ideias', token] });
-    if (current) {
-      // Re-read this idea's images from the refreshed cache after invalidation.
-      fetchIdeias(token)
-        .then((d) => {
-          const fresh = d.ideias.find((x) => x.id === current.id);
-          if (fresh) setCurrent(fresh);
-        })
-        .catch(() => {});
-    }
+    await save();
   }
 
   // Rendered via a portal because the page content lives inside `.hub-fade-up`,
@@ -1047,19 +759,12 @@ function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalPro
                 <AudioRecorder
                   phase={audioPhase}
                   onRecorded={async (blob, mime, durationSeconds) => {
-                    if (pendingAudio) URL.revokeObjectURL(pendingAudio.url);
-                    setPendingAudio({
-                      blob,
-                      mime,
-                      durationSeconds,
-                      url: URL.createObjectURL(blob),
-                    });
-                    setRerecord(false);
+                    keepRecording(blob, mime, durationSeconds);
                   }}
                   hint={t('audio.recorderHint', 'Até {{duration}}.', {
                     duration: formatDuration(MAX_AUDIO_SECONDS),
                   })}
-                  {...recorderLabels(t)}
+                  {...ideiaRecorderLabels(t)}
                   sendLabel={t('audio.useThisRecording', 'Usar este áudio')}
                 />
               )}
@@ -1085,16 +790,14 @@ function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalPro
                   aria-label={t('modal.linkPlaceholder', 'https://...')}
                   className="flex-1 border hub-border rounded-lg px-3 py-2 text-sm outline-none hub-bg-card hub-txt placeholder:text-[var(--hub-tx3)] hub-focus-accent focus:ring-2"
                   value={link}
-                  onChange={(e) =>
-                    setLinks((ls) => ls.map((l, j) => (j === i ? e.target.value : l)))
-                  }
+                  onChange={(e) => setLink(i, e.target.value)}
                   placeholder={t('modal.linkPlaceholder', 'https://...')}
                 />
                 {links.length > 1 && (
                   <button
                     type="button"
                     aria-label={t('modal.removeLink', 'Remover link')}
-                    onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}
+                    onClick={() => removeLink(i)}
                     className="hub-icon-btn p-2 rounded-md hub-tx3 transition-colors"
                   >
                     <X size={14} />
@@ -1103,7 +806,7 @@ function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalPro
               </div>
             ))}
             <button
-              onClick={() => setLinks((ls) => [...ls, ''])}
+              onClick={addLink}
               className="text-xs hub-tx3 underline underline-offset-2 transition-colors"
             >
               {t('modal.addLink', '+ Adicionar outro link')}
@@ -1139,7 +842,7 @@ function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalPro
                         />
                         <button
                           type="button"
-                          onClick={() => setPendingFiles((prev) => prev.filter((_, j) => j !== i))}
+                          onClick={() => removePendingFile(i)}
                           aria-label={t('images.removeImage', 'Remover imagem')}
                           className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full hub-btn-primary opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity"
                         >
@@ -1149,7 +852,7 @@ function IdeiaModal({ token, editing, audioEnabled, onClose, onSaved }: ModalPro
                     ))}
                   </div>
                 )}
-                {pendingFiles.length < MAX_IMAGES && (
+                {pendingFiles.length < MAX_IDEIA_IMAGES && (
                   <button
                     type="button"
                     onClick={() => pendingInputRef.current?.click()}
