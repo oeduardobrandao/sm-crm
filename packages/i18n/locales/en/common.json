@@ -173,6 +173,12 @@
       "tooMany": "Too many attempts. Please wait a few minutes.",
       "genericError": "We could not continue. Please try again."
     },
+    "appBanner": {
+      "title": "Get the Mesaas Hub app",
+      "body": "Approve posts and get a notification when something needs you.",
+      "cta": "Open in the App Store",
+      "dismiss": "Dismiss"
+    },
     "staff": {
       "readOnly": "Team mode: read only.",
       "banner": "You are viewing this Hub as the team. Read only.",
