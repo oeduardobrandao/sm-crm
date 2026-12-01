@@ -26,7 +26,13 @@ const chartSkeleton = (
 function AccountLine({ account, locale }: { account: HubAccountSummary; locale: string }) {
   const { t } = useTranslation('hubHome');
   const day = (iso: string) => formatDayMonth(iso, locale);
-  const line = accountSync(account, new Date());
+  // The web line keeps its reconnect rule: any stored sync string prints, even an unparsable one.
+  const line =
+    account.state === 'needs_reconnect'
+      ? account.lastSyncedAt
+        ? ({ kind: 'last', iso: account.lastSyncedAt } as const)
+        : null
+      : accountSync(account, new Date());
   let sync: string | null = null;
   if (line?.kind === 'last') {
     sync = t('accounts.sync.last', 'Última atualização em {{date}}', { date: day(line.iso) });
