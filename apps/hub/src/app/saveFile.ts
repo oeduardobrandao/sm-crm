@@ -1,5 +1,5 @@
 import { downloadViaAnchor } from '../lib/webDownload';
-import { getHubNative } from './hubNative';
+import { getHubNative, hasHubNativeMethod } from './hubNative';
 import { isHubAppNative } from './mode';
 
 /**
@@ -24,7 +24,8 @@ export async function saveFiles(
   opts?: { web?: () => Promise<unknown> },
 ): Promise<SaveOutcome> {
   if (items.length === 0) return 'saved';
-  if (isHubAppNative()) {
+  // A shell binary without shareFiles takes the browser path, like calendar.ts.
+  if (isHubAppNative() && hasHubNativeMethod('shareFiles')) {
     const plugin = getHubNative();
     if (!plugin) throw new Error('Mesaas Hub bridge unavailable');
     // Called on the proxy, never returned or awaited as an object (it answers `then`).

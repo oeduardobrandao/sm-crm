@@ -36,6 +36,15 @@ describe('saveFiles', () => {
     await expect(saveFiles(items)).rejects.toThrow('HTTP 403');
   });
 
+  it('in a shell binary without shareFiles takes the browser path', async () => {
+    installHubShell({ openUrl: vi.fn() });
+    const web = vi.fn().mockResolvedValue(undefined);
+    await expect(saveFiles(items, { web })).resolves.toBe('saved');
+    expect(web).toHaveBeenCalledTimes(1);
+    await expect(saveFiles(items)).resolves.toBe('saved');
+    expect(anchor).toHaveBeenCalledTimes(2);
+  });
+
   it('outside the shell runs opts.web when given', async () => {
     const web = vi.fn().mockResolvedValue(undefined);
     await expect(saveFiles(items, { web })).resolves.toBe('saved');
