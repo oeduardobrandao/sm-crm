@@ -638,9 +638,9 @@ begin
   end loop;
 
   -- the right code verifies after the re-issues
-  v_res := pg_temp.svc(format('select public.hub_app_login_verify(%L, %L, %L)', 'review@example.test', '123456', repeat('7', 64)));
+  v_res := pg_temp.svc(format('select public.hub_app_login_verify(%L, %L, %L)', 'review@example.test', '123456', repeat('6', 64)));
   assert (v_res::jsonb ->> 'ok') = 'true', 'review: right code after re-issue refused: ' || v_res;
-  assert exists (select 1 from hub_sessions where token_hash = repeat('7', 64) and email = 'review@example.test'),
+  assert exists (select 1 from hub_sessions where token_hash = repeat('6', 64) and email = 'review@example.test'),
     'review: session row missing';
 
   -- 20 wrong attempts spread over re-issues of the same value (5 issues x 4 wrong) cap the email
