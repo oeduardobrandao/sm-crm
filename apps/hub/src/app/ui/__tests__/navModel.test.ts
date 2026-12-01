@@ -47,7 +47,7 @@ describe('routeInfo', () => {
     ['paginas', { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'mais' }],
     [
       'paginas/7',
-      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'mais' },
+      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'paginas' },
     ],
     [
       'briefing',

@@ -77,4 +77,17 @@ describe('hub-app.css', () => {
       }
     }
   });
+
+  // On wide screens the conversation sits in the 680px column; the fixed composer must too.
+  it('caps the fixed Mensagens composer to the 680px content column', () => {
+    const decls = rules
+      .filter((r) => r.selectors.includes('html[data-hub-app] .hub-app-composer'))
+      .flatMap((r) => r.nodes.filter((n): n is postcss.Declaration => n.type === 'decl'));
+    const value = (prop: string) => decls.find((d) => d.prop === prop)?.value;
+    expect(value('position')).toBe('fixed');
+    expect(value('left')).toBe('0');
+    expect(value('right')).toBe('0');
+    expect(value('max-width')).toBe('680px');
+    expect(value('margin-inline')).toBe('auto');
+  });
 });
