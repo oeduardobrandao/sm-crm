@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -77,6 +78,22 @@ describe('apps/mobile-hub native plugin', () => {
   it('exposes exactly the eight staff methods', () => {
     const names = [...swift().matchAll(/CAPPluginMethod\(name: "(\w+)"/g)].map((m) => m[1]);
     expect(names).toEqual(STAFF_METHODS);
+  });
+
+  it('registers exactly the methods of the HubNativePlugin interface (app/hubNative.ts)', () => {
+    const file = path.join(ROOT, 'apps/hub/src/app/hubNative.ts');
+    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const iface = sf.statements.find(
+      (st): st is ts.InterfaceDeclaration =>
+        ts.isInterfaceDeclaration(st) && st.name.text === 'HubNativePlugin',
+    );
+    expect(iface).toBeDefined();
+    const tsNames = (iface?.members ?? [])
+      .filter((m) => ts.isMethodSignature(m) || ts.isPropertySignature(m))
+      .map((m) => (m.name && ts.isIdentifier(m.name) ? m.name.text : '?'));
+    expect(tsNames.length).toBeGreaterThan(0);
+    const swiftNames = [...swift().matchAll(/CAPPluginMethod\(name: "(\w+)"/g)].map((m) => m[1]);
+    expect([...swiftNames].sort()).toEqual([...tsNames].sort());
   });
 
   it('wipes the Keychain after an install, in load()', () => {
