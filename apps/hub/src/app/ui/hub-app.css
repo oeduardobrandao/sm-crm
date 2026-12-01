@@ -77,6 +77,13 @@ html[data-hub-app][data-theme='dark'] {
 }
 
 /* ---- Shell ---- */
+/* The CRM globals pin #root to overflow-x: hidden, which makes #root the scroll container
+   that sticky bars stick to; #root never scrolls (body does, see scroller.ts), so the nav bar
+   would scroll away. clip cuts the overflow without creating a scroll container, so sticky
+   pins to body. iOS 16+ (older WebKit ignores clip and sticky stays unpinned there). */
+html[data-hub-app] #root {
+  overflow-x: clip !important;
+}
 html[data-hub-app] .hub-app-shell {
   display: flex;
   flex-direction: column;
@@ -828,4 +835,409 @@ html[data-hub-app][data-theme='dark'] .hub-app-linha__status--ok {
 }
 html[data-hub-app][data-theme='dark'] .hub-app-linha__status--fix {
   color: #f5a342;
+}
+
+/* ---- Postagens (grid) and Mensagens (chat), PR 5 ---- */
+html[data-hub-app] .hub-app-posts__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0 10px;
+}
+html[data-hub-app] .hub-app-posts__filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-posts__count {
+  font-size: 13px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-stories {
+  display: flex;
+  gap: 14px;
+  /* Bleeds past main's 16px gutter so it scrolls edge to edge; the first ring aligns with the title. */
+  margin-inline: -16px;
+  padding: 0 16px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html[data-hub-app] .hub-app-stories::-webkit-scrollbar {
+  display: none;
+}
+html[data-hub-app] .hub-app-stories__item {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-stories__ring {
+  display: block;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 2px;
+  box-sizing: border-box;
+  background: var(--phone-bg);
+  border: 2px solid var(--hub-app-tint, #ffbf30);
+  overflow: hidden;
+}
+html[data-hub-app] .hub-app-stories__ring img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+html[data-hub-app] .hub-app-stories__dot {
+  position: absolute;
+  top: 44px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--phone-bg);
+  box-sizing: border-box;
+}
+html[data-hub-app] .hub-app-stories__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--phone-label-secondary);
+}
+/* Bleeds to the screen edges: the negative margin is main's flat 16px gutter. */
+html[data-hub-app] .hub-app-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin-inline: -16px;
+}
+html[data-hub-app] .hub-app-gridtile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-gridtile__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-hub-app] .hub-app-gridtile__dot {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  /* Ring keeps the dot readable on any cover, light or dark. */
+  box-shadow: 0 0 0 2px var(--phone-cell);
+}
+html[data-hub-app] .hub-app-gridtile__glyph {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+}
+html[data-hub-app] .hub-app-gridtile__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  padding: 10px 10px 24px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--phone-label);
+}
+html[data-hub-app] .hub-app-gridtile--removed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-gridtile--removed .hub-app-gridtile__text {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  padding: 0 10px;
+  text-align: center;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-gridtile__note {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-posts__empty {
+  margin: 24px 0;
+  color: var(--phone-label-secondary);
+  font-size: 15px;
+}
+
+html[data-hub-app] .hub-app-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* No inline gutter: the shell's main already pads 16px. */
+  padding: 8px 0 12px;
+}
+html[data-hub-app] .hub-app-chat__day {
+  align-self: center;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-chat__event {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 90%;
+  margin: 4px 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-chat__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 82%;
+}
+html[data-hub-app] .hub-app-chat__row--mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+html[data-hub-app] .hub-app-chat__author {
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-chat__bubble {
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  font-size: 16px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-chat__bubble--mine {
+  background: var(--hub-app-tint, #12151a);
+  color: var(--hub-app-on-tint, #ffffff);
+}
+html[data-hub-app] .hub-app-chat__note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  opacity: 0.8;
+}
+html[data-hub-app] .hub-app-chat__meta {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-chat__reply {
+  position: relative;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--phone-label);
+  cursor: pointer;
+  z-index: 1;
+}
+/* 44pt tap target around the small text button, without growing the meta line. It grows only
+   upward, over the bubble (not interactive), so it never reaches the next row's post chip. */
+html[data-hub-app] .hub-app-chat__reply::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translateX(-50%);
+}
+/* Tap target: a 44px tall link around the small visual pill (the pill clips its text). The
+   negative margin keeps the row's spacing; position: relative keeps the overlap tappable. */
+html[data-hub-app] .hub-app-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 44px;
+  margin-block: -11px;
+  text-decoration: none;
+}
+html[data-hub-app] .hub-app-chip__pill {
+  display: block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-hub-app] .hub-app-composer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--hub-app-kb, 0px);
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 8px;
+  box-sizing: border-box;
+  padding: 8px max(var(--phone-gutter, 16px), env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(var(--phone-gutter, 16px), env(safe-area-inset-left));
+  background: var(--phone-bg);
+  border-top: 0.5px solid var(--phone-separator);
+}
+html[data-hub-app] .hub-app-composer__reply {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-composer__field {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: calc(5 * 1.35em + 16px);
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--phone-separator);
+  border-radius: 18px;
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  resize: none;
+  overflow-y: auto;
+}
+html[data-hub-app] .hub-app-composer__send {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hub-app-tint, #12151a);
+  color: var(--hub-app-on-tint, #ffffff);
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-composer__send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+html[data-hub-app] .hub-app-chat__older {
+  align-self: center;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--phone-label-secondary);
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-chat__older:disabled {
+  cursor: default;
+}
+html[data-hub-app] .hub-app-chat__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 32px 0;
+  font-size: 15px;
+  text-align: center;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-chat__state p {
+  margin: 0;
+}
+html[data-hub-app] .hub-app-composer__cancel {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 44px tap target, laid out as the 28px icon button it looks like. */
+  width: 44px;
+  height: 44px;
+  margin: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--phone-label-secondary);
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-composer__error {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--phone-destructive);
+}
+/* The fixed composer's room at the end of the list (field + reply line + safe area). */
+html[data-hub-app] .hub-app-composer-spacer {
+  height: var(--hub-app-composer-h, calc(56px + env(safe-area-inset-bottom, 0px)));
 }

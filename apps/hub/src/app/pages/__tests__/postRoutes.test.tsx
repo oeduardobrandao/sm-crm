@@ -6,7 +6,7 @@ vi.mock('../PostAppPage', () => ({
   PostAppPage: ({ parent }: { parent: string }) => <div>Post screen under {parent}</div>,
 }));
 vi.mock('../AprovacoesAppPage', () => ({ AprovacoesAppPage: () => <div>Aprovações list</div> }));
-vi.mock('../../../pages/PostagensPage', () => ({ PostagensPage: () => <div>Web Postagens</div> }));
+vi.mock('../PostagensAppPage', () => ({ PostagensAppPage: () => <div>Postagens list</div> }));
 
 import { AprovacoesRoute } from '../AprovacoesRoute';
 import { PostagensRoute } from '../PostagensRoute';
@@ -37,8 +37,8 @@ describe('post routes in app mode', () => {
     at('/w/hub/t/postagens/abc');
     expect(screen.getByText('Post screen under postagens')).toBeInTheDocument();
   });
-  it('postagens without an id is the web page', async () => {
+  it('postagens without an id is the native list', () => {
     at('/w/hub/t/postagens');
-    expect(await screen.findByText('Web Postagens')).toBeInTheDocument();
+    expect(screen.getByText('Postagens list')).toBeInTheDocument();
   });
 });

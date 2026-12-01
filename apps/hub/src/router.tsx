@@ -89,7 +89,10 @@ export const router = createBrowserRouter([
       },
       {
         path: 'mensagens',
-        lazy: async () => ({ Component: (await import('./pages/MensagensPage')).MensagensPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/MensagensAppPage')).MensagensAppPage }
+            : { Component: (await import('./pages/MensagensPage')).MensagensPage },
       },
       {
         // App only: outside app mode the page redirects to the Hub home.

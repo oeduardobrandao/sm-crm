@@ -27,7 +27,7 @@ const MAIS_SECTIONS: Record<string, string> = {
   paginas: 'hubApp:nav.paginas',
 };
 
-const TAB_ROOT_SEGMENTS: AppTab[] = ['aprovacoes', 'postagens', 'mensagens', 'mais'];
+const TAB_ROOT_SEGMENTS: AppTab[] = ['aprovacoes', 'postagens', 'mais'];
 
 function tabRoot(tab: AppTab): RouteInfo {
   return { tab, isTabRoot: true, titleKey: `hubApp:tabs.${tab}`, parent: '' };
@@ -40,6 +40,11 @@ export function routeInfo(subpath: string): RouteInfo {
   if (!first) return tabRoot('inicio');
   if ((first === 'aprovacoes' || first === 'postagens') && second) {
     return { tab: first, isTabRoot: false, titleKey: 'hubApp:nav.post', parent: first };
+  }
+  // Mensagens hides the tab bar, so it is a pushed screen with a back to Início (a tab root
+  // there would draw the workspace header with no way out). The tab bar still shows it.
+  if (first === 'mensagens') {
+    return { tab: 'mensagens', isTabRoot: false, titleKey: 'hubApp:tabs.mensagens', parent: '' };
   }
   if ((TAB_ROOT_SEGMENTS as string[]).includes(first)) return tabRoot(first as AppTab);
   const maisKey = MAIS_SECTIONS[first];

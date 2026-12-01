@@ -188,5 +188,29 @@
   "material": {
     "send": "Send material",
     "view": "View request"
+  },
+  "posts": {
+    "filters": "Filters",
+    "filtersActive_one": "Filters ({{count}})",
+    "filtersActive_other": "Filters ({{count}})",
+    "count_zero": "{{count}} posts",
+    "count_one": "{{count}} post",
+    "count_other": "{{count}} posts",
+    "filterStatus": "Status",
+    "filterMedia": "Media",
+    "filterMonth": "Month",
+    "chipCount": "{{label}} ({{count}})",
+    "openTile": "Open {{title}}, {{status}}",
+    "mediaRemoved": "Media removed",
+    "stories": "Stories",
+    "retry": "Try again"
+  },
+  "messages": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "composerLabel": "Message",
+    "send": "Send",
+    "sendFailed": "Could not send the message. Try again.",
+    "retry": "Try again"
   }
 }

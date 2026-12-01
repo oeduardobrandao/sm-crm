@@ -66,9 +66,10 @@ describe('routeInfo', () => {
       'relatorios/2026-10',
       { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.relatorios', parent: 'mais' },
     ],
+    // A pushed screen (the tab bar is hidden there): back to Início.
     [
       'mensagens',
-      { tab: 'mensagens', isTabRoot: true, titleKey: 'hubApp:tabs.mensagens', parent: '' },
+      { tab: 'mensagens', isTabRoot: false, titleKey: 'hubApp:tabs.mensagens', parent: '' },
     ],
     ['mais', { tab: 'mais', isTabRoot: true, titleKey: 'hubApp:tabs.mais', parent: '' }],
   ];

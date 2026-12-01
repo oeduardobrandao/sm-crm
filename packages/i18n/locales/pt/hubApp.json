@@ -188,5 +188,29 @@
   "material": {
     "send": "Enviar material",
     "view": "Ver pedido"
+  },
+  "posts": {
+    "filters": "Filtros",
+    "filtersActive_one": "Filtros ({{count}})",
+    "filtersActive_other": "Filtros ({{count}})",
+    "count_zero": "{{count}} posts",
+    "count_one": "{{count}} post",
+    "count_other": "{{count}} posts",
+    "filterStatus": "Status",
+    "filterMedia": "Mídia",
+    "filterMonth": "Mês",
+    "chipCount": "{{label}} ({{count}})",
+    "openTile": "Abrir {{title}}, {{status}}",
+    "mediaRemoved": "Mídia removida",
+    "stories": "Stories",
+    "retry": "Tentar novamente"
+  },
+  "messages": {
+    "today": "Hoje",
+    "yesterday": "Ontem",
+    "composerLabel": "Mensagem",
+    "send": "Enviar",
+    "sendFailed": "Não foi possível enviar a mensagem. Tente de novo.",
+    "retry": "Tentar novamente"
   }
 }

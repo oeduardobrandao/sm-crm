@@ -27,6 +27,8 @@ vi.mock('../pages/InicioPage', () => ({ InicioPage: m.app('InicioPage') }));
 vi.mock('../pages/AprovacoesAppPage', () => ({ AprovacoesAppPage: m.app('AprovacoesAppPage') }));
 vi.mock('../pages/PostAppPage', () => ({ PostAppPage: m.app('PostAppPage') }));
 vi.mock('../pages/MaisPage', () => ({ MaisPage: m.app('MaisPage') }));
+vi.mock('../pages/PostagensAppPage', () => ({ PostagensAppPage: m.app('PostagensAppPage') }));
+vi.mock('../pages/MensagensAppPage', () => ({ MensagensAppPage: m.app('MensagensAppPage') }));
 
 import { router } from '../../router';
 import { HUB_APP_FLAG_KEY, resetAppModeForTests } from '../mode';
@@ -61,9 +63,9 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 
 // Routes that still mount a web page in app mode. A later PR may only REMOVE entries.
 // The Linha editorial and Material segments of Aprovações are native since PR 4b; they are not
-// routes, so aprovacoesNativeSegments.test.tsx guards them instead.
+// routes, so aprovacoesNativeSegments.test.tsx guards them instead. Postagens (list) and Mensagens
+// are native since PR 5; postagensMensagensNative.test.tsx guards their content.
 const STILL_WEB = [
-  'postagens/:postId? (list)',
   'agenda',
   'marca',
   'paginas',
@@ -73,7 +75,6 @@ const STILL_WEB = [
   'relatorios',
   'relatorios/doc/:docId',
   'relatorios/:month',
-  'mensagens',
 ];
 // Only exists in app mode (outside it the page redirects to the Hub home).
 const APP_ONLY = ['mais'];
@@ -130,7 +131,9 @@ describe('which module each Hub route mounts', () => {
     ['(index)', 'app:InicioPage'],
     ['aprovacoes/:postId? (list)', 'app:AprovacoesAppPage'],
     ['aprovacoes/:postId? (post)', 'app:PostAppPage'],
+    ['postagens/:postId? (list)', 'app:PostagensAppPage'],
     ['postagens/:postId? (post)', 'app:PostAppPage'],
+    ['mensagens', 'app:MensagensAppPage'],
   ])('app mode: %s mounts %s', async (label, expected) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     expect(await mountedMarker(CASES.find((c) => c.label === label)!)).toBe(expected);

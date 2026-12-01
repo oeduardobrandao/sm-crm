@@ -56,4 +56,25 @@ describe('hub-app.css', () => {
       }
     }
   });
+
+  // The inherited CRM globals pin #root to overflow-x: hidden, which turns #root into the
+  // container sticky bars stick to (it never scrolls; body does), so the nav bar scrolled away.
+  it('clips #root instead of hiding its overflow, so the sticky nav bar pins', () => {
+    const decls = rules
+      .filter((r) => r.selectors.includes('html[data-hub-app] #root'))
+      .flatMap((r) => r.nodes.filter((n): n is postcss.Declaration => n.type === 'decl'));
+    const clip = decls.find((d) => d.prop === 'overflow-x');
+    expect(clip?.value).toBe('clip');
+    expect(clip?.important).toBe(true);
+    // body stays the scroller: no app rule changes html/body height or overflow.
+    for (const r of rules) {
+      for (const sel of r.selectors) {
+        expect(
+          /^html\[data-hub-app\](\s+body)?$/.test(sel) &&
+            r.nodes.some((n) => n.type === 'decl' && /^(height|overflow)/.test(n.prop)),
+          sel,
+        ).toBe(false);
+      }
+    }
+  });
 });
