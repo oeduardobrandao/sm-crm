@@ -1,6 +1,6 @@
 import { hubPathOf } from '../../lib/accountHubs';
 import type { HubAccountHubs } from '../../types';
-import { HUB_APP_ENTRY_PATH } from '../mode';
+import { HUB_APP_ENTRY_PATH, holdPushTap } from '../mode';
 
 // A tap on a Mesaas Hub push (hub-push-cron payload `{ cliente_id, path, event_id }`). The tap
 // is parked in sessionStorage before routing: with a deploy pending, the silent update turns the
@@ -162,4 +162,35 @@ function clearParkedTapIf(t: PushTap): void {
     // Unreadable entry: clearing it is the safe side.
   }
   clearParkedTap();
+}
+
+export interface TapRouterDeps extends Omit<PushTapDeps, 'navigate'> {
+  /** May return the router's navigation promise: the tap is held until it settles. */
+  navigate(to: string, state?: unknown): unknown;
+}
+
+/**
+ * Routes taps as they come (received or parked). Each tap holds the push-tap signal from the
+ * moment it is handed over (synchronously, before any await) until its navigation settles, or
+ * PUSH_TAP_HOLD_MS after the navigate was issued, so Seus Hubs never auto-skips over it. A newer
+ * tap supersedes an older one still looking up its Hub: the older one skips its navigate (a
+ * detached parked tap that resolves late, back online, never pulls the person away).
+ */
+export function createTapRouter(deps: TapRouterDeps): (t: PushTap) => Promise<void> {
+  let latest = 0;
+  return (t) => {
+    const hold = holdPushTap();
+    const id = (latest += 1);
+    let settled: unknown;
+    const routed = routePushTap(t, {
+      getSession: deps.getSession,
+      hubs: deps.hubs,
+      navigate(to, state) {
+        if (id !== latest) return;
+        hold.issued();
+        settled = state === undefined ? deps.navigate(to) : deps.navigate(to, state);
+      },
+    });
+    return routed.then(() => Promise.resolve(settled)).then(hold.release, hold.release);
+  };
 }

@@ -207,13 +207,34 @@ describe('signOutApp', () => {
     expect(push.savePendingLogout).not.toHaveBeenCalled();
   });
 
-  it('shell: repeat taps while in flight are ignored', async () => {
+  it('shell: a second call while in flight sends nothing new; its after runs when the first finishes', async () => {
     mode.native = true;
-    const second = vi.fn();
+    const second = vi.fn(() => events.push('after2'));
     const done = signOutAsync('sess');
     signOutApp('sess', second);
-    await done;
     expect(second).not.toHaveBeenCalled();
+    await done;
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(events.slice(-3)).toEqual(['clear', 'after', 'after2']);
     expect(api.logoutHub).toHaveBeenCalledTimes(1);
+    expect(api.unregisterPushDevice).toHaveBeenCalledTimes(1);
+  });
+
+  it('shell: a queued after also runs at the 4 s deadline, and a throwing one never blocks it', async () => {
+    vi.useFakeTimers();
+    mode.native = true;
+    api.logoutHub.mockImplementationOnce(never);
+    const first = vi.fn(() => {
+      throw new Error('boom');
+    });
+    const second = vi.fn();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    signOutApp('sess', first);
+    signOutApp('sess', second);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(api.logoutHub).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 });

@@ -5,13 +5,7 @@ import type { HubAccountHubs } from '../../types';
 import { getAppSession, subscribeAppSession } from '../appSession';
 import { attachPushListeners, clearPendingLogout, readPendingLogout, syncPush } from './push';
 import { pushDepsFor } from './pushDeps';
-import {
-  parkPushTap,
-  parsePushTap,
-  readParkedTap,
-  routePushTap,
-  type PushTapDeps,
-} from './pushTap';
+import { createTapRouter, parkPushTap, parsePushTap, readParkedTap } from './pushTap';
 
 // The Hub shell's boot, after the first render (main.tsx, only inside `isHubAppNative()`):
 // pending-logout retry, a tap parked across a reload, the push listeners, one push sync and a
@@ -19,8 +13,11 @@ import {
 
 export interface NativeShellDeps {
   queryClient: QueryClient;
-  /** A PUSH navigation (the shell's back target must work), not the replace of queries.ts. */
-  navigate: (to: string, state?: unknown) => void;
+  /**
+   * A PUSH navigation (the shell's back target must work), not the replace of queries.ts. May
+   * return the router's promise: the tap holds Seus Hubs' auto-skip until it settles.
+   */
+  navigate: (to: string, state?: unknown) => unknown;
 }
 
 const ACCOUNT_HUBS_KEY = ['hub-account-hubs'] as const;
@@ -52,7 +49,7 @@ export async function startNativeShell(deps: NativeShellDeps): Promise<void> {
 
   const pushDeps = pushDepsFor(queryClient);
 
-  const tapDeps: PushTapDeps = {
+  const routeTap = createTapRouter({
     getSession: getAppSession,
     async hubs(fresh) {
       if (fresh) return queryClient.fetchQuery({ ...hubAccountHubsQuery(), staleTime: 0 });
@@ -61,15 +58,17 @@ export async function startNativeShell(deps: NativeShellDeps): Promise<void> {
       return cached;
     },
     navigate,
-  };
+  });
 
   // 1. Fired, not awaited: it never throws and must not hold the rest.
   void retryPendingLogout();
 
-  // 2. A tap a page caught right before a silent-update reload.
+  // 2. A tap a page caught right before a silent-update reload. Started, not awaited: offline its
+  // fresh Hubs fetch pauses, and the listeners, registration and sync must not wait on it. The
+  // park clear is identity-guarded and a newer tap supersedes this one (createTapRouter).
   try {
     const parked = readParkedTap(Date.now());
-    if (parked) await routePushTap(parked, tapDeps);
+    if (parked) void routeTap(parked);
   } catch (error) {
     warn('parked tap failed', error);
   }
@@ -80,7 +79,7 @@ export async function startNativeShell(deps: NativeShellDeps): Promise<void> {
       const tap = parsePushTap(data, Date.now());
       if (!tap) return;
       parkPushTap(tap);
-      void routePushTap(tap, tapDeps);
+      void routeTap(tap);
     }, pushDeps);
   } catch (error) {
     warn('listeners failed', error);

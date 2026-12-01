@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
@@ -24,6 +24,8 @@ export function AppEntryPage() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const signingOut = useRef(false);
 
   // The entry screens are neutral: no agency tint until a Hub is opened.
   useEffect(() => {
@@ -74,7 +76,14 @@ export function AppEntryPage() {
   }
 
   function signOut() {
+    // In the shell signOutApp calls back at most 4 s after the tap: meanwhile "Sair" reads
+    // "Saindo…" and ignores taps, as in Ajustes. In the browser the callback is immediate.
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setLeaving(true);
     signOutApp(session, () => {
+      signingOut.current = false;
+      setLeaving(false);
       queryClient.removeQueries();
       setSession(null);
       setEmail('');
@@ -94,7 +103,7 @@ export function AppEntryPage() {
         </div>
       );
     } else if (hubs.data) {
-      body = <SeusHubs data={hubs.data} onSignOut={signOut} />;
+      body = <SeusHubs data={hubs.data} onSignOut={signOut} signingOut={leaving} />;
     } else {
       body = (
         <p

@@ -139,7 +139,7 @@ async function boot() {
       .then((m) =>
         m.startNativeShell({
           queryClient,
-          navigate: (to, state) => void router.navigate(to, { state }),
+          navigate: (to, state) => router.navigate(to, { state }),
         }),
       )
       .catch((error: unknown) => {

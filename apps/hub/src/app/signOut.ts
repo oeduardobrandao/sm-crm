@@ -18,8 +18,11 @@ import { isHubAppNative } from './mode';
 const DEADLINE_MS = 4_000;
 
 // Module-global on purpose: a second sign-out (another site, a repeat tap) while one is in flight
-// is dropped. The first caller's after() still clears, and the session is cleared for everyone.
+// sends nothing of its own. Its after() is queued and runs, in call order, right after the first
+// caller's, when the in-flight sign-out finishes (deadline included), so no screen is left on
+// "Saindo…".
 let inFlight = false;
+let queuedAfters: (() => void)[] = [];
 
 function warn(message: string, error?: unknown): void {
   console.warn(`[hub-signout] ${message}`, error);
@@ -71,10 +74,14 @@ async function nativeSignOut(session: string | null, after: () => void): Promise
     } catch (error) {
       warn('clear failed', error);
     }
-    try {
-      after();
-    } catch (error) {
-      warn('after failed', error);
+    const afters = [after, ...queuedAfters];
+    queuedAfters = [];
+    for (const fn of afters) {
+      try {
+        fn();
+      } catch (error) {
+        warn('after failed', error);
+      }
     }
   };
   const timer = setTimeout(finish, DEADLINE_MS);
@@ -139,11 +146,15 @@ export function signOutApp(session: string | null, after: () => void): void {
     after();
     return;
   }
-  if (inFlight) return;
+  if (inFlight) {
+    queuedAfters.push(after);
+    return;
+  }
   inFlight = true;
   void nativeSignOut(session, after);
 }
 
 export function resetSignOutForTests(): void {
   inFlight = false;
+  queuedAfters = [];
 }

@@ -169,6 +169,40 @@ describe('startNativeShell', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
+  it('a parked tap whose Hubs fetch never settles (offline) does not stall the boot', async () => {
+    keychain.set(KEYCHAIN_SESSION, 'sess');
+    keychain.set(KEYCHAIN_PUSH_TOKEN, 'T');
+    // Cached list without cliente 99: the parked tap falls to the fresh fetch, which hangs.
+    queryClient.setQueryData(['hub-account-hubs'], hubs());
+    api.fetchAccountHubs.mockReturnValue(new Promise(() => {}));
+    tap.parkPushTap({ clienteId: 99, path: '', at: Date.now() });
+    await session.loadAppSession();
+    void boot.startNativeShell({ queryClient, navigate });
+    await flush();
+    expect(events).toContain('listen:pushNotificationActionPerformed');
+    expect(api.registerPushDevice).toHaveBeenCalledWith('sess', expect.anything());
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('a received tap holds the push-tap signal until its navigation settles', async () => {
+    keychain.set(KEYCHAIN_SESSION, 'sess');
+    queryClient.setQueryData(['hub-account-hubs'], hubs());
+    let settle!: () => void;
+    navigate.mockImplementation(() => new Promise<void>((r) => (settle = r)));
+    await start();
+    const mode = await import('../../mode');
+    listeners.get('pushNotificationActionPerformed')!({
+      notification: { data: { cliente_id: '7', path: 'aprovacoes/12' } },
+    });
+    expect(mode.isPushTapInProgress()).toBe(true);
+    await flush();
+    expect(navigate).toHaveBeenCalledWith(`/agencia/hub/${TOKEN}/aprovacoes/12`);
+    expect(mode.isPushTapInProgress()).toBe(true);
+    settle();
+    await flush();
+    expect(mode.isPushTapInProgress()).toBe(false);
+  });
+
   it('a tap parks, routes as a push and clears', async () => {
     keychain.set(KEYCHAIN_SESSION, 'sess');
     queryClient.setQueryData(['hub-account-hubs'], hubs());
