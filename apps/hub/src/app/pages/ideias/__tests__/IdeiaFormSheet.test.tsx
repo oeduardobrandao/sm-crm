@@ -344,6 +344,23 @@ describe('IdeiaFormSheet, create', () => {
     expect(within(sheet()).getByRole('button', { name: 'Adicionar imagem' })).toBeInTheDocument();
   });
 
+  it('after a partial create, the images that did upload count toward the cap of 10', async () => {
+    mImage.mockImplementation(async (args) => {
+      if (args.file.name !== 'a.png') throw new Error('falhou');
+      return {} as never;
+    });
+    renderSheet();
+    fill('T', 'D');
+    pickImages([png('a.png'), png('b.png'), png('c.png')]);
+    click('Enviar');
+    await within(sheet()).findByRole('alert');
+    // 1 uploaded + 2 failed (still pending): 7 more fit.
+    expect(removeImageButtons()).toHaveLength(2);
+    pickImages(Array.from({ length: 9 }, (_, i) => png(`n${i}.png`)));
+    expect(removeImageButtons()).toHaveLength(9);
+    expect(within(sheet()).queryByRole('button', { name: 'Adicionar imagem' })).toBeNull();
+  });
+
   it('editing counts the saved images toward the cap of 10', () => {
     const images: IdeiaImage[] = Array.from({ length: 8 }, (_, i) => ({
       id: i,
@@ -510,7 +527,7 @@ describe('IdeiaFormSheet, edit', () => {
       'https://example.com',
     );
     expect(within(sheet()).queryByText(/fake-recorder/)).toBeNull();
-    expect(within(sheet()).queryByText('Áudio')).toBeNull();
+    expect(within(sheet()).queryByText(/^Áudio/)).toBeNull();
     expect(within(sheet()).getByRole('button', { name: 'Concluir' })).toBeInTheDocument();
 
     type('Título', 'Bastidores 2');

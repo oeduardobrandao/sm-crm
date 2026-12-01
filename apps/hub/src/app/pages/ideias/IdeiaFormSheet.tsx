@@ -114,6 +114,18 @@ function IdeiaFormBody({ open, onOpenChange, editing }: Props) {
     }
   }, [form.uploadErr, partialSaves]);
 
+  // After a partial save, `form.current.images` lags (the hook sets it to [] after a create
+  // and only refreshes it in edit mode), so count what did upload this open ourselves: the
+  // files picked for that save minus the ones still pending (the failures).
+  const pickedForSave = useRef(0);
+  const [uploadedThisOpen, setUploadedThisOpen] = useState(0);
+  useEffect(() => {
+    if (partialSaves === 0) return;
+    setUploadedThisOpen((n) => n + pickedForSave.current - form.pendingFiles.length);
+    // Only once per partial save, reading the pending queue the save left behind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partialSaves]);
+
   function close() {
     if (afterPartial) void invalidateList();
     onOpenChange(false);
@@ -128,6 +140,7 @@ function IdeiaFormBody({ open, onOpenChange, editing }: Props) {
   async function submit() {
     if (form.saving) return;
     const snapshot = fields;
+    pickedForSave.current = form.pendingFiles.length;
     const outcome = await form.save();
     if (outcome === 'created') {
       toast.success(ta('ideias.created', 'Ideia enviada.'));
@@ -145,7 +158,10 @@ function IdeiaFormBody({ open, onOpenChange, editing }: Props) {
   const tipo = form.tipo;
   const isEdit = !!(editing || form.current);
   const title = isEdit ? t(`tipo.${tipo}.editar`) : t(`tipo.${tipo}.novo`);
-  const savedImages = form.current?.images.length ?? 0;
+  const savedImages = Math.max(
+    form.current?.images.length ?? 0,
+    (editing?.images.length ?? 0) + uploadedThisOpen,
+  );
   const room = MAX_IDEIA_IMAGES - savedImages - form.pendingFiles.length;
 
   function pickFiles(files: FileList | null) {
