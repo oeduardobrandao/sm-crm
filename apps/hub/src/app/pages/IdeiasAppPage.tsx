@@ -113,7 +113,7 @@ function rowSubtitle(ideia: HubIdeia, t: TFunction<'hubIdeas'>, ta: TFunction<'h
   if (ideia.origem === 'agencia') meta.push(t('card.agencySuggestion', 'Sugestão da agência'));
   if (ideia.images.length > 0) {
     meta.push(
-      ta('ideias.imageCount', {
+      ta('ideias.imagesCount', {
         count: ideia.images.length,
         defaultValue_one: '{{count}} imagem',
         defaultValue_other: '{{count}} imagens',
