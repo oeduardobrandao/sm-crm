@@ -45,6 +45,7 @@ import {
   tokenFingerprint,
 } from '../lib/hubSession';
 import { setStaffMode } from '../lib/staffMode';
+import { AppStoreBanner } from './AppStoreBanner';
 import { StaffBanner, STAFF_BANNER_MIN_HEIGHT } from './StaffBanner';
 import {
   markStaffSessionEnded,
@@ -853,6 +854,7 @@ function HubShellWeb() {
             </>
           )}
           <div className="mx-auto w-full max-w-5xl px-5 sm:px-8 py-8 sm:py-12 pb-28 md:pb-16">
+            <AppStoreBanner />
             <Outlet />
             {!effectiveHideBranding && <PoweredByMesaas />}
           </div>
