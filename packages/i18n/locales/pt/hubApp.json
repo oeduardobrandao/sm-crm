@@ -325,5 +325,13 @@
     "offTitle": "Avisos desligados neste aparelho",
     "offEnable": "Ativar",
     "offSettings": "Abrir Ajustes"
+  },
+  "save": {
+    "preparing": "Preparando…",
+    "failed": "Não foi possível baixar agora. Tente de novo."
+  },
+  "calendar": {
+    "denied": "Permita o acesso ao Calendário nos Ajustes do aparelho.",
+    "failed": "Não foi possível adicionar ao calendário."
   }
 }

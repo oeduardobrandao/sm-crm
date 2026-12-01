@@ -7,6 +7,7 @@ import { itemHasClientComment, itemNotes } from '../../../lib/linhaView';
 import { sanitizeExternalUrl } from '../../../lib/security';
 import { formatColumnValue } from '../../../pages/aprovacoes/linhaFormat';
 import { toastActionError } from './LinhaDecisionBar';
+import { externalLinkProps } from '../../externalLink';
 import type { HubLinha, HubLinhaColuna, HubLinhaItem, HubLinhaResposta } from '../../../types';
 
 type ComposeMode = 'comentario' | 'ajuste';
@@ -35,7 +36,7 @@ function ExtraValue({ coluna, text }: { coluna: HubLinhaColuna; text: string }) 
   const href = coluna.tipo === 'url' ? sanitizeExternalUrl(text) : '#';
   if (href === '#') return <>{text}</>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="break-all underline">
+    <a {...externalLinkProps(href)} className="break-all underline">
       {text}
     </a>
   );

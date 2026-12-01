@@ -325,5 +325,13 @@
     "offTitle": "Alerts are off on this device",
     "offEnable": "Turn on",
     "offSettings": "Open Settings"
+  },
+  "save": {
+    "preparing": "Preparing…",
+    "failed": "Could not download right now. Try again."
+  },
+  "calendar": {
+    "denied": "Allow Calendar access in the device's Settings.",
+    "failed": "Could not add to the calendar."
   }
 }

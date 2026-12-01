@@ -14,6 +14,7 @@ import {
 } from '../../queries';
 import { getAppSession } from '../appSession';
 import { HUB_APP_ENTRY_PATH } from '../mode';
+import { externalLinkProps } from '../externalLink';
 import { signOutApp } from '../signOut';
 import { AppProviders } from '../ui/AppProviders';
 import { applyAppTint, useAppDark } from '../ui/appearance';
@@ -155,12 +156,7 @@ export function AjustesPage() {
                 {alerts}
                 <GroupedList aria-label={t('settings.privacyPolicy')}>
                   <li className="phone-cell">
-                    <a
-                      className="phone-cell__main"
-                      href={PRIVACY_POLICY_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a className="phone-cell__main" {...externalLinkProps(PRIVACY_POLICY_URL)}>
                       <span className="phone-cell__body">
                         <span className="phone-cell__text">
                           <span className="phone-cell__label">{t('settings.privacyPolicy')}</span>
