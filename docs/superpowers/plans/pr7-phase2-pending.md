@@ -317,7 +317,21 @@ html[data-hub-app] .hub-app-report-frame {
 
 ## Expected phase-1 reds
 
-None: no test checks that a class used in TSX exists in CSS, and the phase-1 tests assert the pt defaults.
+None in phase 1 (no test checks that a class used in TSX exists in CSS; the phase-1 tests assert
+the pt defaults).
+
+**Phase-2 red to fix with the CSS:** `apps/hub/src/app/ui/__tests__/hubAppCss.test.ts`, test
+"only defines hub-app- classes", takes the last compound of each selector and accepts only
+`hub-app-*`, `phone-*`, `hub-root`, `hub-card`. The rule
+`html[data-hub-app] .hub-app-report-sheet .rb-health` ends in `rb-health` and fails it. The
+variables must sit on `.rb-health` itself to beat `[data-theme='dark'] .rb-health`, so widen the
+guard's context regex to also accept `rb-health` (report-blocks content restyled on the white
+sheet, the same reason `hub-card` is allowed), with a comment saying so:
+`/^(phone-|hub-root$|hub-card$|rb-health$)/`.
+
+Cross-check done at the end of phase 1: every `hubApp` key the native pages use is in sections 2
+and 7 with identical pt text; every reused `hubBriefing:` / `hubReports:` key exists in pt and en;
+every `hub-app-briefing*` / `hub-app-report*` class in the TSX has a rule in section 8.
 
 ## Router state contract (Relatórios)
 
