@@ -1141,8 +1141,19 @@ html[data-hub-app] .hub-app-composer {
   align-items: flex-end;
   gap: 6px 8px;
   box-sizing: border-box;
-  padding: 8px max(var(--phone-gutter, 16px), env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom)) max(var(--phone-gutter, 16px), env(safe-area-inset-left));
+  /* The bar spans the screen, its contents follow the 680px column (wide phone shell). */
+  padding: 8px
+    max(
+      var(--phone-gutter, 16px),
+      env(safe-area-inset-right),
+      calc(50% - 340px + var(--phone-gutter, 16px))
+    )
+    max(8px, env(safe-area-inset-bottom))
+    max(
+      var(--phone-gutter, 16px),
+      env(safe-area-inset-left),
+      calc(50% - 340px + var(--phone-gutter, 16px))
+    );
   background: var(--phone-bg);
   border-top: 0.5px solid var(--phone-separator);
 }
