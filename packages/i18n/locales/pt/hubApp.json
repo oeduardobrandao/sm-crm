@@ -212,5 +212,31 @@
     "send": "Enviar",
     "sendFailed": "Não foi possível enviar a mensagem. Tente de novo.",
     "retry": "Tentar novamente"
+  },
+  "agenda": {
+    "event": "Evento",
+    "more": "Mais opções",
+    "addToCalendar": "Adicionar ao calendário",
+    "openGoogle": "Abrir no Google Agenda",
+    "when": "Quando",
+    "where": "Local",
+    "description": "Descrição",
+    "backToList": "Ver a agenda",
+    "send": "Enviar pedido"
+  },
+  "brand": {
+    "copied": "Copiado.",
+    "copyFailed": "Não foi possível copiar.",
+    "openLogo": "Ampliar logo",
+    "retry": "Tentar novamente",
+    "loadError": "Não foi possível carregar a marca."
+  },
+  "pages": {
+    "loadError": "Não foi possível carregar.",
+    "retry": "Tentar novamente",
+    "back": "Ver as páginas"
+  },
+  "viewer": {
+    "close": "Fechar"
   }
 }

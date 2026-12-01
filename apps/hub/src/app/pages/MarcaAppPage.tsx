@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { Download } from 'lucide-react';
+import { Cell, GroupedList } from '@mesaas/ios-kit';
+import { useHub } from '../../HubContext';
+import { fetchBrand } from '../../api';
+import { sanitizeExternalUrl } from '../../lib/security';
+import { useAppChrome } from '../ui/AppChromeContext';
+import { HubImageViewer } from '../ui/HubImageViewer';
+import { downloadFile } from '../ui/openExternal';
+
+/** Marca in app mode: logo, colours (tap copies the hex), typography and downloadable files. */
+export function MarcaAppPage() {
+  const { t } = useTranslation('hubBrand');
+  const { t: ta } = useTranslation('hubApp');
+  const { t: tm } = useTranslation('hubMessages');
+  const { token } = useHub();
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['hub-brand', token],
+    queryFn: () => fetchBrand(token),
+  });
+  useAppChrome({ title: t('title', 'Marca') });
+
+  const copy = (hex: string) => {
+    try {
+      navigator.clipboard.writeText(hex).then(
+        () => toast.success(ta('brand.copied')),
+        () => toast.error(ta('brand.copyFailed')),
+      );
+    } catch {
+      toast.error(ta('brand.copyFailed'));
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <p role="status" className="hub-app-event__note">
+        {tm('loading', 'Carregando…')}
+      </p>
+    );
+  }
+  if (isError && !data) {
+    return (
+      <GroupedList aria-label={t('title', 'Marca')}>
+        <Cell label={ta('brand.loadError')} />
+        <Cell label={ta('brand.retry')} onClick={() => void refetch()} />
+      </GroupedList>
+    );
+  }
+
+  const brand = data?.brand ?? null;
+  const files = data?.files ?? [];
+  if (!brand && files.length === 0) {
+    return (
+      <GroupedList aria-label={t('title', 'Marca')}>
+        <Cell label={t('empty', 'Nenhum material de marca foi adicionado ainda.')} />
+      </GroupedList>
+    );
+  }
+
+  const colors = [
+    { hex: brand?.primary_color, label: t('colors.primary', 'Cor primária') },
+    { hex: brand?.secondary_color, label: t('colors.secondary', 'Cor secundária') },
+  ].filter((c): c is { hex: string; label: string } => !!c.hex);
+
+  return (
+    <div>
+      {brand?.logo_url && (
+        <GroupedList header={t('sections.logo', 'Logo')}>
+          <Cell
+            aria-label={ta('brand.openLogo')}
+            label={
+              <img
+                className="hub-app-brand-logo"
+                src={sanitizeExternalUrl(brand.logo_url)}
+                alt={t('logoAlt', 'Logo')}
+              />
+            }
+            onClick={() => setViewerOpen(true)}
+          />
+        </GroupedList>
+      )}
+      {colors.length > 0 && (
+        <GroupedList header={t('sections.colors', 'Cores')}>
+          {colors.map((c) => (
+            <Cell
+              key={c.label}
+              label={c.label}
+              value={c.hex}
+              icon={<span className="hub-app-swatch" style={{ backgroundColor: c.hex }} />}
+              onClick={() => copy(c.hex)}
+            />
+          ))}
+        </GroupedList>
+      )}
+      {(brand?.font_primary || brand?.font_secondary) && (
+        <GroupedList header={t('sections.typography', 'Tipografia')}>
+          {brand.font_primary && (
+            <Cell label={t('fonts.primary', 'Fonte principal')} value={brand.font_primary} />
+          )}
+          {brand.font_secondary && (
+            <Cell label={t('fonts.secondary', 'Fonte secundária')} value={brand.font_secondary} />
+          )}
+        </GroupedList>
+      )}
+      {files.length > 0 && (
+        <GroupedList header={t('sections.files', 'Arquivos')}>
+          {files.map((f) => (
+            <Cell
+              key={f.id}
+              label={f.name}
+              icon={<Download size={18} />}
+              onClick={() => downloadFile(sanitizeExternalUrl(f.file_url))}
+            />
+          ))}
+        </GroupedList>
+      )}
+      {brand?.logo_url && (
+        <HubImageViewer
+          src={brand.logo_url}
+          alt={t('logoAlt', 'Logo')}
+          open={viewerOpen}
+          onOpenChange={setViewerOpen}
+        />
+      )}
+    </div>
+  );
+}

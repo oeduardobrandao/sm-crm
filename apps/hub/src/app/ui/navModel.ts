@@ -47,6 +47,9 @@ export function routeInfo(subpath: string): RouteInfo {
     return { tab: 'mensagens', isTabRoot: false, titleKey: 'hubApp:tabs.mensagens', parent: '' };
   }
   if ((TAB_ROOT_SEGMENTS as string[]).includes(first)) return tabRoot(first as AppTab);
+  if (first === 'paginas' && second) {
+    return { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'paginas' };
+  }
   const maisKey = MAIS_SECTIONS[first];
   if (maisKey) return { tab: 'mais', isTabRoot: false, titleKey: maisKey, parent: 'mais' };
   return tabRoot('inicio');

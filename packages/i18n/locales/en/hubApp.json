@@ -212,5 +212,31 @@
     "send": "Send",
     "sendFailed": "Could not send the message. Try again.",
     "retry": "Try again"
+  },
+  "agenda": {
+    "event": "Event",
+    "more": "More options",
+    "addToCalendar": "Add to calendar",
+    "openGoogle": "Open in Google Calendar",
+    "when": "When",
+    "where": "Location",
+    "description": "Description",
+    "backToList": "View the agenda",
+    "send": "Send request"
+  },
+  "brand": {
+    "copied": "Copied.",
+    "copyFailed": "Could not copy.",
+    "openLogo": "Enlarge logo",
+    "retry": "Try again",
+    "loadError": "Could not load the brand."
+  },
+  "pages": {
+    "loadError": "Could not load.",
+    "retry": "Try again",
+    "back": "View the pages"
+  },
+  "viewer": {
+    "close": "Close"
   }
 }
