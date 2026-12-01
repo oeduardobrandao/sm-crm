@@ -10,12 +10,16 @@ import {
   referenceTitle,
 } from '../../../components/posts/references/referenceFormat';
 
-/** Retrying cannot fix these: the file, the post or the quota has to change first. */
+/**
+ * Retrying cannot fix these: the file, the post or the quota has to change first, and a closed
+ * material request never reopens for the same upload.
+ */
 const NOT_RETRYABLE: ReadonlySet<ReferenceErrorCode> = new Set<ReferenceErrorCode>([
   'unsupported_type',
   'too_large',
   'reference_limit',
   'post_not_pending',
+  'request_closed',
   'quota_exceeded',
 ]);
 
