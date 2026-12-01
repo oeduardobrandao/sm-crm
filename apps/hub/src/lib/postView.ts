@@ -454,3 +454,13 @@ export function localMonthRange(year: number, month: number): { from: string; to
     to: new Date(year, month + 1, 1).toISOString(),
   };
 }
+
+export type PostGlyph = 'carousel' | 'video' | 'story' | null;
+
+/** Which type glyph a post tile shows (carousel, reel/video, story), or none. */
+export function postGlyph(post: HubPost): PostGlyph {
+  if (post.tipo === 'carrossel' || (post.media?.length ?? 0) > 1) return 'carousel';
+  if (post.tipo === 'reels' || post.media?.[0]?.kind === 'video') return 'video';
+  if (post.tipo === 'stories') return 'story';
+  return null;
+}

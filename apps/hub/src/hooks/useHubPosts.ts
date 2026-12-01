@@ -16,6 +16,8 @@ export interface UseHubPostsResult {
   hasOlder: boolean;
   isLoadingOlder: boolean;
   olderError: boolean;
+  /** The older-posts cursor whose history was started (null before "load older"). */
+  startedCursor: string | null;
 }
 
 /**
@@ -30,6 +32,9 @@ export function useHubPosts(
     // Structural on purpose: UseQueryOptions<HubPostsResponse>['refetchInterval'] fails tsc
     // (TS2769) against hubPostsQuery's inferred string[] key.
     refetchInterval?: (query: { state: { data?: HubPostsResponse } }) => number | false;
+    // Initial value of the started-cursor state, to resume a view whose history pages are
+    // still cached. Ignored when it differs from the shell's olderCursor.
+    resumeCursor?: string | null;
   } = {},
 ): UseHubPostsResult {
   const shell = useQuery({ ...hubPostsQuery(token), refetchInterval: opts.refetchInterval });
@@ -38,7 +43,7 @@ export function useHubPosts(
   // useInfiniteQuery fetches its first page the moment it is enabled, so it stays disabled
   // until the client asks. Tracking WHICH cursor was started also resets history when the
   // shell rolls over to a new day's cursor (the key includes it, so that is a fresh query).
-  const [startedCursor, setStartedCursor] = useState<string | null>(null);
+  const [startedCursor, setStartedCursor] = useState<string | null>(opts.resumeCursor ?? null);
   const historyEnabled = !!opts.history && olderCursor !== null && startedCursor === olderCursor;
 
   const history = useInfiniteQuery({
@@ -93,5 +98,6 @@ export function useHubPosts(
     hasOlder,
     isLoadingOlder: historyEnabled && history.isFetching,
     olderError: historyEnabled && (history.isError || history.isFetchNextPageError),
+    startedCursor,
   };
 }

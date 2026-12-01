@@ -12,11 +12,35 @@ import { HubNavBar } from './HubNavBar';
 import { HubTabBar } from './HubTabBar';
 import { AppStaffBanner } from './AppStaffBanner';
 import { AppChromeProvider, useAppChromeState } from './AppChromeContext';
+import { scrollToY } from './scroller';
 
 /** The part of the path after /:workspace/hub/:token, without slashes at the ends. */
 function subpathOf(pathname: string): string {
   const m = /^\/[^/]+\/hub\/[^/]+\/?(.*)$/.exec(pathname);
   return (m?.[1] ?? '').replace(/\/+$/, '');
+}
+
+/**
+ * A screen opened from another one would start at the old screen's scroll offset (body is
+ * the scroller for every route). Rendered before <main>, so its layout effect runs before
+ * the page's: a page that restores its own scroll (Postagens, Mensagens) still wins.
+ */
+function ScrollReset({ pathname }: { pathname: string }) {
+  useLayoutEffect(() => {
+    scrollToY(0);
+  }, [pathname]);
+  return null;
+}
+
+/**
+ * A pushed screen opened from somewhere other than its parent can name where Back goes, as
+ * a segment under the Hub base in `location.state.back` (a chat chip opening a Post passes
+ * 'mensagens'). Anything else (an absolute path, `..`, odd characters) is ignored.
+ */
+function backSegment(state: unknown): string | null {
+  const back = (state as { back?: unknown } | null)?.back;
+  if (typeof back !== 'string' || !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/i.test(back)) return null;
+  return back;
 }
 
 /** The Hub as the app shows it: header or nav bar, content, floating tab bar. */
@@ -31,7 +55,7 @@ export default function HubAppShell() {
 function HubAppShellInner() {
   const { bootstrap, token, workspace, viewer } = useHub();
   const { t } = useTranslation('hubApp');
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const dark = useAppDark();
   const chrome = useAppChromeState();
   const brandColor = bootstrap.workspace.brand_color;
@@ -44,6 +68,7 @@ function HubAppShellInner() {
 
   const info = routeInfo(subpathOf(pathname));
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
+  const back = backSegment(state) ?? info.parent;
 
   return (
     <AppProviders>
@@ -61,10 +86,11 @@ function HubAppShellInner() {
           <HubNavBar
             title={chrome.title ?? t(info.titleKey)}
             trailing={chrome.trailing}
-            backTo={info.parent ? `${base}/${info.parent}` : base}
+            backTo={back ? `${base}/${back}` : base}
           />
         )}
         {viewer.kind === 'staff' && <AppStaffBanner nome={viewer.nome} />}
+        <ScrollReset pathname={pathname} />
         <main className="hub-app-content px-4 pt-2 pb-6">
           <Outlet />
         </main>

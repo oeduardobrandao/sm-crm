@@ -7,6 +7,7 @@ import {
   getPostPublishState,
   getTipoLabel,
   postDestinations,
+  postGlyph,
 } from '../../lib/postView';
 import { formatDate } from '../PostCard';
 import { OptimizedImage } from '../OptimizedImage';
@@ -37,12 +38,16 @@ export function isFeedSelectable(post: HubPost): boolean {
 }
 
 function typeGlyph(post: HubPost): ReactNode {
-  if (post.tipo === 'carrossel' || (post.media?.length ?? 0) > 1)
-    return <Images size={13} aria-hidden="true" />;
-  if (post.tipo === 'reels' || post.media?.[0]?.kind === 'video')
-    return <Play size={13} aria-hidden="true" />;
-  if (post.tipo === 'stories') return <Circle size={13} aria-hidden="true" />;
-  return null;
+  switch (postGlyph(post)) {
+    case 'carousel':
+      return <Images size={13} aria-hidden="true" />;
+    case 'video':
+      return <Play size={13} aria-hidden="true" />;
+    case 'story':
+      return <Circle size={13} aria-hidden="true" />;
+    default:
+      return null;
+  }
 }
 
 export function PostTile({ post, mode, selected, onOpen, onToggle, priority }: PostTileProps) {

@@ -11,24 +11,24 @@ import { FeedPreviewButton } from '../components/FeedPreviewButton';
 import { PageHeader } from '../components/PageHeader';
 import { InstagramGridPreview } from '../components/InstagramGridPreview';
 import { StatusFilterChips, type StatusFilter } from '../components/StatusFilterChips';
-import { MonthFilterDropdown, type MonthFilterOption } from '../components/MonthFilterDropdown';
+import { MonthFilterDropdown } from '../components/MonthFilterDropdown';
 import { MediaFilterDropdown, type MediaFilter } from '../components/MediaFilterDropdown';
 import { FloatingFilterBar } from '../components/FloatingFilterBar';
 import { PostGrid } from '../components/posts/PostGrid';
 import { PostDetailDialog } from '../components/posts/PostDetailDialog';
 import { isFeedSelectable, type TileMode } from '../components/posts/PostTile';
+import { ALL_MONTHS, isPostClientVisible } from '../lib/postView';
 import {
-  ALL_MONTHS,
-  countPostsByMonth,
-  getPostMonthKey,
-  getPostPublishState,
-  groupPostsByMonth,
-  isPostClientVisible,
-  postHasMedia,
-  sortPostsNewestFirst,
-} from '../lib/postView';
+  applyPostFilters,
+  clientVisibleNewestFirst,
+  mediaCounts,
+  monthOptions,
+  monthVanished,
+  publishingRefetchInterval,
+  statusCounts,
+  type PostFilters,
+} from '../lib/postFilters';
 import { isAutoPublishActive } from '../lib/autoPublish';
-import type { HubPost } from '../types';
 import { PostGridSkeleton } from '../components/Skeleton';
 
 export function PostagensPage() {
@@ -66,10 +66,7 @@ export function PostagensPage() {
   } = useHubPosts(token, {
     history: true,
     // Poll while a post is mid-publishing so the client sees it flip to "Publicado".
-    refetchInterval: (query) =>
-      (query.state.data?.posts ?? []).some((p) => getPostPublishState(p) === 'publicando')
-        ? 15000
-        : false,
+    refetchInterval: publishingRefetchInterval,
   });
 
   // A failed refetch keeps the cached `data` (status flips to 'error' but data stays), so
@@ -77,10 +74,7 @@ export function PostagensPage() {
   // refetch failure would unmount the grid and an open dialog with an unsent correction.
   const fatalError = isError && data === undefined;
 
-  const allVisible = useMemo(
-    () => sortPostsNewestFirst(posts.filter(isPostClientVisible)),
-    [posts],
-  );
+  const allVisible = useMemo(() => clientVisibleNewestFirst(posts), [posts]);
 
   // A deep link (share link, message chip, calendar) can point at a post older than what is
   // loaded: fetch just that post. 404 leaves the dialog's "não disponível" branch.
@@ -96,45 +90,14 @@ export function PostagensPage() {
   const singlePost = wantsSingle
     ? single.data?.posts.find((p) => p.id === currentId && isPostClientVisible(p))
     : undefined;
-  // The three filters are cross-faceted: each control's counts reflect the other two
-  // selections, so a chip or menu option never advertises posts the current combination hides.
-  const inMonth = (p: HubPost) => monthFilter === ALL_MONTHS || getPostMonthKey(p) === monthFilter;
-  const inStatus = (p: HubPost) => statusFilter === 'all' || p.status === statusFilter;
-  const inMedia = (p: HubPost) =>
-    mediaFilter === 'all' || (mediaFilter === 'with') === postHasMedia(p);
-  const statusScoped = allVisible.filter((p) => inMonth(p) && inMedia(p));
-  const filterCounts: Record<StatusFilter, number> = {
-    all: statusScoped.length,
-    enviado_cliente: statusScoped.filter((p) => p.status === 'enviado_cliente').length,
-    correcao_cliente: statusScoped.filter((p) => p.status === 'correcao_cliente').length,
-    aprovado_cliente: statusScoped.filter((p) => p.status === 'aprovado_cliente').length,
-  };
-  const mediaScoped = allVisible.filter((p) => inMonth(p) && inStatus(p));
-  const withMedia = mediaScoped.filter(postHasMedia).length;
-  const mediaCounts = { with: withMedia, without: mediaScoped.length - withMedia };
-  // Which months exist comes from every visible post (so choosing a status never removes the
-  // selected month from under the user); each month's count respects the other filters.
-  const monthOptions = useMemo<MonthFilterOption[]>(() => {
-    const counts = countPostsByMonth(
-      allVisible.filter(
-        (p) =>
-          (statusFilter === 'all' || p.status === statusFilter) &&
-          (mediaFilter === 'all' || (mediaFilter === 'with') === postHasMedia(p)),
-      ),
-    );
-    return groupPostsByMonth(allVisible).map(({ key }) => ({ key, count: counts.get(key) ?? 0 }));
-  }, [allVisible, statusFilter, mediaFilter]);
-
-  const visiblePosts = useMemo(
-    () =>
-      allVisible.filter(
-        (p) =>
-          (statusFilter === 'all' || p.status === statusFilter) &&
-          (monthFilter === ALL_MONTHS || getPostMonthKey(p) === monthFilter) &&
-          (mediaFilter === 'all' || (mediaFilter === 'with') === postHasMedia(p)),
-      ),
-    [allVisible, statusFilter, monthFilter, mediaFilter],
+  const filters = useMemo<PostFilters>(
+    () => ({ status: statusFilter, month: monthFilter, media: mediaFilter }),
+    [statusFilter, monthFilter, mediaFilter],
   );
+  const filterCounts = statusCounts(allVisible, filters);
+  const mediaFilterCounts = mediaCounts(allVisible, filters);
+  const monthOpts = useMemo(() => monthOptions(allVisible, filters), [allVisible, filters]);
+  const visiblePosts = useMemo(() => applyPostFilters(allVisible, filters), [allVisible, filters]);
 
   // Filters start at "Todos", so a deep link never lands on a hidden post. What can:
   // a background refetch moving the OPEN post out of the active status filter
@@ -152,10 +115,9 @@ export function PostagensPage() {
   // vanishes in a refetch (its last post was deleted, unpublished or rescheduled) would leave
   // the grid empty with no control to clear it. Fall back to every month.
   useEffect(() => {
-    if (monthFilter === ALL_MONTHS) return;
-    if (monthOptions.length > 1 && monthOptions.some((o) => o.key === monthFilter)) return;
+    if (!monthVanished(filters, monthOpts)) return;
     setMonthFilter(ALL_MONTHS);
-  }, [monthFilter, monthOptions]);
+  }, [filters, monthOpts]);
 
   const approvals = postApprovals;
   const instagramProfile = data?.instagramProfile ?? null;
@@ -251,12 +213,12 @@ export function PostagensPage() {
           <FloatingFilterBar>
             <MonthFilterDropdown
               value={monthFilter}
-              options={monthOptions}
+              options={monthOpts}
               onChange={setMonthFilter}
             />
             <MediaFilterDropdown
               value={mediaFilter}
-              counts={mediaCounts}
+              counts={mediaFilterCounts}
               onChange={setMediaFilter}
             />
             <span
