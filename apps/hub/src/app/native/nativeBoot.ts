@@ -3,13 +3,8 @@ import { logoutHub } from '../../api';
 import { hubAccountHubsQuery } from '../../queries';
 import type { HubAccountHubs } from '../../types';
 import { getAppSession, subscribeAppSession } from '../appSession';
-import {
-  attachPushListeners,
-  clearPendingLogout,
-  readPendingLogout,
-  syncPush,
-  type PushDeps,
-} from './push';
+import { attachPushListeners, clearPendingLogout, readPendingLogout, syncPush } from './push';
+import { pushDepsFor } from './pushDeps';
 import {
   parkPushTap,
   parsePushTap,
@@ -55,23 +50,7 @@ async function retryPendingLogout(): Promise<void> {
 export async function startNativeShell(deps: NativeShellDeps): Promise<void> {
   const { queryClient, navigate } = deps;
 
-  // The Hubs list is not keyed by session: a session it was not fetched for refetches it, so the
-  // previous person's answer (maybe a client) never approves a staff account.
-  let checkedFor: string | null = getAppSession();
-  const pushDeps: PushDeps = {
-    getSession: getAppSession,
-    async canReceive() {
-      const session = getAppSession();
-      if (!session) return false;
-      const fresh = checkedFor !== session;
-      const answer = await queryClient.fetchQuery({
-        ...hubAccountHubsQuery(),
-        ...(fresh ? { staleTime: 0 } : {}),
-      });
-      checkedFor = session;
-      return (answer?.hubs ?? []).some((h) => h.role === 'client');
-    },
-  };
+  const pushDeps = pushDepsFor(queryClient);
 
   const tapDeps: PushTapDeps = {
     getSession: getAppSession,

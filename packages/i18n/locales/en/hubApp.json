@@ -98,6 +98,7 @@
     "privacyPolicy": "Privacy policy",
     "deleteData": "Delete my data",
     "signOut": "Sign out",
+    "signingOut": "Signing out…",
     "signedInAs": "Signed in as {{email}}",
     "signInHint": "Sign in with your e-mail to see your settings.",
     "signIn": "Sign in",
@@ -315,5 +316,14 @@
     "period": "Period",
     "periodDays": "{{count}} days",
     "followers": "Followers"
+  },
+  "push": {
+    "promptTitle": "Get alerts on your phone?",
+    "promptBody": "We let you know when there is something to approve, a new message or an upcoming appointment.",
+    "promptAllow": "Turn on alerts",
+    "promptLater": "Not now",
+    "offTitle": "Alerts are off on this device",
+    "offEnable": "Turn on",
+    "offSettings": "Open Settings"
   }
 }

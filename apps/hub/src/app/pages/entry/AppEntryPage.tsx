@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
-import { HubApiError, logoutHub, requestAccountCode } from '../../../api';
+import { HubApiError, requestAccountCode } from '../../../api';
 import { isLoginRequiredError, hubAccountHubsQuery } from '../../../queries';
 import { clearAppSession, getAppSession, setAppSession } from '../../appSession';
+import { signOutApp } from '../../signOut';
 import { AppProviders } from '../../ui/AppProviders';
 import { applyAppTint, useAppDark } from '../../ui/appearance';
 import { CodigoStep } from './CodigoStep';
@@ -73,20 +74,12 @@ export function AppEntryPage() {
   }
 
   function signOut() {
-    const ending = session;
-    if (ending) {
-      // Local sign-out never waits on the network.
-      try {
-        void Promise.resolve(logoutHub(ending)).catch(() => undefined);
-      } catch {
-        // The local copy goes either way.
-      }
-    }
-    clearAppSession();
-    queryClient.removeQueries();
-    setSession(null);
-    setEmail('');
-    setStep('email');
+    signOutApp(session, () => {
+      queryClient.removeQueries();
+      setSession(null);
+      setEmail('');
+      setStep('email');
+    });
   }
 
   let body;
