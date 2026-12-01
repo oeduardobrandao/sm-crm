@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
-import type { HubAccountSummary } from '../../../types';
-import { formatCount, formatDayMonth } from '../../../lib/dashboardFormat';
-import { accountSync, followersDelta, type SyncLine } from '../../../lib/accountSummary';
+import type { DashboardPlatform, HubAccountSummary } from '../types';
+import { formatCount, formatDayMonth } from './dashboardFormat';
+import { accountSync, followersDelta, type SyncLine } from './accountSummary';
 
 /** `t` bound to `hubHome`. */
 type HomeT = TFunction<'hubHome'> | TFunction;
@@ -20,6 +20,11 @@ export function syncText(t: HomeT, line: SyncLine | null, locale: string): strin
     return t('accounts.sync.date', 'Atualizado em {{date}}', { date: day(line.iso) });
   }
   return t('accounts.sync.never', 'Aguardando a primeira atualização');
+}
+
+/** The platform's display name (`hubHome:accounts.platform.*`). */
+export function platformLabel(t: HomeT, platform: DashboardPlatform): string {
+  return t(`accounts.platform.${platform}`, platform === 'instagram' ? 'Instagram' : 'TikTok');
 }
 
 /** The sync line and, for a reconnect, the footer, both from the same `accountSync` result. */
@@ -44,10 +49,7 @@ export function accountTexts(t: HomeT, account: HubAccountSummary, locale: strin
   const status = reconnect
     ? t('accounts.status.needsReconnect', 'Reconexão necessária')
     : t('accounts.status.connected', 'Conectada');
-  const platformName = t(
-    `accounts.platform.${account.platform}`,
-    account.platform === 'instagram' ? 'Instagram' : 'TikTok',
-  );
+  const platformName = platformLabel(t, account.platform);
   return { sync, footer, status, platformName, reconnect };
 }
 

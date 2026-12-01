@@ -4,7 +4,7 @@ import { Cell, GroupedList } from '@mesaas/ios-kit';
 import { useHub } from '../../../HubContext';
 import { hubDashboardQuery } from '../../../queries';
 import { formatCompact } from '../../../lib/dashboardFormat';
-import { accountTexts } from '../desempenho/accountText';
+import { accountTexts } from '../../../lib/accountText';
 
 /**
  * Início's connected accounts: one cell per account, opening Desempenho on that platform.

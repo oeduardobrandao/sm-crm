@@ -5,12 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { Cell, GroupedList, PickerCell, SegmentedControl } from '@mesaas/ios-kit';
 import { useHub } from '../../HubContext';
 import { useDashboardView } from '../../hooks/useDashboardView';
-import { accountStats } from '../../lib/accountSummary';
+import { accountStats, followersDelta } from '../../lib/accountSummary';
 import { formatCompact, formatCount, formatDayMonth } from '../../lib/dashboardFormat';
 import type { DashboardPlatform, HubAccountSummary } from '../../types';
 import { isHubAppMode } from '../mode';
 import { TopRow } from './desempenho/TopRow';
-import { accountTexts, deltaText } from './desempenho/accountText';
+import { accountTexts, deltaText, platformLabel } from '../../lib/accountText';
 
 const loadCharts = () => import('../../components/dashboard/DashboardCharts');
 const DashboardCharts = lazy(loadCharts);
@@ -45,12 +45,17 @@ function Tiles({ account, locale }: { account: HubAccountSummary; locale: string
   const { t } = useTranslation('hubHome');
   const { t: tApp } = useTranslation('hubApp');
   const delta = deltaText(t, account, locale);
+  const tone = followersDelta(account)?.positive ? 'positive' : 'negative';
   return (
     <div className="hub-app-tiles hub-app-desempenho__tiles">
       <div className="hub-app-tile">
         <span className="hub-app-tile__value">{formatCount(account.followerCount, locale)}</span>
         <span className="hub-app-tile__label">{tApp('dashboard.followers', 'Seguidores')}</span>
-        {delta && <span className="hub-app-tile__label">{delta}</span>}
+        {delta && (
+          <span className="hub-app-desempenho__delta" data-tone={tone}>
+            {delta}
+          </span>
+        )}
       </div>
       {accountStats(account).map((s) => (
         <div key={s.key} className="hub-app-tile">
@@ -138,9 +143,6 @@ function DesempenhoContent() {
     );
   }
 
-  const platformName = (p: DashboardPlatform) =>
-    t(`accounts.platform.${p}`, p === 'instagram' ? 'Instagram' : 'TikTok');
-
   const followerCaption = historySince
     ? t('followerChart.historySince', 'Histórico disponível desde {{date}}.', {
         date: formatDayMonth(historySince, locale),
@@ -157,7 +159,10 @@ function DesempenhoContent() {
       {accounts.length === 2 && (
         <SegmentedControl<DashboardPlatform>
           aria-label={t('dashboard.platformLabel', 'Plataforma')}
-          options={accounts.map((a) => ({ value: a.platform, label: platformName(a.platform) }))}
+          options={accounts.map((a) => ({
+            value: a.platform,
+            label: platformLabel(t, a.platform),
+          }))}
           value={switchValue}
           onChange={(p) => onSelectPlatform(p)}
         />

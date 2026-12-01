@@ -184,7 +184,7 @@ describe('DesempenhoAppPage', () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText('+12 em 30 dias')).toBeInTheDocument();
+    expect(screen.getByText('+12 em 30 dias')).toHaveAttribute('data-tone', 'positive');
     expect(screen.getByText('@clinica')).toBeInTheDocument();
     expect(screen.getByText('Conectada')).toBeInTheDocument();
     const top = screen.getByRole('region', { name: 'Melhores Posts' });
