@@ -37,6 +37,12 @@ export interface HubAuthDeps {
   defer: (work: Promise<unknown>) => void;
   /** Value of the HUB_APP_LOGIN edge secret, read per request (index.ts); injectable for tests. */
   appLoginSwitch: () => string | undefined;
+  /**
+   * Values of the HUB_APP_REVIEW_EMAIL / HUB_APP_REVIEW_CODE edge secrets, read per request
+   * (index.ts); injectable for tests. Both set and well formed turn on the fixed-code login of
+   * Apple's App Review for that one address; anything else leaves it off.
+   */
+  appReviewSecrets: () => { email: string | undefined; code: string | undefined };
 }
 
 // Human text follows the workspace language once the link is resolved; before that (and on

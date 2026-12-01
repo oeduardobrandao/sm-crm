@@ -609,5 +609,60 @@ begin
   assert pg_temp.svc(format('select public.hub_app_email_lang(%L)', 'mix@f.com')) = 'en', 'lang: inactive claimable client counted';
 end $$;
 
+-- Login de revisão da Apple (hub-auth, HUB_APP_REVIEW_EMAIL/CODE): o hub-auth emite sempre o
+-- MESMO código para o endereço de revisão. Reemitir o mesmo valor aposenta a linha anterior,
+-- o código certo segue valendo depois de uma reemissão e o teto diário de 20 tentativas vale
+-- mesmo com o valor repetido entre as emissões.
+do $$
+declare
+  v_ws uuid := et_make_workspace('max');
+  v_owner uuid := gen_random_uuid();
+  c bigint;
+  v_res text;
+  i int; j int;
+begin
+  insert into auth.users (id, email) values (v_owner, 'owner-review@hal.test');
+  insert into workspace_members (user_id, workspace_id, role, role_id) values (v_owner, v_ws, 'owner', null);
+  update profiles set conta_id = v_ws, active_workspace_id = v_ws where id = v_owner;
+  insert into clientes (user_id, conta_id, nome, sigla, cor, status) values (v_owner, v_ws, 'CR', 'CR', '#000', 'ativo') returning id into c;
+  insert into hub_client_people (cliente_id, conta_id, nome, email) values (c, v_ws, 'Review', 'review@example.test');
+
+  -- the same code value three times: one live row each time, the older ones retired
+  for i in 1..3 loop
+    assert pg_temp.svc(format('select public.hub_app_login_issue(%L, %L)', 'review@example.test', '123456')) = 'true',
+      'review: issue ' || i || ' returned false';
+    assert (select count(*) from hub_app_login_codes where email = 'review@example.test' and used_at is null) = 1,
+      'review: expected one live row after issue ' || i;
+    assert (select count(*) from hub_app_login_codes where email = 'review@example.test') = i,
+      'review: expected ' || i || ' rows after issue ' || i;
+  end loop;
+
+  -- the right code verifies after the re-issues
+  v_res := pg_temp.svc(format('select public.hub_app_login_verify(%L, %L, %L)', 'review@example.test', '123456', repeat('7', 64)));
+  assert (v_res::jsonb ->> 'ok') = 'true', 'review: right code after re-issue refused: ' || v_res;
+  assert exists (select 1 from hub_sessions where token_hash = repeat('7', 64) and email = 'review@example.test'),
+    'review: session row missing';
+
+  -- 20 wrong attempts spread over re-issues of the same value (5 issues x 4 wrong) cap the email
+  delete from hub_app_login_codes where email = 'review@example.test';
+  for i in 1..5 loop
+    assert pg_temp.svc(format('select public.hub_app_login_issue(%L, %L)', 'review@example.test', '123456')) = 'true',
+      'review cap: issue ' || i || ' returned false before the cap';
+    for j in 1..4 loop
+      v_res := pg_temp.svc(format('select public.hub_app_login_verify(%L, %L, %L)', 'review@example.test', '000000', repeat('8', 64)));
+      assert (v_res::jsonb ->> 'ok') = 'false', 'review cap: wrong code accepted';
+    end loop;
+  end loop;
+  assert (select sum(attempts) from hub_app_login_codes where email = 'review@example.test') = 20,
+    'review cap: expected 20 attempts';
+  assert pg_temp.svc(format('select public._hub_app_login_capped(%L)', 'review@example.test')) = 'true',
+    'review cap: not capped at 20';
+  assert pg_temp.svc(format('select public.hub_app_login_issue(%L, %L)', 'review@example.test', '123456')) = 'false',
+    'review cap: issue returned true at cap';
+  v_res := pg_temp.svc(format('select public.hub_app_login_verify(%L, %L, %L)', 'review@example.test', '123456', repeat('9', 64)));
+  assert v_res::jsonb = '{"ok": false}'::jsonb, 'review cap: right code at cap answered ' || v_res;
+  assert not exists (select 1 from hub_sessions where token_hash = repeat('9', 64)), 'review cap: session created at cap';
+end $$;
+
 rollback;
 select 'ok 99_hub_app_login' as result;

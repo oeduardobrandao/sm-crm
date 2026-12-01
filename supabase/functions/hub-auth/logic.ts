@@ -34,6 +34,24 @@ export function normalizeEmail(raw: unknown): string | null {
   return email;
 }
 
+/** Fixed-code login for Apple's App Review (edge secrets HUB_APP_REVIEW_EMAIL / HUB_APP_REVIEW_CODE). */
+export interface AppReviewLogin {
+  email: string;
+  code: string;
+}
+
+/**
+ * The review login is on only when both secrets are set and well formed: the email normalised
+ * like any typed address, the code six digits after a trim. Anything else turns the path off.
+ */
+export function parseAppReviewLogin(email: string | undefined, code: string | undefined): AppReviewLogin | null {
+  const e = normalizeEmail(email);
+  if (!e || typeof code !== "string") return null;
+  const c = code.trim();
+  if (!CODE_RE.test(c)) return null;
+  return { email: e, code: c };
+}
+
 /**
  * Logs carry only a fixed message and the PostgREST/Postgres error code: an error message or
  * detail can echo parameters (the code, the session hash).
