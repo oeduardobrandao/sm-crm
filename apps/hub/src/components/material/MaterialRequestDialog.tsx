@@ -1,27 +1,22 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowRight, FolderUp, X } from 'lucide-react';
 import type { PlatformId } from '@mesaas/platforms';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { useHub } from '../../HubContext';
-import { postReferencesKey, usePostReferences } from '../../hooks/usePostReferences';
+import { useMaterialRequestState } from '../../hooks/useMaterialRequestState';
 import { compactHubToken } from '../../lib/hubLinks';
 import { getTipoLabel } from '../../lib/postView';
 import { shortDate } from '../../lib/materialDates';
-import { HUB_MATERIAL_KEY, hubPostsQuery } from '../../queries';
-import {
-  closeMaterialRequest,
-  materialTitle,
-  type HubMaterialRequest,
-} from '../../services/materialRequests';
-import { MAX_REFERENCES_PER_POST } from '../../services/postReferences';
+import { hubPostsQuery } from '../../queries';
+import { materialTitle, type HubMaterialRequest } from '../../services/materialRequests';
 import { PostHistoryPanel } from '../PostHistoryPanel';
 import { StatusPill } from '../StatusPill';
 import { usePlatformNames } from '../posts/PlatformCaptions';
-import { referenceErrorCode, referenceErrorMessage } from '../posts/references/referenceErrors';
+import { referenceErrorMessage } from '../posts/references/referenceErrors';
 import { HubConfirmDialog } from '../ui/HubConfirmDialog';
 import { HubDialog } from '../ui/HubDialog';
 import { ReferenceViewer } from '../posts/references/ReferenceViewer';
@@ -67,15 +62,26 @@ function DialogBody({
   const { workspace } = useHub();
   // Team member viewing the Hub: items and files are readable, nothing is sent or closed.
   const readOnly = useReadOnly();
-  const qc = useQueryClient();
   const platformNames = usePlatformNames();
-  const refs = usePostReferences(token, entry.post_id);
+  const {
+    refs,
+    items,
+    total,
+    done,
+    filesFor,
+    isDone,
+    uploadsFor,
+    atCap,
+    removeFile,
+    invalidateRequests,
+    closing,
+    closeErrorCode,
+    close,
+  } = useMaterialRequestState({ token, entry, closed });
   const [tab, setTab] = useState<Tab>('itens');
   const [historyVisited, setHistoryVisited] = useState(false);
   const [historyDirty, setHistoryDirty] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [closeError, setCloseError] = useState<string | null>(null);
   const [viewerItem, setViewerItem] = useState<ReferenceItem | null>(null);
   // Unsaved note edits on item files, by reference id (same tracking as the Referências tab).
   const dirtyNotes = useRef(new Set<number>());
@@ -91,35 +97,6 @@ function DialogBody({
   });
 
   useUnsavedWork(refs.uploadsInFlight || closing || historyDirty || notesDirty);
-
-  const items = entry.request.items;
-  const total = items.length;
-  const filesFor = (itemId: number) =>
-    refs.data
-      ? refs.items.filter((r) => r.material_item_id === itemId)
-      : (entry.files_by_item[itemId] ?? []);
-  // The per-post list moves first (an upload lands there at once); the requests list follows
-  // after the invalidation below. Before the list loads, trust the server's `done`.
-  const isDone = (itemId: number, serverDone: boolean) =>
-    refs.data ? filesFor(itemId).length > 0 : serverDone;
-  const done = items.filter((i) => isDone(i.id, i.done)).length;
-  const inFlight = refs.uploads.filter((u) => u.status === 'uploading').length;
-  const atCap = refs.items.length + inFlight >= MAX_REFERENCES_PER_POST;
-
-  const invalidateRequests = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: [HUB_MATERIAL_KEY, token] });
-  }, [qc, token]);
-  // Removing an item's last file can reopen or change the request: reread it either way.
-  const removeFile = useCallback(
-    async (id: number) => {
-      try {
-        await refs.remove(id);
-      } finally {
-        invalidateRequests();
-      }
-    },
-    [refs, invalidateRequests],
-  );
 
   const requestClose = () => {
     if (closing) return;
@@ -138,22 +115,13 @@ function DialogBody({
   async function confirmClose() {
     if (readOnly) return;
     setConfirming(false);
-    setClosing(true);
-    setCloseError(null);
-    try {
-      await closeMaterialRequest(token, entry.post_id);
-      void qc.invalidateQueries({ queryKey: [HUB_MATERIAL_KEY, token] });
-      void qc.invalidateQueries({ queryKey: postReferencesKey(entry.post_id) });
+    if (await close()) {
       toast(t('dialogo.avisada'));
       onOpenChange(false);
-    } catch (err) {
-      const code = referenceErrorCode(err);
-      setCloseError(referenceErrorMessage(code, tPosts));
-      if (code === 'request_closed' || code === 'not_found') invalidateRequests();
-    } finally {
-      setClosing(false);
     }
   }
+
+  const closeError = closeErrorCode ? referenceErrorMessage(closeErrorCode, tPosts) : null;
 
   const date = shortDate(entry.scheduled_at, i18n.language);
   const title = materialTitle(entry, t('semTitulo'));
@@ -308,13 +276,7 @@ function DialogBody({
                         key={item.id}
                         item={item}
                         files={filesFor(item.id)}
-                        uploads={refs.uploads
-                          .filter((u) => u.materialItemId === item.id)
-                          // On a draft the handler's own gate says post_not_pending once the
-                          // request closes; for an item that only ever means the same thing.
-                          .map((u) =>
-                            u.error === 'post_not_pending' ? { ...u, error: 'request_closed' } : u,
-                          )}
+                        uploads={uploadsFor(item.id)}
                         done={isDone(item.id, item.done)}
                         refs={refs}
                         disabled={atCap || closed}

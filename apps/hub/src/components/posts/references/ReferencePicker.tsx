@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImagePlus, Link2, Paperclip, Plus } from 'lucide-react';
 import type { AddReferenceLinkInput, PostReferencesState } from '../../../hooks/usePostReferences';
-import { PostReferenceError, REFERENCE_ACCEPT } from '../../../services/postReferences';
+import { useReferenceAdd } from '../../../hooks/useReferenceAdd';
+import { REFERENCE_ACCEPT } from '../../../services/postReferences';
 import type { ReferenceItem } from '../../../types/postReferences';
 import { AddReferenceSheet } from './AddReferenceSheet';
 import { ReferenceLinkForm } from './ReferenceLinkForm';
@@ -61,37 +62,22 @@ export function ReferencePicker({
     inputRef.current?.click();
   }
 
+  const { addFiles, addLink } = useReferenceAdd({
+    refs,
+    source: variant === 'composer' ? 'composer' : 'tab',
+    materialItemId,
+    onAdded,
+  });
+
   function handleFiles(list: FileList | null) {
     const files = list ? Array.from(list) : [];
     // Reset so choosing the same file again still fires change.
     if (inputRef.current) inputRef.current.value = '';
-    if (files.length > 0)
-      void refs.startUploads(files, {
-        onUploaded: onAdded,
-        source: variant === 'composer' ? 'composer' : 'tab',
-        ...(materialItemId !== undefined ? { materialItemId } : {}),
-      });
+    addFiles(files);
   }
 
   async function submitLink(input: AddReferenceLinkInput) {
-    let item: ReferenceItem;
-    try {
-      item = await refs.addLink(
-        materialItemId !== undefined ? { ...input, materialItemId } : input,
-      );
-    } catch (err) {
-      // On a draft the handler's own gate answers post_not_pending once the request closes;
-      // for an item that only ever means the request closed (same mapping as item uploads).
-      if (
-        materialItemId !== undefined &&
-        err instanceof PostReferenceError &&
-        err.code === 'post_not_pending'
-      ) {
-        throw new PostReferenceError('request_closed');
-      }
-      throw err;
-    }
-    onAdded?.(item);
+    await addLink(input);
     setLinkOpen(false);
   }
 
