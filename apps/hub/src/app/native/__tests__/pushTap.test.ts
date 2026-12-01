@@ -229,6 +229,32 @@ describe('routePushTap', () => {
     expect(window.sessionStorage.getItem(PUSH_TAP_KEY)).toBeNull();
   });
 
+  it('a second tap parked while the first route awaits the Hubs list survives', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const d = deps([hub()]);
+    d.hubs.mockImplementation(async () => {
+      await gate;
+      return answer([hub()]);
+    });
+    const second = { clienteId: 8, path: 'agenda', at: NOW + 5 };
+    parkPushTap(tap);
+    const first = routePushTap(tap, d);
+    parkPushTap(second);
+    release();
+    await first;
+    expect(readParkedTap(NOW + 10)).toEqual(second);
+  });
+
+  it('clears an equal tap parked again (same at, cliente and path)', async () => {
+    const d = deps([hub()]);
+    parkPushTap({ ...tap });
+    await routePushTap(tap, d);
+    expect(window.sessionStorage.getItem(PUSH_TAP_KEY)).toBeNull();
+  });
+
   it('a navigate that throws still clears and never rejects', async () => {
     const d = deps([hub()]);
     d.navigate.mockImplementation(() => {

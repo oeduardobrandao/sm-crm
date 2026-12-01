@@ -94,9 +94,12 @@ const flush = async () => {
   for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
 };
 
+let warnSpy: ReturnType<typeof vi.spyOn>;
+
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
+  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   events.length = 0;
   listeners.clear();
   keychain = new Map();
@@ -112,6 +115,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  warnSpy.mockRestore();
   (window as unknown as { Capacitor?: unknown }).Capacitor = undefined;
   localStorage.clear();
   sessionStorage.clear();
@@ -138,6 +142,10 @@ describe('startNativeShell', () => {
     api.logoutHub.mockRejectedValueOnce(new Error('offline'));
     await expect(start()).resolves.toBeUndefined();
     expect(keychain.get(KEYCHAIN_PENDING_LOGOUT)).toBe('old-sess');
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[hub-native] pending logout retry failed',
+      expect.any(Error),
+    );
   });
 
   it('without a pending logout calls nothing', async () => {

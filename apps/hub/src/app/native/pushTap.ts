@@ -142,6 +142,24 @@ export async function routePushTap(t: PushTap, deps: PushTapDeps): Promise<void>
   } catch {
     // Never reaches a page.
   } finally {
-    clearParkedTap();
+    clearParkedTapIf(t);
   }
+}
+
+/** Clears the park only while it still holds `t`: a tap parked meanwhile is the next to route. */
+function clearParkedTapIf(t: PushTap): void {
+  try {
+    const raw = window.sessionStorage.getItem(PUSH_TAP_KEY);
+    if (raw === null) return;
+    const parked = JSON.parse(raw) as Partial<PushTap> | null;
+    if (
+      parked &&
+      (parked.at !== t.at || parked.clienteId !== t.clienteId || parked.path !== t.path)
+    ) {
+      return;
+    }
+  } catch {
+    // Unreadable entry: clearing it is the safe side.
+  }
+  clearParkedTap();
 }

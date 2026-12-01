@@ -235,8 +235,10 @@ export async function onRegistration(token: string, deps: PushDeps): Promise<voi
     const stored = await readStoredPushToken();
     const session = await receivingSession(deps);
     if (session) {
-      await registerOnce(session, token);
-      if (stored && stored !== token) {
+      const ok = await registerOnce(session, token);
+      // The old token is dropped on the server only once the new one is registered, so a failed
+      // register never leaves the device with no row; the next sync registers the stored new one.
+      if (ok && stored && stored !== token) {
         try {
           await unregisterPushDevice(session, stored);
         } catch (error) {

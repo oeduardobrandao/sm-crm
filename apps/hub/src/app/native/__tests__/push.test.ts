@@ -91,9 +91,13 @@ const deps = () => ({
   canReceive: vi.fn(async () => client),
 });
 
+let warnSpy: ReturnType<typeof vi.spyOn>;
+
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
+  // Failure paths warn on purpose; silenced so the run stays clean, asserted where it matters.
+  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   events.length = 0;
   listeners.clear();
   keychain = new Map();
@@ -107,6 +111,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  warnSpy.mockRestore();
   (window as unknown as { Capacitor?: unknown }).Capacitor = undefined;
   localStorage.clear();
 });
@@ -248,6 +253,22 @@ describe('onRegistration', () => {
     expect(keychain.get(KEYCHAIN_PUSH_TOKEN)).toBe('NEW');
   });
 
+  it('a failed register of the new token never unregisters the old, and still stores the new', async () => {
+    keychain.set(KEYCHAIN_PUSH_TOKEN, 'OLD');
+    api.registerPushDevice.mockRejectedValueOnce(new Error('offline'));
+    await push.onRegistration('NEW', deps());
+    expect(api.registerPushDevice).toHaveBeenCalledTimes(1);
+    expect(api.unregisterPushDevice).not.toHaveBeenCalled();
+    expect(keychain.get(KEYCHAIN_PUSH_TOKEN)).toBe('NEW');
+    expect(warnSpy).toHaveBeenCalledWith('[hub-push] register_device failed', expect.any(Error));
+    // The next sync registers the stored new token.
+    await push.syncPush(deps());
+    expect(api.registerPushDevice).toHaveBeenLastCalledWith(
+      'sess',
+      expect.objectContaining({ token: 'NEW' }),
+    );
+  });
+
   it('a first token registers and is stored', async () => {
     await push.onRegistration('T', deps());
     expect(api.registerPushDevice).toHaveBeenCalledTimes(1);
@@ -369,6 +390,10 @@ describe('a broken bridge never rejects', () => {
     const d = { getSession: () => 'sess', canReceive: () => Promise.reject(new Error('x')) };
 
     await expect(push.syncPush(d)).resolves.toBeUndefined();
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('sync failed'),
+      expect.anything(),
+    );
     await expect(push.syncPush(deps())).resolves.toBeUndefined();
     await expect(push.onRegistration('T', deps())).resolves.toBeUndefined();
     await expect(push.getPushPermission()).resolves.toBe('denied');
@@ -376,6 +401,7 @@ describe('a broken bridge never rejects', () => {
     await expect(push.unregisterLocalPush()).resolves.toBeUndefined();
     const detach = await push.attachPushListeners(() => {}, deps());
     await expect(detach()).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith('[hub-push] tap listener setup failed', expect.any(Error));
     // The Keychain failed, so onRegistration kept the token in the localStorage fallback.
     await expect(push.readStoredPushToken()).resolves.toBe('T');
     await expect(push.readPendingLogout()).resolves.toBeNull();
