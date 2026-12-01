@@ -59,3 +59,32 @@ export function anchorLabel(
   const label = parts.join(' · ');
   return note.is_previous_version ? `${label} (${t('mediaNotes.previousVersion')})` : label;
 }
+
+/**
+ * What the client may do on one slide: pin a spot (image) or comment on a moment (video).
+ * Staff, a lost file, a status the client cannot write on and a post back in production
+ * all turn both off.
+ */
+export function slideNoteAbility(
+  post: HubPost,
+  index: number,
+  readOnly: boolean,
+): { pin: boolean; moment: boolean } {
+  const media = post.media[index];
+  const writable = !readOnly && canWriteNotes(post) && !!media && !media.media_lost_at;
+  return {
+    pin: writable && media.kind === 'image',
+    moment: writable && media.kind === 'video',
+  };
+}
+
+/** Index of the first slide that carries an open note of the post's current media; 0 when none. */
+export function firstOpenNoteIndex(post: HubPost, notes: HubMediaNote[]): number {
+  const open = new Set<number>();
+  for (const n of notes) {
+    if (n.post_id !== post.id || n.status !== 'open' || n.link_id === null) continue;
+    open.add(n.link_id);
+  }
+  const index = post.media.findIndex((m) => open.has(m.id));
+  return index < 0 ? 0 : index;
+}
