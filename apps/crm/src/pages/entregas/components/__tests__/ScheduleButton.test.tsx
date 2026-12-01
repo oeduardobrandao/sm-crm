@@ -56,7 +56,7 @@ function makePost(overrides?: Partial<WorkflowPost>): WorkflowPost {
     tipo: 'feed',
     ordem: 0,
     status: 'aprovado_cliente',
-    scheduled_at: '2026-12-01T10:00:00Z',
+    scheduled_at: '2099-12-01T10:00:00Z',
     ig_caption: 'Test caption #hashtag',
     ...overrides,
   };
@@ -661,7 +661,7 @@ describe('ScheduleButton', () => {
       await act(async () => {
         fireEvent.click(screen.getByText('Agendar publicação'));
       });
-      expect(scheduleTikTokPost).toHaveBeenCalledWith(1, '2026-12-01T10:00:00Z');
+      expect(scheduleTikTokPost).toHaveBeenCalledWith(1, '2099-12-01T10:00:00Z');
       expect(scheduleInstagramPost).not.toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith('Post agendado para publicação no TikTok');
     });
@@ -678,7 +678,7 @@ describe('ScheduleButton', () => {
       await act(async () => {
         fireEvent.click(screen.getByText('Agendar publicação'));
       });
-      expect(scheduleTikTokPost).toHaveBeenCalledWith(1, '2026-12-01T10:00:00Z');
+      expect(scheduleTikTokPost).toHaveBeenCalledWith(1, '2099-12-01T10:00:00Z');
       expect(scheduleInstagramPost).not.toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith(
         'Post agendado para publicação no Instagram e no TikTok',

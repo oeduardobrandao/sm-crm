@@ -49,19 +49,31 @@ export const router = createBrowserRouter([
       },
       {
         path: 'agenda',
-        lazy: async () => ({ Component: (await import('./pages/AgendaPage')).AgendaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/AgendaRoute')).AgendaRoute }
+            : { Component: (await import('./pages/AgendaPage')).AgendaPage },
       },
       {
         path: 'marca',
-        lazy: async () => ({ Component: (await import('./pages/MarcaPage')).MarcaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/MarcaAppPage')).MarcaAppPage }
+            : { Component: (await import('./pages/MarcaPage')).MarcaPage },
       },
       {
         path: 'paginas',
-        lazy: async () => ({ Component: (await import('./pages/PaginasPage')).PaginasPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/PaginasAppPage')).PaginasAppPage }
+            : { Component: (await import('./pages/PaginasPage')).PaginasPage },
       },
       {
         path: 'paginas/:pageId',
-        lazy: async () => ({ Component: (await import('./pages/PaginaPage')).PaginaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/PaginaAppPage')).PaginaAppPage }
+            : { Component: (await import('./pages/PaginaPage')).PaginaPage },
       },
       {
         path: 'briefing',

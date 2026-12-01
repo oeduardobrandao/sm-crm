@@ -140,4 +140,22 @@ describe('app chrome', () => {
     expect(screen.queryByText('Custom title')).toBeNull();
     expect(screen.getByRole('navigation', { name: ptHubApp.tabs.label })).toBeInTheDocument();
   });
+
+  it('backTo overrides the nav bar link; unset falls back to the route model', () => {
+    function WithBack({ to }: { to?: string }) {
+      useAppChrome({ title: 'T', backTo: to });
+      return <p>body</p>;
+    }
+    const { unmount } = mount('aprovacoes/5', <WithBack to={`${BASE}/agenda`} />);
+    expect(screen.getByRole('link', { name: /voltar|back/i })).toHaveAttribute(
+      'href',
+      `${BASE}/agenda`,
+    );
+    unmount();
+    mount('aprovacoes/5', <WithBack />);
+    expect(screen.getByRole('link', { name: /voltar|back/i })).toHaveAttribute(
+      'href',
+      `${BASE}/aprovacoes`,
+    );
+  });
 });

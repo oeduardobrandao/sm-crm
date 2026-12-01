@@ -29,6 +29,10 @@ vi.mock('../pages/PostAppPage', () => ({ PostAppPage: m.app('PostAppPage') }));
 vi.mock('../pages/MaisPage', () => ({ MaisPage: m.app('MaisPage') }));
 vi.mock('../pages/PostagensAppPage', () => ({ PostagensAppPage: m.app('PostagensAppPage') }));
 vi.mock('../pages/MensagensAppPage', () => ({ MensagensAppPage: m.app('MensagensAppPage') }));
+vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
+vi.mock('../pages/MarcaAppPage', () => ({ MarcaAppPage: m.app('MarcaAppPage') }));
+vi.mock('../pages/PaginasAppPage', () => ({ PaginasAppPage: m.app('PaginasAppPage') }));
+vi.mock('../pages/PaginaAppPage', () => ({ PaginaAppPage: m.app('PaginaAppPage') }));
 
 import { router } from '../../router';
 import { HUB_APP_FLAG_KEY, resetAppModeForTests } from '../mode';
@@ -64,12 +68,9 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 // Routes that still mount a web page in app mode. A later PR may only REMOVE entries.
 // The Linha editorial and Material segments of Aprovações are native since PR 4b; they are not
 // routes, so aprovacoesNativeSegments.test.tsx guards them instead. Postagens (list) and Mensagens
-// are native since PR 5; postagensMensagensNative.test.tsx guards their content.
+// are native since PR 5; postagensMensagensNative.test.tsx guards their content. Agenda, Marca and
+// Páginas are native since PR 6; agendaMarcaPaginasNative.test.tsx guards their content.
 const STILL_WEB = [
-  'agenda',
-  'marca',
-  'paginas',
-  'paginas/:pageId',
   'briefing',
   'ideias',
   'relatorios',
@@ -134,6 +135,10 @@ describe('which module each Hub route mounts', () => {
     ['postagens/:postId? (list)', 'app:PostagensAppPage'],
     ['postagens/:postId? (post)', 'app:PostAppPage'],
     ['mensagens', 'app:MensagensAppPage'],
+    ['agenda', 'app:AgendaRoute'],
+    ['marca', 'app:MarcaAppPage'],
+    ['paginas', 'app:PaginasAppPage'],
+    ['paginas/:pageId', 'app:PaginaAppPage'],
   ])('app mode: %s mounts %s', async (label, expected) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     expect(await mountedMarker(CASES.find((c) => c.label === label)!)).toBe(expected);

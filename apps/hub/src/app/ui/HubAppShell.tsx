@@ -68,7 +68,8 @@ function HubAppShellInner() {
 
   const info = routeInfo(subpathOf(pathname));
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
-  const back = backSegment(state) ?? info.parent;
+  const backSeg = backSegment(state) ?? info.parent;
+  const backTo = chrome.backTo ?? (backSeg ? `${base}/${backSeg}` : base);
 
   return (
     <AppProviders>
@@ -86,7 +87,7 @@ function HubAppShellInner() {
           <HubNavBar
             title={chrome.title ?? t(info.titleKey)}
             trailing={chrome.trailing}
-            backTo={back ? `${base}/${back}` : base}
+            backTo={backTo}
           />
         )}
         {viewer.kind === 'staff' && <AppStaffBanner nome={viewer.nome} />}

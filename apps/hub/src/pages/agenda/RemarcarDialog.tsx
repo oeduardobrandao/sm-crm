@@ -1,14 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Loader2, X } from 'lucide-react';
-import { remarcarAgenda } from '../../api';
-import { setHubAgendaItem } from '../../queries';
+import { useRemarcarAgenda } from '../../hooks/useRemarcarAgenda';
 import { HubDialog } from '../../components/ui/HubDialog';
 import type { HubAgendaItem } from '../../types';
-import { diaLocal, paredeNoFuso, rotuloFuso, sugestaoNoPassado } from './formatar';
-
-const MAX_MENSAGEM = 1000;
+import { rotuloFuso } from './formatar';
+import { MAX_MENSAGEM_REMARCAR, valoresAtuais, validarRemarcacao } from './remarcar';
 
 const CAMPO =
   'w-full border rounded-lg px-3 py-2 text-sm outline-none hub-bg-card hub-txt placeholder:text-[var(--hub-tx3)] hub-focus-accent focus:ring-2 hub-border';
@@ -28,25 +25,17 @@ interface RemarcarDialogProps {
  */
 export function RemarcarDialog({ item, token, onClose, onErro }: RemarcarDialogProps) {
   const { t } = useTranslation('hubAgenda');
-  const qc = useQueryClient();
-  const atual = item.dia_inteiro
-    ? { data: diaLocal(item), hora: null }
-    : paredeNoFuso(item.inicio, item.tz);
+  const atual = valoresAtuais(item);
   const [data, setData] = useState(atual.data);
   const [hora, setHora] = useState<string>(atual.hora ?? '');
   const [mensagem, setMensagem] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const fuso = item.dia_inteiro ? null : rotuloFuso(item.tz);
 
-  const remarcar = useMutation({
-    mutationFn: (v: { data: string; hora: string | null; mensagem: string }) =>
-      remarcarAgenda(token, item.ocorrencia_id, v.data, v.hora, v.mensagem),
-    onSuccess: (r) => {
-      setHubAgendaItem(qc, token, r.item);
-      onClose();
-    },
-    onError: (e: Error) => {
-      setErro(e.message || t('erros.generico', 'Não foi possível salvar. Tente novamente.'));
+  const remarcar = useRemarcarAgenda(item, token, {
+    onSuccess: onClose,
+    onErro: (message) => {
+      setErro(message || t('erros.generico', 'Não foi possível salvar. Tente novamente.'));
       onErro();
     },
   });
@@ -54,20 +43,24 @@ export function RemarcarDialog({ item, token, onClose, onErro }: RemarcarDialogP
   function enviar(e: FormEvent) {
     e.preventDefault();
     setErro(null);
-    const h = item.dia_inteiro ? null : hora;
-    if (!data || (!item.dia_inteiro && !h)) {
+    const invalido = validarRemarcacao(item, data, hora);
+    if (invalido === 'obrigatorio') {
       setErro(t('remarcar.erroObrigatorio', 'Informe a nova data e o horário.'));
       return;
     }
-    if (data === atual.data && h === atual.hora) {
+    if (invalido === 'igual') {
       setErro(t('remarcar.erroIgual', 'Escolha uma data ou horário diferente do atual.'));
       return;
     }
-    if (sugestaoNoPassado(data, h, item.tz)) {
+    if (invalido === 'passado') {
       setErro(t('remarcar.erroPassado', 'Escolha um horário no futuro.'));
       return;
     }
-    remarcar.mutate({ data, hora: h, mensagem: mensagem.trim() });
+    remarcar.enviar({
+      data,
+      hora: item.dia_inteiro ? null : hora,
+      mensagem: mensagem.trim(),
+    });
   }
 
   const fechar = () => {
@@ -155,7 +148,7 @@ export function RemarcarDialog({ item, token, onClose, onErro }: RemarcarDialogP
           </label>
           <textarea
             id="remarcar-mensagem"
-            maxLength={MAX_MENSAGEM}
+            maxLength={MAX_MENSAGEM_REMARCAR}
             className={`${CAMPO} resize-none min-h-[88px]`}
             value={mensagem}
             onChange={(e) => setMensagem(e.target.value)}

@@ -1134,6 +1134,9 @@ html[data-hub-app] .hub-app-composer {
   position: fixed;
   left: 0;
   right: 0;
+  /* Same 680px column as the content and the sheets: left/right 0 + auto margins center it. */
+  max-width: 680px;
+  margin-inline: auto;
   bottom: var(--hub-app-kb, 0px);
   z-index: 40;
   display: flex;
@@ -1141,19 +1144,8 @@ html[data-hub-app] .hub-app-composer {
   align-items: flex-end;
   gap: 6px 8px;
   box-sizing: border-box;
-  /* The bar spans the screen, its contents follow the 680px column (wide phone shell). */
-  padding: 8px
-    max(
-      var(--phone-gutter, 16px),
-      env(safe-area-inset-right),
-      calc(50% - 340px + var(--phone-gutter, 16px))
-    )
-    max(8px, env(safe-area-inset-bottom))
-    max(
-      var(--phone-gutter, 16px),
-      env(safe-area-inset-left),
-      calc(50% - 340px + var(--phone-gutter, 16px))
-    );
+  padding: 8px max(var(--phone-gutter, 16px), env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(var(--phone-gutter, 16px), env(safe-area-inset-left));
   background: var(--phone-bg);
   border-top: 0.5px solid var(--phone-separator);
 }
@@ -1251,4 +1243,90 @@ html[data-hub-app] .hub-app-composer__error {
 /* The fixed composer's room at the end of the list (field + reply line + safe area). */
 html[data-hub-app] .hub-app-composer-spacer {
   height: var(--hub-app-composer-h, calc(56px + env(safe-area-inset-bottom, 0px)));
+}
+
+/* Agenda, Evento, Marca, Páginas (PR 6) */
+html[data-hub-app] .hub-app-agenda__badge {
+  font-size: 15px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-agenda__badge--ok {
+  color: var(--phone-accent);
+}
+html[data-hub-app] .hub-app-agenda__badge--no {
+  color: var(--phone-destructive);
+}
+html[data-hub-app] .hub-app-agenda__badge--wait {
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-event__title {
+  margin: 8px var(--phone-gutter) 12px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--phone-label);
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-event__note {
+  margin: 0 var(--phone-gutter) 12px;
+  font-size: 15px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-event__error {
+  margin: 0 var(--phone-gutter) 8px;
+  font-size: 13px;
+  color: var(--phone-destructive);
+}
+html[data-hub-app] .hub-app-swatch {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--phone-separator);
+}
+html[data-hub-app] .hub-app-brand-logo {
+  display: block;
+  max-width: 100%;
+  max-height: 96px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+html[data-hub-app] .hub-app-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.92);
+}
+html[data-hub-app] .hub-app-viewer__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+html[data-hub-app] .hub-app-viewer__close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+html[data-hub-app] .hub-app-viewer__close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  cursor: pointer;
+}
+/* The page body (PageBlocks) inside a screen: no side padding of its own. */
+html[data-hub-app] .hub-app-doc {
+  padding: 0;
+  font-family: inherit;
+  color: var(--phone-label);
 }
