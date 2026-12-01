@@ -4,15 +4,10 @@ import { ArrowLeft, Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
 import { compactHubToken } from '../lib/hubLinks';
-import { fetchReportHtml, fetchReportPdfUrl } from '../api';
+import { fetchReportHtml } from '../api';
+import { formatMonth } from '../lib/reportMonth';
+import { useReportPdf } from '../hooks/useReportPdf';
 import { ReportSkeleton } from '../components/Skeleton';
-
-function formatMonth(month: string, lang: string = 'pt-BR'): string {
-  const [year, mm] = month.split('-');
-  const date = new Date(parseInt(year, 10), parseInt(mm, 10) - 1, 1);
-  const label = date.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
 
 export function RelatorioViewPage() {
   const { token } = useHub();
@@ -32,21 +27,12 @@ export function RelatorioViewPage() {
     enabled: !!month,
   });
 
-  async function handleDownloadPdf() {
+  const { download } = useReportPdf(token);
+
+  function handleDownloadPdf() {
     if (!month) return;
-    try {
-      const { url } = await fetchReportPdfUrl(token, month);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `relatorio-${month}.pdf`;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch {
-      // Silently fail — user can retry
-    }
+    // Silently fail — user can retry
+    download(month).catch(() => {});
   }
 
   return (
