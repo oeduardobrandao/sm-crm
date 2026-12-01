@@ -120,6 +120,61 @@ describe('app session in the Hub shell (Keychain)', () => {
     expect(getAppSession()).toBeNull();
   });
 
+  it('a set made while the load is pending wins over the read', async () => {
+    let release!: (v: { value: string | null }) => void;
+    kc.keychainGet.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          release = r;
+        }),
+    );
+    const p = loadAppSession();
+    setAppSession('B');
+    release({ value: 'A' });
+    await p;
+    expect(getAppSession()).toBe('B');
+  });
+
+  it('a read that ends after a set never migrates the browser value over it', async () => {
+    window.localStorage.setItem(HUB_APP_SESSION_KEY, 'old-web');
+    let release!: (v: { value: string | null }) => void;
+    kc.keychainGet.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          release = r;
+        }),
+    );
+    const p = loadAppSession();
+    setAppSession('B');
+    await appSessionSettled();
+    release({ value: null });
+    await p;
+    await appSessionSettled();
+    expect(kc.calls.filter((c) => c.startsWith('set:'))).toEqual(['set:B']);
+    expect(kc.data.get(KEYCHAIN_SESSION)).toBe('B');
+    expect(getAppSession()).toBe('B');
+  });
+
+  it('a read that ends after the timeout never migrates the browser value', async () => {
+    vi.useFakeTimers();
+    window.localStorage.setItem(HUB_APP_SESSION_KEY, 'old-web');
+    let release!: (v: { value: string | null }) => void;
+    kc.keychainGet.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          release = r;
+        }),
+    );
+    const p = loadAppSession();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    release({ value: null });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kc.keychainSet).not.toHaveBeenCalled();
+    // Left for the next launch's read to move.
+    expect(window.localStorage.getItem(HUB_APP_SESSION_KEY)).toBe('old-web');
+  });
+
   it('loadAppSession resolves when the Keychain rejects', async () => {
     kc.keychainGet.mockRejectedValue(new Error('locked'));
     await expect(loadAppSession()).resolves.toBeUndefined();

@@ -15,7 +15,12 @@ type Keychain = Pick<HubNativePlugin, 'keychainGet' | 'keychainSet' | 'keychainR
 type LegacyStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export interface KeychainStore {
-  getItem(key: string): Promise<string | null>;
+  /**
+   * `isStale`, checked right before the one-time move into the Keychain: once it answers true
+   * (the caller stopped waiting, or wrote since), the move is skipped and the `legacy` copy is
+   * left for the next read, so a late read never writes over a newer value.
+   */
+  getItem(key: string, opts?: { isStale?: () => boolean }): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
 }
@@ -77,7 +82,7 @@ export function createKeychainStore(
   };
 
   return {
-    async getItem(key) {
+    async getItem(key, opts) {
       const { kc } = resolveKeychain();
       if (!kc) return legacyGet(key);
 
@@ -99,6 +104,7 @@ export function createKeychainStore(
 
       const old = legacyGet(key);
       if (old === null) return null;
+      if (opts?.isStale?.() === true) return old;
       try {
         await kc.keychainSet({ key, value: old });
         legacyRemove(key);

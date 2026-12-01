@@ -64,6 +64,16 @@ describe('createKeychainStore', () => {
     expect(legacy.getItem(KEY)).toBeNull();
   });
 
+  it('skips the migration when the caller marks the read stale', async () => {
+    const legacy = memoryStorage({ [KEY]: 'session' });
+    const keychain = fakeKeychain();
+    const storage = createKeychainStore(() => keychain, legacy);
+
+    expect(await storage.getItem(KEY, { isStale: () => true })).toBe('session');
+    expect(keychain.keychainSet).not.toHaveBeenCalled();
+    expect(legacy.data.get(KEY)).toBe('session');
+  });
+
   it("keeps the localStorage copy when the migration's keychainSet rejects", async () => {
     const legacy = memoryStorage({ [KEY]: 'session' });
     const keychain = fakeKeychain();

@@ -60,14 +60,24 @@ function notify(token: string | null): void {
   }
 }
 
-async function readKeychainSession(): Promise<string | null> {
+// Load is off the write chain: a hung `keychainGet` must never stall later writes nor
+// `appSessionSettled()`. A read that ends after the timeout, or after a set/clear made while it
+// was pending, assigns nothing and skips the one-time move into the Keychain (`isStale`), so it
+// never writes the browser value over a newer session. Accepted: a tombstone retry
+// (`keychainRemove`) is issued before the read itself, so the bridge receives it ahead of any
+// later chained write; only its completion (clearing the tombstone marker) can land late.
+async function readKeychainSession(startedAt: number): Promise<string | null> {
+  let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), KEYCHAIN_LOAD_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve(null);
+    }, KEYCHAIN_LOAD_TIMEOUT_MS);
   });
   try {
     const read = shellStore()
-      .getItem(KEYCHAIN_SESSION)
+      .getItem(KEYCHAIN_SESSION, { isStale: () => timedOut || generation !== startedAt })
       .catch(() => null);
     return await Promise.race([read, timeout]);
   } catch {
@@ -81,7 +91,7 @@ async function readKeychainSession(): Promise<string | null> {
 export async function loadAppSession(): Promise<void> {
   if (isHubAppNative()) {
     const startedAt = generation;
-    const stored = await readKeychainSession();
+    const stored = await readKeychainSession(startedAt);
     if (generation === startedAt) current = stored && stored !== '' ? stored : null;
     return;
   }
