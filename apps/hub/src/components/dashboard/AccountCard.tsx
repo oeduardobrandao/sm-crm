@@ -2,14 +2,9 @@ import { ArrowRight, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PlatformIcon } from '@mesaas/report-blocks/PlatformIcon';
 import type { HubAccountSummary } from '../../types';
-import { formatCompact, formatCount, formatDayMonth, syncAge } from '../../lib/dashboardFormat';
+import { formatCompact, formatCount, formatDayMonth } from '../../lib/dashboardFormat';
+import { accountStats, accountSync, followersDelta } from '../../lib/accountSummary';
 import { AccountStatusPill } from './AccountStatusPill';
-
-interface Stat {
-  key: string;
-  label: string;
-  value: number | null | undefined;
-}
 
 export function AccountCard({
   account,
@@ -30,76 +25,40 @@ export function AccountCard({
   const isInstagram = account.platform === 'instagram';
   const day = (iso: string) => formatDayMonth(iso, locale);
 
-  const stats: Stat[] = isInstagram
-    ? [
-        {
-          key: 'reach',
-          label: t('accounts.stats.reach28d', 'Alcance, 28 dias'),
-          value: account.instagram?.reach28d,
-        },
-        {
-          key: 'views',
-          label: t('accounts.stats.views28d', 'Visualizações, 28 dias'),
-          value: account.instagram?.impressions28d,
-        },
-        {
-          key: 'posts',
-          label: t('accounts.stats.posts', 'Publicações'),
-          value: account.instagram?.mediaCount,
-        },
-      ]
-    : [
-        {
-          key: 'views',
-          label: t('accounts.stats.views30d', 'Visualizações, 30 dias'),
-          value: account.tiktok?.views30d,
-        },
-        {
-          key: 'likes',
-          label: t('accounts.stats.likesTotal', 'Curtidas no total'),
-          value: account.tiktok?.likesTotal,
-        },
-        {
-          key: 'videos',
-          label: t('accounts.stats.videos', 'Vídeos'),
-          value: account.tiktok?.videoCount,
-        },
-      ];
+  const stats = accountStats(account).map((st) => ({
+    key: st.key,
+    label: t(st.labelKey, st.defaultLabel),
+    value: st.value,
+  }));
 
-  const age = syncAge(account.lastSyncedAt, new Date());
-  let syncText: string | null;
-  if (reconnect) {
-    syncText =
-      age.kind === 'never'
-        ? null
-        : t('accounts.sync.last', 'Última atualização em {{date}}', {
-            date: day(account.lastSyncedAt as string),
-          });
-  } else if (age.kind === 'minutes') {
-    syncText = t('accounts.sync.minutes', 'Atualizado há {{n}} min', { n: age.n });
-  } else if (age.kind === 'hours') {
-    syncText = t('accounts.sync.hours', 'Atualizado há {{n}} h', { n: age.n });
-  } else if (age.kind === 'date') {
-    syncText = t('accounts.sync.date', 'Atualizado em {{date}}', { date: day(age.iso) });
-  } else {
+  const line = accountSync(account, new Date());
+  let syncText: string | null = null;
+  if (line?.kind === 'last') {
+    syncText = t('accounts.sync.last', 'Última atualização em {{date}}', { date: day(line.iso) });
+  } else if (line?.kind === 'minutes') {
+    syncText = t('accounts.sync.minutes', 'Atualizado há {{n}} min', { n: line.n });
+  } else if (line?.kind === 'hours') {
+    syncText = t('accounts.sync.hours', 'Atualizado há {{n}} h', { n: line.n });
+  } else if (line?.kind === 'date') {
+    syncText = t('accounts.sync.date', 'Atualizado em {{date}}', { date: day(line.iso) });
+  } else if (line?.kind === 'never') {
     syncText = t('accounts.sync.never', 'Aguardando a primeira atualização');
   }
 
-  const delta = account.followersDelta;
+  const delta = followersDelta(account);
   let deltaText: string | null = null;
-  let deltaPositive = false;
-  if (!reconnect && delta) {
+  const deltaPositive = delta?.positive ?? false;
+  if (delta) {
     const date = day(delta.since);
-    if (delta.value === 0) {
-      deltaText = delta.fullWindow
-        ? t('accounts.delta.noneWindow', 'Sem variação em 30 dias')
-        : t('accounts.delta.noneSince', 'Sem variação desde {{date}}', { date });
+    const value = `${delta.value > 0 ? '+' : '-'}${formatCount(Math.abs(delta.value), locale)}`;
+    if (delta.kind === 'noneWindow') {
+      deltaText = t('accounts.delta.noneWindow', 'Sem variação em 30 dias');
+    } else if (delta.kind === 'noneSince') {
+      deltaText = t('accounts.delta.noneSince', 'Sem variação desde {{date}}', { date });
+    } else if (delta.kind === 'window') {
+      deltaText = t('accounts.delta.window', '{{value}} em 30 dias', { value });
     } else {
-      deltaPositive = delta.value > 0;
-      const value = `${deltaPositive ? '+' : '-'}${formatCount(Math.abs(delta.value), locale)}`;
-      deltaText = delta.fullWindow
-        ? t('accounts.delta.window', '{{value}} em 30 dias', { value })
-        : t('accounts.delta.since', '{{value}} desde {{date}}', { value, date });
+      deltaText = t('accounts.delta.since', '{{value}} desde {{date}}', { value, date });
     }
   }
 
