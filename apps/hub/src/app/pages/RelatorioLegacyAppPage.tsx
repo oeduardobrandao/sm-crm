@@ -74,7 +74,7 @@ export function RelatorioLegacyAppPage() {
       />
     );
   }
-  if (isError) {
+  if (isError && html === undefined) {
     return (
       <ReportFallback
         message={tr('errors.loadDoc', 'Erro ao carregar o relatório.')}

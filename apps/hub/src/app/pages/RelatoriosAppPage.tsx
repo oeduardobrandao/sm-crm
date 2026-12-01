@@ -43,7 +43,7 @@ export function RelatoriosAppPage() {
     queryFn: () => fetchReportList(token),
   });
 
-  if (isError) {
+  if (isError && data === undefined) {
     return (
       <GroupedList aria-label={tr('errors.loadList', 'Erro ao carregar relatórios.')}>
         <Cell

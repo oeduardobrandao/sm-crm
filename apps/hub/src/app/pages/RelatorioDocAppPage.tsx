@@ -38,7 +38,7 @@ export function RelatorioDocAppPage() {
       />
     );
   }
-  if (isError) {
+  if (isError && data === undefined) {
     return (
       <ReportFallback
         message={tr('errors.loadDoc', 'Erro ao carregar o relatório.')}
