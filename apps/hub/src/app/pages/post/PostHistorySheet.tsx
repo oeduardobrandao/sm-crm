@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BottomSheet, Cell, FormRow, GroupedList, SegmentedControl } from '@mesaas/ios-kit';
+import {
+  BottomSheet,
+  Cell,
+  FormRow,
+  GroupedList,
+  SegmentedControl,
+  useSheetActions,
+} from '@mesaas/ios-kit';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { pinNumbers } from '@mesaas/ui/mediaPins/geometry';
 import type { HubPost } from '../../../types';
@@ -15,6 +22,9 @@ import {
 import { anchorLabel } from '../../../lib/mediaNotes';
 import { formatDate } from '../../../components/PostCard';
 import { useReadOnly } from '../../../shell/useReadOnly';
+import type { ReferenceItem } from '../../../types/postReferences';
+import { ReferenceCell } from '../references/ReferenceCells';
+import { isViewerReference, openReferenceExternally } from '../references/ReferenceActions';
 
 type Tab = 'history' | 'comments';
 
@@ -25,6 +35,8 @@ export function PostHistorySheet({
   post,
   token,
   onDirtyChange,
+  references,
+  onOpenReference,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -32,6 +44,10 @@ export function PostHistorySheet({
   token: string;
   /** An unsent comment (typed or in flight) exists; the screen asks before discarding it. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The post's references: the ones sent with a correction show under it. */
+  references?: ReferenceItem[];
+  /** Opens an image or video reference in the viewer, after this sheet has closed. */
+  onOpenReference?: (item: ReferenceItem) => void;
 }) {
   const { t } = useTranslation('hubApp');
   const { t: tp, i18n } = useTranslation('hubPosts');
@@ -108,17 +124,25 @@ export function PostHistorySheet({
             })
           : null,
       ].filter(Boolean);
+      const attached =
+        entry.action === 'correcao'
+          ? (references ?? []).filter((r) => r.post_approval_id === entry.approvalId)
+          : [];
       return (
-        <Cell
-          key={entry.key}
-          label={
-            entry.action === 'aprovado'
-              ? tp('history.approved', 'Aprovado')
-              : tp('history.correctionRequested', 'Correção solicitada')
-          }
-          subtitle={<span className="whitespace-pre-wrap">{lines.join('\n')}</span>}
-          value={when}
-        />
+        <Fragment key={entry.key}>
+          <Cell
+            label={
+              entry.action === 'aprovado'
+                ? tp('history.approved', 'Aprovado')
+                : tp('history.correctionRequested', 'Correção solicitada')
+            }
+            subtitle={<span className="whitespace-pre-wrap">{lines.join('\n')}</span>}
+            value={when}
+          />
+          {attached.map((item) => (
+            <HistoryReference key={`ref-${item.id}`} item={item} onOpen={onOpenReference} />
+          ))}
+        </Fragment>
       );
     }
     if (entry.kind === 'note') {
@@ -229,5 +253,28 @@ export function PostHistorySheet({
         </>
       )}
     </BottomSheet>
+  );
+}
+
+/**
+ * A reference sent with a correction. Images and videos open in the viewer once this sheet
+ * has closed (the viewer never sits over an open sheet); documents and links open outside.
+ */
+function HistoryReference({
+  item,
+  onOpen,
+}: {
+  item: ReferenceItem;
+  onOpen?: (item: ReferenceItem) => void;
+}) {
+  const { closeThen } = useSheetActions();
+  return (
+    <ReferenceCell
+      item={item}
+      onSelect={(it) => {
+        if (!isViewerReference(it)) openReferenceExternally(it);
+        else if (onOpen) closeThen(() => onOpen(it));
+      }}
+    />
   );
 }

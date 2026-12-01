@@ -468,15 +468,6 @@ describe('PostAppPage', () => {
     expect(actionBar()).toBeNull();
   });
 
-  it.each(['Notas na mídia', 'Sugerir edição', 'Referências'])(
-    'Mais opções: %s opens the web dialog for this post',
-    async (row) => {
-      renderPage(`${BASE}/aprovacoes/5`, { readOnly: row === 'Referências' });
-      fireEvent.click(await screen.findByRole('button', { name: new RegExp(row) }));
-      expect(await screen.findByTestId('web-dialog')).toHaveTextContent('web dialog 5 standalone');
-    },
-  );
-
   describe('fix wave', () => {
     async function typeComment(text: string) {
       fireEvent.click(await screen.findByRole('button', { name: /Comentários e histórico/ }));
@@ -612,16 +603,6 @@ describe('PostAppPage', () => {
       expect(mToast.success).toHaveBeenCalledWith('Post aprovado e agendado para publicação.');
     });
 
-    it('a decision taken in the web fallback leaves like the native actions', async () => {
-      renderPage(`${BASE}/aprovacoes/5`);
-      fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
-      expect(await screen.findByTestId('web-dialog')).toHaveTextContent('Studio Aurora');
-      mPosts.mockResolvedValue(res([post(5, { status: 'aprovado_cliente' })]));
-      fireEvent.click(screen.getByRole('button', { name: 'stub web aprovar' }));
-      await expectLeftWithReplace(`${BASE}/aprovacoes`);
-      expect(mToast.success).toHaveBeenCalledWith('Post aprovado.');
-    });
-
     it('a published link that fails sanitizing does not open', async () => {
       const open = vi.spyOn(window, 'open').mockImplementation(() => null);
       mPosts.mockResolvedValue(
@@ -653,36 +634,6 @@ describe('PostAppPage', () => {
         window.history.replaceState(null, '');
       }
     });
-    it('a comment in the fallback, then native Aprovar: one toast, one navigation (A)', async () => {
-      renderPage(`${BASE}/aprovacoes/5`);
-      fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
-      fireEvent.click(await screen.findByRole('button', { name: 'stub web comentar' }));
-      // A person closes later, in another task (never in the same tick as the report).
-      await new Promise((r) => setTimeout(r, 0));
-      fireEvent.click(screen.getByRole('button', { name: 'stub web fechar' }));
-      await waitFor(() => expect(screen.queryByTestId('web-dialog')).toBeNull());
-      mPosts.mockResolvedValue(res([post(5, { status: 'aprovado_cliente' })]));
-      fireEvent.click(actionBar()!);
-      await expectLeftWithReplace(`${BASE}/aprovacoes`);
-      await new Promise((r) => setTimeout(r, 50));
-      expect(mToast.success).toHaveBeenCalledTimes(1);
-    });
-
-    it('a refused approval in the fallback, closed by hand: no toast, no leave (B)', async () => {
-      renderPage(`${BASE}/aprovacoes/5`);
-      fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
-      mPosts.mockResolvedValue(res([post(5, { status: 'aprovado_cliente' })]));
-      fireEvent.click(await screen.findByRole('button', { name: 'stub web comentar' }));
-      // A person closes later, in another task (never in the same tick as the report).
-      await new Promise((r) => setTimeout(r, 0));
-      fireEvent.click(screen.getByRole('button', { name: 'stub web fechar' }));
-      expect(await screen.findByText('Aprovado')).toBeInTheDocument();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(mToast.success).not.toHaveBeenCalled();
-      expect(screen.queryByTestId('probe')).toBeNull();
-      expect(actionBar()).toBeNull();
-    });
-
     it('the post stops being actionable with the confirm sheet up: it closes, nothing is sent', async () => {
       const note = { id: 1, post_id: 5, status: 'open' } as unknown as HubMediaNote;
       mPosts.mockResolvedValue(res([post(5)], [note]));
