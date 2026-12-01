@@ -89,7 +89,8 @@ export function AjustesPage() {
     if (signingOut.current) return;
     signingOut.current = true;
     setLeaving(true);
-    // In the shell the server steps run first (at most 4 s), so the cell reads "Saindo…".
+    // In the shell signOutApp clears and calls back at most 4 s after the tap (server steps
+    // first); meanwhile the cell reads "Saindo…" and ignores taps. In the browser it is immediate.
     signOutApp(session, () => {
       queryClient.clear();
       navigate(HUB_APP_ENTRY_PATH, { replace: true });

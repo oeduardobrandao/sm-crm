@@ -118,20 +118,21 @@ describe('signOutApp', () => {
     expect(events).toEqual(['logout:sess', 'localUnregister', 'clear', 'after']);
   });
 
-  it('shell: a hung network clears after 4 s and stores the pending logout', async () => {
+  it('shell: a hung network clears at 4 s and issues the pending logout before the clear', async () => {
     vi.useFakeTimers();
     mode.native = true;
     api.unregisterPushDevice.mockImplementationOnce(never);
     api.logoutHub.mockImplementationOnce(never);
     const after = vi.fn();
     signOutApp('sess', after);
-    await vi.advanceTimersByTimeAsync(3_900);
+    await vi.advanceTimersByTimeAsync(3_990);
     expect(after).not.toHaveBeenCalled();
     expect(session.clearAppSession).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(60);
     expect(after).toHaveBeenCalledTimes(1);
     expect(session.clearAppSession).toHaveBeenCalledTimes(1);
     expect(push.savePendingLogout).toHaveBeenCalledWith('sess');
+    expect(events.indexOf('pending:sess')).toBeLessThan(events.indexOf('clear'));
     expect(push.forgetStoredPushToken).not.toHaveBeenCalled();
     expect(push.unregisterLocalPush).toHaveBeenCalledTimes(1);
   });
@@ -157,17 +158,53 @@ describe('signOutApp', () => {
     expect(push.forgetStoredPushToken).toHaveBeenCalledTimes(1);
   });
 
-  it('shell: native steps that never settle still reach clear and after', async () => {
+  it('shell: every native step hung: after runs at 4 s, pending logout issued before the clear', async () => {
     vi.useFakeTimers();
     mode.native = true;
     push.readStoredPushToken.mockImplementation(never);
     push.unregisterLocalPush.mockImplementationOnce(never);
     push.savePendingLogout.mockImplementationOnce(never);
+    push.forgetStoredPushToken.mockImplementationOnce(never);
     const after = vi.fn();
     signOutApp('sess', after);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(3_990);
+    expect(after).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60);
     expect(session.clearAppSession).toHaveBeenCalledTimes(1);
     expect(after).toHaveBeenCalledTimes(1);
+    expect(push.savePendingLogout).toHaveBeenCalledWith('sess');
+    expect(push.savePendingLogout.mock.invocationCallOrder[0]).toBeLessThan(
+      session.clearAppSession.mock.invocationCallOrder[0],
+    );
+    expect(push.unregisterLocalPush).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it('shell: a slow but answering server keeps the normal order within the deadline', async () => {
+    vi.useFakeTimers();
+    mode.native = true;
+    api.logoutHub.mockImplementationOnce(
+      (s?: string) =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            events.push(`logout:${s}`);
+            resolve({ ok: true as const });
+          }, 3_000),
+        ),
+    );
+    const after = vi.fn(() => events.push('after'));
+    signOutApp('sess', after);
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(events).toEqual([
+      'unregister:sess:apns-token',
+      'logout:sess',
+      'forgetToken',
+      'localUnregister',
+      'clear',
+      'after',
+    ]);
+    expect(push.savePendingLogout).not.toHaveBeenCalled();
   });
 
   it('shell: repeat taps while in flight are ignored', async () => {
