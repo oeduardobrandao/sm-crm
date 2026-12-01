@@ -33,6 +33,14 @@ vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
 vi.mock('../pages/MarcaAppPage', () => ({ MarcaAppPage: m.app('MarcaAppPage') }));
 vi.mock('../pages/PaginasAppPage', () => ({ PaginasAppPage: m.app('PaginasAppPage') }));
 vi.mock('../pages/PaginaAppPage', () => ({ PaginaAppPage: m.app('PaginaAppPage') }));
+vi.mock('../pages/BriefingAppPage', () => ({ BriefingAppPage: m.app('BriefingAppPage') }));
+vi.mock('../pages/RelatoriosAppPage', () => ({ RelatoriosAppPage: m.app('RelatoriosAppPage') }));
+vi.mock('../pages/RelatorioDocAppPage', () => ({
+  RelatorioDocAppPage: m.app('RelatorioDocAppPage'),
+}));
+vi.mock('../pages/RelatorioLegacyAppPage', () => ({
+  RelatorioLegacyAppPage: m.app('RelatorioLegacyAppPage'),
+}));
 
 import { router } from '../../router';
 import { HUB_APP_FLAG_KEY, resetAppModeForTests } from '../mode';
@@ -69,14 +77,9 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 // The Linha editorial and Material segments of Aprovações are native since PR 4b; they are not
 // routes, so aprovacoesNativeSegments.test.tsx guards them instead. Postagens (list) and Mensagens
 // are native since PR 5; postagensMensagensNative.test.tsx guards their content. Agenda, Marca and
-// Páginas are native since PR 6; agendaMarcaPaginasNative.test.tsx guards their content.
-const STILL_WEB = [
-  'briefing',
-  'ideias',
-  'relatorios',
-  'relatorios/doc/:docId',
-  'relatorios/:month',
-];
+// Páginas are native since PR 6; agendaMarcaPaginasNative.test.tsx guards their content. Briefing
+// and Relatórios are native since PR 7; briefingRelatoriosNative.test.tsx guards their content.
+const STILL_WEB = ['ideias'];
 // Only exists in app mode (outside it the page redirects to the Hub home).
 const APP_ONLY = ['mais'];
 
@@ -139,6 +142,10 @@ describe('which module each Hub route mounts', () => {
     ['marca', 'app:MarcaAppPage'],
     ['paginas', 'app:PaginasAppPage'],
     ['paginas/:pageId', 'app:PaginaAppPage'],
+    ['briefing', 'app:BriefingAppPage'],
+    ['relatorios', 'app:RelatoriosAppPage'],
+    ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
+    ['relatorios/:month', 'app:RelatorioLegacyAppPage'],
   ])('app mode: %s mounts %s', async (label, expected) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     expect(await mountedMarker(CASES.find((c) => c.label === label)!)).toBe(expected);
