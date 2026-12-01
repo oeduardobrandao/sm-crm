@@ -727,7 +727,7 @@ development and review at `/hub/app`, never a release.
 5. **Native Postagens and Mensagens.** Built (see "As built: PR 5"); the Instagram feed
    preview and select mode stay web only (see Non-goals).
 6. **Native Agenda, Marca and Páginas.** Built (see "As built: PR 6").
-7. **Native Briefing and Relatórios.**
+7. **Native Briefing and Relatórios.** Built (see "As built: PR 7").
 8. **Native Ideias.**
 9. **Native Desempenho, the rest of Post** (media notes, edit-suggestion editor,
    references) **and the material request dialog** (`MaterialRequestDialog`, opened from the
@@ -1007,3 +1007,29 @@ Rulings as built:
 Guards: `apps/hub/src/app/__tests__/agendaMarcaPaginasNative.test.tsx` replaces `AgendaCard`, `AgendaCardView`, `RemarcarDialog`, `PageHeader` and `StatusPill` with `web:*` markers, renders the Agenda list, Evento (with the action sheet and the reschedule sheet), Marca, Páginas and a page with data, and fails if a marker appears or the native content is missing. `STILL_WEB` in `appNativeRoutes.test.tsx` lost `agenda`, `marca`, `paginas` and `paginas/:pageId`.
 
 Not checked in a browser by the implementers (no dev server was allowed in this session): the whole PR 6 browser pass (list sections, Evento with the bar over the home indicator, answering, the action sheet, reschedule with the system pickers, cancel request, Back from Evento to the list with the same scroll offset and "Anteriores" still open, a cold `?ocorrencia=` link, the logo viewer and its Back, copying a colour, a file download, a long page under the nav bar, the staff view of Evento), light and dark at 390 wide.
+
+## As built: PR 7 (native Briefing and Relatórios)
+
+Plan: `docs/superpowers/plans/2026-11-30-hub-app-pr7-briefing-relatorios.md`. Frontend only: no migration, no function, no new `hub-*` endpoint and no new query key (`['hub-briefing', token]`, `['hub-report-list', token]`, `['hub-report-html', token, month]`, `['hub-report-doc', token, docId]` as before). Merge is the deploy, rollback is the frontend.
+
+Rulings as built:
+
+1. **Choosing among briefings is a cell, not the nav bar title (owner not yet confirmed).** Deviation from the spec's title picker: `HubNavBar`'s title stays plain text. With more than one briefing the screen starts with one cell ("Briefing", the active title as value) that opens a `PickerSheet`; with one briefing it is not shown. The cell lives alone in `app/pages/briefing/BriefingPicker.tsx`, so moving it to the title later touches one file.
+2. **No large title** on Briefing or Relatórios (PR 6 rule): the title is in `HubNavBar`.
+3. **Sections are a `ChipRow`**, hidden with one section; changing briefing resets to the first section, as on the web.
+4. **One question, one block** (`app/pages/briefing/QuestionBlock.tsx`): the question as label, a group with the multi-line field (three lines minimum, grows with the text) and the saving, saved or error line (`aria-live="polite"`, linked to the field by `aria-describedby`). With audio: `AudioPlayer`, the transcription status, "Tentar novamente" (only while not `done`, with `feature_briefing_audio`) and "Remover áudio" (destructive). Then the `AudioRecorder` when the feature is on and recording is supported.
+5. **"Remover áudio" asks first** with `PhoneConfirmSheet` (the web removes at once).
+6. **Audio errors show inline and as a toast**; a failed text flush before an audio action is an audio-action error and toasts too. The save error stays inline only.
+7. **The audio components keep their own look** through `HUB_AUDIO_VARS`; the content mapping gained `--hub-r-ctl: 12px`.
+8. **Relatórios list:** one `GroupedList` per year in server order. Block report: title, month as subtitle, opens `relatorios/doc/<id>`. Legacy report: month, "Gerado em" subtitle, "Pronto" or "Em preparação"; ready with HTML opens `relatorios/<month>` and passes `{ has_pdf }` as router state; ready with PDF only downloads on tap and toasts `reports.pdfFailed` on failure; not ready is a plain row.
+9. **Both viewers hide the tab bar** and set the nav bar title (month, or document title). `routeInfo('relatorios/<x>')` has `parent: 'relatorios'`.
+10. **"Baixar PDF" is the legacy viewer's trailing button**, hidden only when the router state says `has_pdf === false` (a deep link keeps it). Block reports have no PDF in the Hub.
+11. **The report is a document on paper:** white sheet with its own ink in both themes, edge to edge under the nav bar, sideways scroll inside the sheet. `report-blocks` has one dark-host rule (`[data-theme='dark'] .rb-health`), so the sheet re-declares the light `.rb-health` variables; `hubAppCss.test.ts` accepts `rb-health` as restyled content, like `hub-card`. A short block document still fills the screen.
+12. **The legacy iframe keeps `sandbox=""`**, fills the screen under the nav bar and scrolls inside itself.
+13. **Extract first.** `hooks/useBriefingAnswer.ts` (from `api.ts` only `retryBriefingTranscription` and `deleteBriefingAudio`, the text save is injected as `onSave`; from `services/briefingAudio` only `uploadBriefingAudio` and `describeAudioError`), `hooks/useBriefingGroups.ts`, `hooks/useReportPdf.ts` (only `fetchReportPdfUrl`) and `lib/reportMonth.ts` (the one `formatMonth`). None imports from `src/app/` or `@mesaas/ios-kit`. The hook keeps the web's behaviour exactly, including no flush on unmount (a pending debounced save still fires after the question unmounts). The web Briefing and Relatórios tests pass unmodified.
+14. **Staff** (`useReadOnly()`): answers read-only, no recorder, no "Tentar novamente", no "Remover áudio".
+15. **Copy:** new `hubApp` blocks `briefing` and `reports` in pt and en; `hubBriefing` and `hubReports` keys are reused wherever the text exists.
+
+Guards: `apps/hub/src/app/__tests__/briefingRelatoriosNative.test.tsx` replaces `PageHeader`, `ScrollableTabs` and the skeletons with `web:*` markers and fails if one mounts on the four screens. `STILL_WEB` in `appNativeRoutes.test.tsx` is now only `ideias`.
+
+Not checked in a browser by the implementers (no dev server was allowed): the textarea growing and the `lh` unit in iOS WebKit; the sections `ChipRow` bleed against `main`'s padding; the audio components inside a kit cell; recording (needs a microphone); the legacy iframe height in WebKit; the block sheet's sideways scroll; the health block in dark mode on the white sheet. Known: tablets cap the sheet at the 680px column; the staff banner pushes the full-height iframe down so the page scrolls a little; a repeated identical audio error does not toast twice; the Briefing retry cell and the PDF rows show no busy cue.
