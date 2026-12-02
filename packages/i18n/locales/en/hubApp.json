@@ -140,7 +140,8 @@
     "approveWithNotes_one": "There is still {{count}} open comment on the media. Approve anyway?",
     "approveWithNotes_other": "There are still {{count}} open comments on the media. Approve anyway?",
     "approved": "Post approved.",
-    "sentBack": "Change request sent."
+    "sentBack": "Change request sent.",
+    "suggestionPending": "Your edit suggestion is with the team. Wait for their review to decide."
   },
   "ajuste": {
     "title": "Request changes",
@@ -183,7 +184,12 @@
     "seeChanges": "See changes",
     "materialRequest": "Material request",
     "postText": "Post text",
-    "uploading": "Uploading..."
+    "uploading": "Uploading...",
+    "discardDraftTitle": "Discard the unsaved edit?",
+    "discardDraftMessage": "The edit suggestion you started has not been saved yet.",
+    "discardDraft": "Discard",
+    "unsavedEdit": "Unsaved edit",
+    "unsavedEditContinue": "Continue"
   },
   "linha": {
     "actions": "Post actions",
@@ -197,7 +203,9 @@
     "send": "Send material",
     "view": "View request",
     "screenTitle": "Material request",
-    "loading": "Loading material request..."
+    "loading": "Loading material request...",
+    "loadError": "Could not load the material request.",
+    "retry": "Try again"
   },
   "posts": {
     "filters": "Filters",

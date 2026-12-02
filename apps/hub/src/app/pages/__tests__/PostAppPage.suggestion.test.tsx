@@ -35,6 +35,7 @@ vi.mock('../../../services/materialRequests', async () => {
 import { i18n } from '@mesaas/i18n';
 import ptHubApp from '../../../../../../packages/i18n/locales/pt/hubApp.json';
 import ptHubPosts from '../../../../../../packages/i18n/locales/pt/hubPosts.json';
+import { fetchMaterialRequests } from '../../../services/materialRequests';
 import {
   fetchPost,
   fetchPosts,
@@ -114,7 +115,13 @@ function ChromeProbe() {
       data-hide-tabs={String(!!chrome.hideTabBar)}
       data-location={`${loc.pathname}${loc.search}`}
     >
-      {chrome.backTo && <Link to={chrome.backTo}>nav back</Link>}
+      {chrome.onBack ? (
+        <button onClick={() => chrome.onBack?.(chrome.backTo ?? `${BASE}/aprovacoes`)}>
+          nav back guarded
+        </button>
+      ) : (
+        <Link to={chrome.backTo ?? `${BASE}/aprovacoes`}>nav back</Link>
+      )}
       {chrome.trailing}
     </div>
   );
@@ -143,6 +150,7 @@ function renderPage(path: string, opts: { readOnly?: boolean } = {}) {
               <Route path="/:workspace/hub/:token">
                 <Route path="aprovacoes/:postId" element={<PostAppPage parent="aprovacoes" />} />
                 <Route path="aprovacoes" element={<p>lista</p>} />
+                <Route path="postagens/:postId" element={<p>outro post</p>} />
               </Route>
             </Routes>
           </AppChromeProvider>
@@ -169,6 +177,7 @@ describe('PostAppPage: edit suggestion', () => {
     unsaved.mockReset();
     mPosts.mockReset().mockResolvedValue(res([post()]));
     mPost.mockReset();
+    vi.mocked(fetchMaterialRequests).mockReset().mockResolvedValue([]);
     mSubmit.mockReset().mockResolvedValue({} as never);
     mSave.mockReset().mockResolvedValue({ ok: true, pending_suggestion: SUGGESTION } as never);
   });
@@ -238,9 +247,88 @@ describe('PostAppPage: edit suggestion', () => {
     expect(approveBtn()).toBeDisabled();
     expect(ajusteBtn()).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Salvar edição/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Edição não salva/ }));
     expect(await screen.findByRole('textbox', { name: 'Legenda do post' })).toHaveValue(
       'Legenda nova',
+    );
+  });
+
+  /** Types a caption in the editor and comes back to the post with the draft unsaved. */
+  async function leaveDraftUnsaved() {
+    fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Legenda do post' }), {
+      target: { value: 'Legenda nova' },
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'nav back' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
+  }
+
+  it('no draft: the nav bar Back stays a plain link', async () => {
+    renderPage(POST_PATH);
+    await screen.findByText('Legenda do post 5');
+    expect(screen.getByRole('link', { name: 'nav back' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'nav back guarded' })).toBeNull();
+  });
+
+  it('Back with an unsaved draft asks: Cancelar stays, Descartar leaves', async () => {
+    renderPage(POST_PATH);
+    await leaveDraftUnsaved();
+    expect(screen.queryByRole('link', { name: 'nav back' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
+    expect(await screen.findByText('Descartar a edição não salva?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByText('Descartar a edição não salva?')).toBeNull());
+    expect(chrome()).toHaveAttribute('data-location', POST_PATH);
+    expect(screen.getByRole('button', { name: /Edição não salva/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', `${BASE}/aprovacoes`));
+    expect(screen.getByText('lista')).toBeInTheDocument();
+  });
+
+  it('the unsaved edit cell reads as a way back to the editor', async () => {
+    renderPage(POST_PATH);
+    await leaveDraftUnsaved();
+    const cell = screen.getByRole('button', { name: /Edição não salva/ });
+    expect(cell).toHaveTextContent('Continuar');
+    expect(screen.queryByRole('button', { name: /Salvar edição/ })).toBeNull();
+  });
+
+  it('Pedido de material with an unsaved draft asks first', async () => {
+    vi.mocked(fetchMaterialRequests).mockResolvedValue([
+      {
+        post_id: 5,
+        titulo: 'Post 5',
+        tipo: 'feed',
+        scheduled_at: null,
+        platform: 'instagram',
+        client_visible: true,
+        files_by_item: {},
+        request: {
+          id: 1,
+          post_id: 5,
+          status: 'aberto',
+          closed_by: null,
+          closed_at: null,
+          opened_at: '2026-11-01T10:00:00.000Z',
+          items: [],
+        },
+      } as never,
+    ]);
+    renderPage(POST_PATH);
+    await leaveDraftUnsaved();
+    fireEvent.click(await screen.findByRole('button', { name: /Pedido de material/ }));
+    expect(await screen.findByText('Descartar a edição não salva?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByText('Descartar a edição não salva?')).toBeNull());
+    expect(chrome()).toHaveAttribute('data-location', POST_PATH);
+
+    fireEvent.click(screen.getByRole('button', { name: /Pedido de material/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    await waitFor(() =>
+      expect(chrome()).toHaveAttribute('data-location', `${BASE}/aprovacoes?aba=material&pedido=5`),
     );
   });
 
@@ -261,7 +349,7 @@ describe('PostAppPage: edit suggestion', () => {
     fireEvent.click(screen.getByRole('link', { name: 'nav back' }));
     expect(await screen.findByText('Sugestão enviada para revisão da equipe')).toBeInTheDocument();
     expect(screen.getByText('Legenda nova')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Salvar edição/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edição não salva/ })).toBeNull();
     expect(
       screen.getByText('Para pedir correção, aguarde a equipe revisar sua sugestão.'),
     ).toBeInTheDocument();
@@ -274,7 +362,7 @@ describe('PostAppPage: edit suggestion', () => {
     await client.invalidateQueries({ queryKey: ['hub-posts', TOKEN], exact: true });
     expect(await screen.findByText('Legenda da equipe')).toBeInTheDocument();
     expect(approveBtn()).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /Salvar edição/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edição não salva/ })).toBeNull();
   });
 
   it('decided elsewhere mid-edit: the editor closes and the staged draft holds nothing', async () => {

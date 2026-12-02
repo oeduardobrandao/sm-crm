@@ -50,6 +50,7 @@ import {
   PostReferenceError,
   addPostReferenceLink,
   fetchPostReferences,
+  removePostReference,
   uploadPostReference,
 } from '../../../../services/postReferences';
 import {
@@ -59,7 +60,8 @@ import {
 } from '../../../../services/materialRequests';
 import { fetchPosts } from '../../../../api';
 import type { ReferenceItem } from '../../../../types/postReferences';
-import { MaterialRequestAppPage } from '../MaterialRequestAppPage';
+import { MaterialRequestAppPage, MaterialRequestLoadError } from '../MaterialRequestAppPage';
+import { AppChromeProvider, useAppChromeState } from '../../../ui/AppChromeContext';
 
 const LABELS = ['Vídeo do Dr. Paulo', 'Foto do consultório', 'Lista de exames'];
 
@@ -101,7 +103,10 @@ function BadgeProbe() {
   return null;
 }
 
-function setup(e: HubMaterialRequest, opts: { items?: ReferenceItem[]; closed?: boolean } = {}) {
+function setup(
+  e: HubMaterialRequest,
+  opts: { items?: ReferenceItem[]; closed?: boolean; back?: string } = {},
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData([HUB_MATERIAL_KEY, 'tok'], [e]);
   const posts = {
@@ -118,7 +123,11 @@ function setup(e: HubMaterialRequest, opts: { items?: ReferenceItem[]; closed?: 
       <HubContext.Provider
         value={{ token: 'tok', workspace: 'ws', bootstrap: {}, readOnly: false } as never}
       >
-        <MemoryRouter>
+        <MemoryRouter
+          initialEntries={[
+            { pathname: '/ws/hub/tok/aprovacoes', state: opts.back ? { back: opts.back } : null },
+          ]}
+        >
           <BadgeProbe />
           <MaterialRequestAppPage entry={e} closed={closed} onDone={onDone} />
         </MemoryRouter>
@@ -145,6 +154,7 @@ beforeEach(() => {
   vi.mocked(uploadPostReference).mockReset();
   vi.mocked(addPostReferenceLink).mockReset();
   vi.mocked(closeMaterialRequest).mockReset();
+  vi.mocked(removePostReference).mockReset();
   vi.mocked(fetchMaterialRequests).mockReset().mockResolvedValue([]);
 });
 
@@ -314,6 +324,39 @@ describe('MaterialRequestAppPage', () => {
     expect(await screen.findByTestId('history')).toHaveTextContent('history 7');
   });
 
+  it.each(['aprovacoes/7', 'postagens/7'])(
+    'opened from the post (back %s): no Ver post, the history stays',
+    (back) => {
+      setup(materialEntry({ client_visible: true }), { back });
+      expect(screen.queryByRole('link', { name: 'Ver post' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Comentários e histórico' })).toBeInTheDocument();
+    },
+  );
+
+  it.each(['aprovacoes?aba=material', 'postagens/8', 'mensagens'])(
+    'opened from elsewhere (back %s): Ver post shows',
+    (back) => {
+      setup(materialEntry({ client_visible: true }), { back });
+      expect(screen.getByRole('link', { name: 'Ver post' })).toBeInTheDocument();
+    },
+  );
+
+  it('a failed remove still rereads the requests', async () => {
+    vi.mocked(removePostReference).mockRejectedValue(new PostReferenceError('locked'));
+    setup(materialEntry({}, [true, false, false]), {
+      items: [makeReferenceItem(5, { name: 'checkup.jpg', material_item_id: 10 })],
+    });
+    fireEvent.click(await within(group(LABELS[0])).findByRole('button', { name: /checkup\.jpg/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover' }));
+    expect(await screen.findByText('A equipe deixa de ver este arquivo.')).toBeInTheDocument();
+    const before = vi.mocked(fetchMaterialRequests).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(toastFn.error).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(vi.mocked(fetchMaterialRequests).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
   it('a file: Abrir closes the action sheet, then opens the viewer', async () => {
     setup(materialEntry({}, [true, false, false]), {
       items: [makeReferenceItem(5, { name: 'checkup.jpg', material_item_id: 10 })],
@@ -379,5 +422,28 @@ describe('MaterialRequestAppPage', () => {
   it('closed with every item done reads Tudo enviado', () => {
     setup(materialEntry({}, [true, true, true]), { closed: true });
     expect(screen.getByRole('status')).toHaveTextContent('Tudo enviado. A equipe foi avisada.');
+  });
+});
+
+describe('MaterialRequestLoadError', () => {
+  function Probe() {
+    const c = useAppChromeState();
+    return <span data-testid="chrome">{`${c.title ?? ''}|${String(!!c.hideTabBar)}`}</span>;
+  }
+
+  it('sets the pushed chrome and retries from its cell', () => {
+    const onRetry = vi.fn();
+    render(
+      <AppChromeProvider>
+        <Probe />
+        <MaterialRequestLoadError onRetry={onRetry} />
+      </AppChromeProvider>,
+    );
+    expect(screen.getByTestId('chrome')).toHaveTextContent('Pedido de material|true');
+    fireEvent.click(
+      screen.getByRole('button', { name: /Não foi possível carregar o pedido de material/ }),
+    );
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Tentar novamente')).toBeInTheDocument();
   });
 });

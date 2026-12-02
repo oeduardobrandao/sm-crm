@@ -120,6 +120,8 @@ export function ApprovalCard({ post, href, openNotes }: Props) {
     }
   }
 
+  // The Post screen's `approvalBlocked`: a suggestion with the team holds both decisions.
+  const blocked = !!post.pending_suggestion;
   const caption = postCaptions(post, null).caption;
   const meta = [
     getPlatformLabel(tCard, post.platform ?? 'instagram'),
@@ -148,12 +150,15 @@ export function ApprovalCard({ post, href, openNotes }: Props) {
           {done === 'approved' ? t('approvals.approved') : t('approvals.sentBack')}
         </p>
       )}
+      {!readOnly && !done && blocked && (
+        <p className="hub-app-approval__done">{t('approvals.suggestionPending')}</p>
+      )}
       {!readOnly && !done && (
         <div className="hub-app-approval__actions">
           <button
             type="button"
             className="hub-app-approval__btn"
-            disabled={approval.submitting}
+            disabled={approval.submitting || blocked}
             onClick={() => setAjusteOpen(true)}
           >
             {t('approvals.requestChange')}
@@ -161,7 +166,7 @@ export function ApprovalCard({ post, href, openNotes }: Props) {
           <button
             type="button"
             className="hub-app-approval__btn hub-app-approval__btn--primary"
-            disabled={approval.submitting}
+            disabled={approval.submitting || blocked}
             onClick={() => (openNotes > 0 ? setConfirmOpen(true) : void approve())}
           >
             {t('approvals.approve')}

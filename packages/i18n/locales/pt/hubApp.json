@@ -140,7 +140,8 @@
     "approveWithNotes_one": "Ainda há {{count}} comentário em aberto na mídia. Aprovar mesmo assim?",
     "approveWithNotes_other": "Ainda há {{count}} comentários em aberto na mídia. Aprovar mesmo assim?",
     "approved": "Post aprovado.",
-    "sentBack": "Ajuste enviado."
+    "sentBack": "Ajuste enviado.",
+    "suggestionPending": "Sua sugestão de edição está com a equipe. Aguarde a revisão para decidir."
   },
   "ajuste": {
     "title": "Pedir ajuste",
@@ -183,7 +184,12 @@
     "seeChanges": "Ver alterações",
     "materialRequest": "Pedido de material",
     "postText": "Texto do post",
-    "uploading": "Enviando..."
+    "uploading": "Enviando...",
+    "discardDraftTitle": "Descartar a edição não salva?",
+    "discardDraftMessage": "A sugestão de edição que você começou ainda não foi salva.",
+    "discardDraft": "Descartar",
+    "unsavedEdit": "Edição não salva",
+    "unsavedEditContinue": "Continuar"
   },
   "linha": {
     "actions": "Ações do post",
@@ -197,7 +203,9 @@
     "send": "Enviar material",
     "view": "Ver pedido",
     "screenTitle": "Pedido de material",
-    "loading": "Carregando pedido de material..."
+    "loading": "Carregando pedido de material...",
+    "loadError": "Não foi possível carregar o pedido de material.",
+    "retry": "Tentar novamente"
   },
   "posts": {
     "filters": "Filtros",

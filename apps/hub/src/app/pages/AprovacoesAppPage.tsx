@@ -7,6 +7,7 @@ import { useHub } from '../../HubContext';
 import { compactHubToken } from '../../lib/hubLinks';
 import { hubLinhasQuery, hubMaterialRequestsQuery, hubPostsQuery } from '../../queries';
 import { notesForPost, openNoteCount } from '../../lib/mediaNotes';
+import { parsePedido } from '../../lib/pedidoParam';
 import { sortPostsChronologically } from '../../lib/postView';
 import { useMaterialPedido } from '../../hooks/useMaterialPedido';
 import { backSegment } from '../ui/navModel';
@@ -16,6 +17,7 @@ import { LinhaSegment } from './aprovacoes/LinhaSegment';
 import { MaterialSegment } from './aprovacoes/MaterialSegment';
 import {
   MaterialRequestAppPage,
+  MaterialRequestLoadError,
   MaterialRequestLoading,
 } from './aprovacoes/MaterialRequestAppPage';
 
@@ -42,14 +44,13 @@ export function AprovacoesAppPage() {
   const materialCount = material.data?.length ?? 0;
   const materialFailed = material.isError && material.data === undefined;
   const pedido = useMaterialPedido(material.data);
-  const pedidoParam = searchParams.get('pedido');
-  const pedidoLoading =
-    pedido.entry === null &&
-    pedidoParam !== null &&
-    !isNaN(parseInt(pedidoParam, 10)) &&
-    material.data === undefined &&
-    !materialFailed;
-  const onPedido = pedido.entry !== null || pedidoLoading;
+  const pedidoId = parsePedido(location.search);
+  const pedidoWaiting = pedido.entry === null && pedidoId !== null && material.data === undefined;
+  const pedidoLoading = pedidoWaiting && !materialFailed;
+  // The request list failed before it ever loaded: the pushed screen shows the error (the route
+  // model already draws its nav bar), never the list under it.
+  const pedidoFailed = pedidoWaiting && materialFailed;
+  const onPedido = pedido.entry !== null || pedidoLoading || pedidoFailed;
 
   // List and request share a pathname, so the shell's ScrollReset never fires: the request
   // opens at the top, and Back returns to the list's offset saved on "Enviar material".
@@ -117,6 +118,7 @@ export function AprovacoesAppPage() {
     return <MaterialRequestAppPage entry={pedido.entry} closed={pedido.closed} onDone={leave} />;
   }
   if (pedidoLoading) return <MaterialRequestLoading />;
+  if (pedidoFailed) return <MaterialRequestLoadError onRetry={() => void material.refetch()} />;
 
   const fatal = posts.isError && posts.data === undefined;
 

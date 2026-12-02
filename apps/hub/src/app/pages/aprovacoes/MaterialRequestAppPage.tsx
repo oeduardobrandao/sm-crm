@@ -70,6 +70,26 @@ export function MaterialRequestLoading() {
 }
 
 /**
+ * `?pedido=` is set and the request list failed before it ever loaded: the pushed screen's
+ * chrome with the error and a retry, never the list's title and segments under that nav bar.
+ */
+export function MaterialRequestLoadError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation('hubApp');
+  useAppChrome({ title: useScreenTitle(), hideTabBar: true });
+  return (
+    <GroupedList
+      aria-label={t('hubApp:material.loadError', 'Não foi possível carregar o pedido de material.')}
+    >
+      <Cell
+        label={t('hubApp:material.loadError', 'Não foi possível carregar o pedido de material.')}
+        subtitle={t('hubApp:material.retry', 'Tentar novamente')}
+        onClick={onRetry}
+      />
+    </GroupedList>
+  );
+}
+
+/**
  * The native material request (ruling 10): the header with the progress, one group per
  * requested item with its files, its uploads and "Enviar", "Ver post" and the history when the
  * post is client-visible, and "Enviei o que tenho". Leaving during an upload aborts it with no
@@ -100,10 +120,11 @@ function MaterialRequestBody({ entry, closed, onDone }: Props) {
     uploadsFor,
     atCap,
     invalidateRequests,
+    removeFile,
     closing,
     closeErrorCode,
     close,
-  } = useMaterialRequestState({ token, entry, closed });
+  } = useMaterialRequestState({ token, entry });
 
   useAppChrome({ title: screenTitle, hideTabBar: true });
   useUnsavedWork(refs.uploadsInFlight || closing);
@@ -134,9 +155,10 @@ function MaterialRequestBody({ entry, closed, onDone }: Props) {
     : null;
 
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
-  // Opened from the post itself: "Ver post" would lead back to where the client came from.
-  const fromPost =
-    (location.state as { back?: unknown } | null)?.back === `postagens/${entry.post_id}`;
+  // Opened from the post itself (pushed from Aprovações or Postagens): "Ver post" would lead
+  // back to where the client came from.
+  const back = (location.state as { back?: unknown } | null)?.back;
+  const fromPost = back === `aprovacoes/${entry.post_id}` || back === `postagens/${entry.post_id}`;
   const showViewPost = entry.client_visible && !fromPost;
 
   const title = materialTitle(entry, t('semTitulo'));
@@ -344,7 +366,7 @@ function MaterialRequestBody({ entry, closed, onDone }: Props) {
         onClose={() => setSelected(null)}
         onOpen={setViewing}
         refs={refs}
-        onRemoved={invalidateRequests}
+        remove={removeFile}
       />
       <PhoneConfirmSheet
         open={confirming}

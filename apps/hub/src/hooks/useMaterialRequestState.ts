@@ -15,13 +15,10 @@ import type { ReferenceErrorCode, ReferenceItem } from '../types/postReferences'
 export function useMaterialRequestState({
   token,
   entry,
-  closed,
 }: {
   token: string;
   entry: HubMaterialRequest;
-  closed: boolean;
 }) {
-  void closed;
   const qc = useQueryClient();
   const refs = usePostReferences(token, entry.post_id);
   const [closing, setClosing] = useState(false);

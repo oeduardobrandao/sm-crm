@@ -43,6 +43,11 @@ interface Props {
   onOpen: (item: ReferenceItem) => void;
   refs: PostReferencesState;
   onRemoved?: () => void;
+  /**
+   * Replaces `refs.remove` (the material request rereads its requests whether or not the
+   * remove went through). A rejection still toasts here.
+   */
+  remove?: (id: number) => Promise<void>;
 }
 
 /**
@@ -56,6 +61,7 @@ export function ReferenceActions({
   onOpen,
   refs,
   onRemoved,
+  remove: removeOverride,
 }: Props) {
   const { t } = useTranslation('hubPosts');
   const readOnly = useReadOnly();
@@ -94,7 +100,7 @@ export function ReferenceActions({
 
   async function remove(target: ReferenceItem) {
     try {
-      await refs.remove(target.id);
+      await (removeOverride ?? refs.remove)(target.id);
       onRemoved?.();
     } catch (err) {
       toast.error(referenceErrorMessage(referenceErrorCode(err), t));

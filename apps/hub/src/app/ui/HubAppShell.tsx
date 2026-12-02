@@ -77,6 +77,7 @@ function HubAppShellInner() {
             title={chrome.title ?? t(info.titleKey)}
             trailing={chrome.trailing}
             backTo={backTo}
+            onBack={chrome.onBack}
           />
         )}
         {viewer.kind === 'staff' && <AppStaffBanner nome={viewer.nome} />}

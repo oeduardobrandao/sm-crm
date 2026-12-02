@@ -237,6 +237,34 @@ describe('DesempenhoAppPage', () => {
     expect(loc()).toBe(`${HUB}/desempenho?plataforma=tiktok`);
   });
 
+  it('a period change keeps the account group and the tiles while the new period loads', async () => {
+    mockApi({ ig: igBody({ accounts: [igAccount] }) });
+    renderPage();
+    await screen.findByTestId('charts');
+    expect(screen.getByText('@clinica')).toBeInTheDocument();
+    const followers = screen.getByText('Seguidores');
+    dashboard.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: /Período/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Período' });
+    fireEvent.click(within(sheet).getByRole('button', { name: '60 dias' }));
+    await waitFor(() => expect(dashboard).toHaveBeenCalledWith(TOKEN, 60, undefined));
+    await waitFor(() => expect(screen.queryByTestId('charts')).toBeNull());
+    expect(screen.getByText('@clinica')).toBeInTheDocument();
+    expect(screen.getByText('Seguidores')).toBe(followers);
+  });
+
+  it('a platform switch hides the previous account while the other platform loads', async () => {
+    mockApi();
+    renderPage();
+    await screen.findByTestId('charts');
+    expect(screen.getByText('@clinica')).toBeInTheDocument();
+    dashboard.mockImplementation(() => new Promise(() => undefined));
+    const group = screen.getByRole('radiogroup', { name: 'Plataforma' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'TikTok' }));
+    await waitFor(() => expect(dashboard).toHaveBeenCalledWith(TOKEN, 30, 'tiktok'));
+    await waitFor(() => expect(screen.queryByText('@clinica')).toBeNull());
+  });
+
   it('a TikTok-only client: one plain request, no switch, TikTok tiles, videos, charts and caption', async () => {
     mockApi({
       ig: ttBody([{ date: '2026-11-01', followerCount: 400 }], { accounts: [ttAccount] }),

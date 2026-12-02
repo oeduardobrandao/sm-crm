@@ -1,5 +1,7 @@
 /** Tabs and the place of each Hub route in the app's navigation. Pure, no React. */
 
+import { parsePedido } from '../../lib/pedidoParam';
+
 export type AppTab = 'inicio' | 'aprovacoes' | 'postagens' | 'mensagens' | 'mais';
 
 export interface RouteInfo {
@@ -33,12 +35,6 @@ function tabRoot(tab: AppTab): RouteInfo {
   return { tab, isTabRoot: true, titleKey: `hubApp:tabs.${tab}`, parent: '' };
 }
 
-/** A `?pedido=` the Material section opens (the same parse as `useMaterialPedido`). */
-function hasPedido(search: string): boolean {
-  const raw = new URLSearchParams(search).get('pedido');
-  return raw !== null && !isNaN(parseInt(raw, 10));
-}
-
 /**
  * `subpath` is the part after `/:workspace/hub/:token`, without a leading slash ('' = home).
  * `search` is the location's query string (with or without the `?`).
@@ -48,7 +44,7 @@ export function routeInfo(subpath: string, search = ''): RouteInfo {
   const [first, second] = parts;
   if (!first) return tabRoot('inicio');
   // The material request is a pushed screen on the Aprovações route; back to its segment.
-  if (first === 'aprovacoes' && !second && hasPedido(search)) {
+  if (first === 'aprovacoes' && !second && parsePedido(search) !== null) {
     return {
       tab: 'aprovacoes',
       isTabRoot: false,

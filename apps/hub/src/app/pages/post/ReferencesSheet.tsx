@@ -224,7 +224,8 @@ function ReferencesBody({
           footer={t(
             'references.hint',
             '{{n}} de 10 por post. Fotos e PDFs até 25 MB, vídeos até 200 MB.',
-            { n: items.length },
+            // The same count the cap uses: uploads in flight already take a slot.
+            { n: items.length + inFlight },
           )}
         >
           <Cell

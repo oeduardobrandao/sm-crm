@@ -49,6 +49,11 @@ vi.mock('../aprovacoes/MaterialRequestAppPage', () => ({
     </div>
   ),
   MaterialRequestLoading: () => <div>material loading</div>,
+  MaterialRequestLoadError: ({ onRetry }: { onRetry: () => void }) => (
+    <button type="button" onClick={onRetry}>
+      material load error
+    </button>
+  ),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@mesaas/app-lifecycle', () => ({ useUnsavedWork: (v: boolean) => unsaved(v) }));
@@ -262,6 +267,30 @@ describe('AprovacoesAppPage', () => {
     expect(screen.queryByRole('button', { name: 'Pedir ajuste' })).not.toBeInTheDocument();
   });
 
+  it('a pending suggestion holds both decisions on the card', async () => {
+    fetchPostsMock.mockResolvedValue(
+      response([
+        post({
+          pending_suggestion: {
+            id: 1,
+            suggested_conteudo: null,
+            suggested_conteudo_plain: '',
+            suggested_ig_caption: 'Nova',
+            changed_fields: ['ig_caption'],
+            updated_at: '2026-11-20T12:00:00Z',
+          },
+        } as Partial<HubPost>),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pedir ajuste' })).toBeDisabled();
+    expect(screen.getByText(ptHubApp.approvals.suggestionPending)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    expect(submitApprovalMock).not.toHaveBeenCalled();
+  });
+
   it('shows no segmented control with only Posts', async () => {
     renderPage();
     await screen.findByText('Post de outubro');
@@ -353,10 +382,24 @@ describe('AprovacoesAppPage', () => {
       expect(screen.queryByText(/material screen/)).not.toBeInTheDocument();
     });
 
-    it('keeps the Material segment when the requests fail to load', async () => {
+    it('a failed requests load shows the pushed error screen, not the list, and retries', async () => {
       fetchMaterialMock.mockRejectedValue(new Error('boom'));
       renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      const retry = await screen.findByRole('button', { name: 'material load error' });
+      expect(screen.queryByRole('heading', { name: 'Aprovações' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.queryByText('native material segment')).not.toBeInTheDocument();
+      expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
+      fetchMaterialMock.mockResolvedValue([request]);
+      fireEvent.click(retry);
+      expect(await screen.findByText('material screen 1 closed false')).toBeInTheDocument();
+    });
+
+    it('a failed requests load without ?pedido= keeps the Material segment', async () => {
+      fetchMaterialMock.mockRejectedValue(new Error('boom'));
+      renderPage({ path: `${BASE}?aba=material` });
       expect(await screen.findByText('native material segment')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'material load error' })).toBeNull();
     });
 
     it('leaves to the Material segment when the request is done', async () => {

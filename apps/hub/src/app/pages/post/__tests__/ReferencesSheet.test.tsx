@@ -117,6 +117,19 @@ describe('ReferencesSheet', () => {
     expect(screen.getByText('As referências ficam aqui para consulta.')).toBeInTheDocument();
   });
 
+  it('the footer count includes uploads in flight (failed ones do not count)', () => {
+    const refs = fakeRefs({
+      items: [refItem()],
+      uploads: [
+        upload({ localId: 'a' }),
+        upload({ localId: 'b' }),
+        upload({ localId: 'c', status: 'error', error: 'internal' }),
+      ],
+    });
+    render(<Harness refs={refs} onOpenMedia={vi.fn()} />);
+    expect(screen.getByText(/^3 de 10 por post\./)).toBeInTheDocument();
+  });
+
   it('adds a link through refs.addLink', async () => {
     const refs = fakeRefs({ addLink: vi.fn().mockResolvedValue(refItem({ id: 7 })) });
     render(<Harness refs={refs} onOpenMedia={vi.fn()} />);

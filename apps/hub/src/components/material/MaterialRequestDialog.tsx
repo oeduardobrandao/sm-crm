@@ -77,7 +77,7 @@ function DialogBody({
     closing,
     closeErrorCode,
     close,
-  } = useMaterialRequestState({ token, entry, closed });
+  } = useMaterialRequestState({ token, entry });
   const [tab, setTab] = useState<Tab>('itens');
   const [historyVisited, setHistoryVisited] = useState(false);
   const [historyDirty, setHistoryDirty] = useState(false);

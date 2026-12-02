@@ -400,6 +400,29 @@ function PostBody({
       ),
     [editing, share, t],
   );
+  // Leaving the post drops the suggestion draft (it lives in this body): with one unsaved,
+  // the nav bar's Back and the material request cell ask first. The editor's own Back only
+  // returns to the post, so it never asks.
+  const draftUnsavedRef = useRef(draftUnsaved);
+  draftUnsavedRef.current = draftUnsaved;
+  const leaveDiscarding = useCallback(
+    async (to: string, state?: unknown) => {
+      if (draftUnsavedRef.current) {
+        const ok = await new Promise<boolean>((resolve) =>
+          setAsk({
+            title: t('post.discardDraftTitle', 'Descartar a edição não salva?'),
+            message: t('post.discardDraftMessage'),
+            action: t('post.discardDraft', 'Descartar'),
+            resolve,
+          }),
+        );
+        if (!ok) return;
+      }
+      navigate(to, state === undefined ? undefined : { state });
+    },
+    [navigate, t],
+  );
+  const guardedBack = useCallback((to: string) => void leaveDiscarding(to), [leaveDiscarding]);
   useAppChrome(
     editing
       ? {
@@ -409,7 +432,7 @@ function PostBody({
           backTo: location.pathname,
           hideTabBar: true,
         }
-      : { hideTabBar: true, trailing },
+      : { hideTabBar: true, trailing, onBack: draftUnsaved ? guardedBack : undefined },
   );
 
   // The notice can sit out of view (under the media, behind the fixed bar): always toast it.
@@ -721,8 +744,8 @@ function PostBody({
               label={t('post.materialRequest', 'Pedido de material')}
               chevron
               onClick={() =>
-                navigate(`${base}/aprovacoes?aba=material&pedido=${post.id}`, {
-                  state: { back: `${parent}/${post.id}` },
+                void leaveDiscarding(`${base}/aprovacoes?aba=material&pedido=${post.id}`, {
+                  back: `${parent}/${post.id}`,
                 })
               }
             />
@@ -733,10 +756,11 @@ function PostBody({
       {canAct && draftUnsaved && (
         <GroupedList>
           <Cell
-            label={
+            label={t('post.unsavedEdit', 'Edição não salva')}
+            value={
               edit.saveState === 'saving'
                 ? tp('shared.saving', 'Salvando...')
-                : tp('shared.salvarEdicao', 'Salvar edição')
+                : t('post.unsavedEditContinue', 'Continuar')
             }
             chevron
             onClick={openEditor}

@@ -32,16 +32,13 @@ const entry = {
   files_by_item: { 11: [makeReferenceItem(1, { material_item_id: 11 })] },
 } as unknown as HubMaterialRequest;
 
-function setup(over: { closed?: boolean } = {}) {
+function setup() {
   const qc = new QueryClient();
   const invalidate = vi.spyOn(qc, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
-  const hook = renderHook(
-    () => useMaterialRequestState({ token: 'tok', entry, closed: over.closed ?? false }),
-    { wrapper },
-  );
+  const hook = renderHook(() => useMaterialRequestState({ token: 'tok', entry }), { wrapper });
   return { ...hook, invalidate };
 }
 

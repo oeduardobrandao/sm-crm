@@ -149,6 +149,8 @@ function DesempenhoContent() {
       })
     : undefined;
 
+  const showAccount = account !== undefined && (!pending || platform === switchValue);
+
   const topTitle =
     platform === 'tiktok'
       ? t('dashboard.topVideosTitle', 'Melhores vídeos')
@@ -182,13 +184,15 @@ function DesempenhoContent() {
         />
       </GroupedList>
 
+      {/* The placeholder answer keeps these valid while a period loads, so they stay mounted;
+          a platform switch hides them, since the placeholder is the other platform's account. */}
+      {showAccount && <AccountGroup account={account} locale={locale} />}
+      {showAccount && <Tiles account={account} locale={locale} />}
+
       {pending ? (
         <div aria-busy="true" />
       ) : (
         <>
-          {account && <AccountGroup account={account} locale={locale} />}
-          {account && <Tiles account={account} locale={locale} />}
-
           <GroupedList aria-label={t('dashboard.title', 'Desempenho')}>
             <li className="hub-app-desempenho__chart">
               <Suspense fallback={null}>
