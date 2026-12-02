@@ -35,15 +35,19 @@ export function useIdeiaImages(a: {
     setBusy(true);
     const slots = MAX_IDEIA_IMAGES - images.length;
     const chosen = all.slice(0, slots);
+    let uploaded = 0;
     try {
       for (let i = 0; i < chosen.length; i++) {
         await uploadIdeiaImage({ token, ideiaId, file: chosen[i], sortOrder: images.length + i });
+        uploaded++;
       }
-      onChanged();
     } catch (e) {
       setError((e as Error).message ?? t('images.uploadError', 'Erro ao enviar imagem.'));
     } finally {
       setBusy(false);
+      // Refresh even when a later upload failed: the ones that went through must show up, and the
+      // next pick must count them (sort order and the 10-image cap come from `images`).
+      if (uploaded > 0) onChanged();
     }
   }
 

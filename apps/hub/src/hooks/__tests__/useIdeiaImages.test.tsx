@@ -88,6 +88,50 @@ describe('useIdeiaImages', () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it('a failure midway still refreshes, so the images that did upload show up', async () => {
+    mockedUpload
+      .mockResolvedValueOnce(image(0))
+      .mockResolvedValueOnce(image(1))
+      .mockRejectedValueOnce(new Error('Falha de rede.'));
+    const { hook, onChanged } = setup([]);
+
+    await act(async () => {
+      await hook.result.current.addFiles(['a', 'b', 'c', 'd'].map((n) => file(`${n}.png`)));
+    });
+
+    // Stops at the failing file: the fourth is never tried.
+    expect(mockedUpload).toHaveBeenCalledTimes(3);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.error).toBe('Falha de rede.');
+    expect(hook.result.current.busy).toBe(false);
+  });
+
+  it('after a partial failure, the refreshed images drive the next sort order and the cap', async () => {
+    mockedUpload.mockResolvedValueOnce(image(8)).mockRejectedValueOnce(new Error('Falhou.'));
+    const onChanged = vi.fn();
+    let images = Array.from({ length: 8 }, (_, i) => image(i));
+    const hook = renderHook(() =>
+      useIdeiaImages({ token: 'tok', ideiaId: 'i1', images, onChanged }),
+    );
+
+    await act(async () => {
+      await hook.result.current.addFiles([file('a.png'), file('b.png')]);
+    });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    // What the refetch triggered by onChanged brings back: the one image that went through.
+    images = [...images, image(8)];
+    hook.rerender();
+    mockedUpload.mockClear();
+    mockedUpload.mockResolvedValue(image(9));
+
+    await act(async () => {
+      await hook.result.current.addFiles([file('c.png'), file('d.png')]);
+    });
+    expect(mockedUpload).toHaveBeenCalledTimes(1);
+    expect(mockedUpload.mock.calls[0][0].sortOrder).toBe(9);
+  });
+
   it('remove calls deleteIdeiaImage and onChanged', async () => {
     const { hook, onChanged } = setup([image(0)]);
     await act(async () => {
