@@ -257,5 +257,28 @@
     "back": "Ver os relatórios",
     "unavailable": "Relatório indisponível.",
     "loading": "Carregando relatório..."
+  },
+  "ideias": {
+    "unavailable": "Esta ideia não está mais disponível.",
+    "backToList": "Ver as ideias",
+    "imagesCount_one": "{{count}} imagem",
+    "imagesCount_other": "{{count}} imagens",
+    "reactions": "Reações",
+    "openImage": "Abrir imagem {{n}}",
+    "deleteTitle": "Excluir esta ideia?",
+    "cannotUndo": "Não é possível desfazer.",
+    "deleted": "Ideia excluída.",
+    "deleteError": "Não foi possível excluir a ideia.",
+    "removeImageTitle": "Remover esta imagem?",
+    "removeAudioTitle": "Remover o áudio?",
+    "send": "Enviar",
+    "save": "Salvar",
+    "created": "Ideia enviada.",
+    "saved": "Alterações salvas.",
+    "addLink": "Adicionar link",
+    "discardTitle": "Descartar o que você escreveu?",
+    "discardConfirm": "Descartar",
+    "audioCreateFailed": "Ideia enviada, mas o áudio falhou. Tente de novo na ideia.",
+    "audioCreateFailedNoContent": "Ideia enviada sem conteúdo: o áudio falhou e não há descrição. Grave de novo ou escreva uma descrição na ideia."
   }
 }

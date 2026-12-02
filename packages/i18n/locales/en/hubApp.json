@@ -257,5 +257,28 @@
     "back": "See the reports",
     "unavailable": "Report unavailable.",
     "loading": "Loading report..."
+  },
+  "ideias": {
+    "unavailable": "This idea is no longer available.",
+    "backToList": "See the ideas",
+    "imagesCount_one": "{{count}} image",
+    "imagesCount_other": "{{count}} images",
+    "reactions": "Reactions",
+    "openImage": "Open image {{n}}",
+    "deleteTitle": "Delete this idea?",
+    "cannotUndo": "This cannot be undone.",
+    "deleted": "Idea deleted.",
+    "deleteError": "Could not delete the idea.",
+    "removeImageTitle": "Remove this image?",
+    "removeAudioTitle": "Remove the audio?",
+    "send": "Send",
+    "save": "Save",
+    "created": "Idea sent.",
+    "saved": "Changes saved.",
+    "addLink": "Add link",
+    "discardTitle": "Discard what you wrote?",
+    "discardConfirm": "Discard",
+    "audioCreateFailed": "Idea sent, but the audio failed. Try again on the idea.",
+    "audioCreateFailedNoContent": "Idea sent with no content: the audio failed and there is no description. Record again or write a description on the idea."
   }
 }
