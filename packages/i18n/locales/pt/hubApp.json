@@ -238,5 +238,24 @@
   },
   "viewer": {
     "close": "Fechar"
+  },
+  "briefing": {
+    "pick": "Briefing",
+    "pickTitle": "Escolher briefing",
+    "sections": "Seções",
+    "removeAudioTitle": "Remover o áudio?",
+    "removeAudioBody": "A gravação desta resposta será apagada.",
+    "removeAudioConfirm": "Remover",
+    "loadError": "Não foi possível carregar o briefing.",
+    "retry": "Tentar novamente"
+  },
+  "reports": {
+    "pdfFailed": "Não foi possível baixar o PDF. Tente de novo.",
+    "downloadPdf": "Baixar PDF",
+    "preparing": "Em preparação",
+    "retry": "Tentar novamente",
+    "back": "Ver os relatórios",
+    "unavailable": "Relatório indisponível.",
+    "loading": "Carregando relatório..."
   }
 }

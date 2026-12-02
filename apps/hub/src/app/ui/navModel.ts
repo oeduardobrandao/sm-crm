@@ -50,6 +50,15 @@ export function routeInfo(subpath: string): RouteInfo {
   if (first === 'paginas' && second) {
     return { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'paginas' };
   }
+  // A report (legacy `relatorios/:month` or block `relatorios/doc/:docId`) goes back to the list.
+  if (first === 'relatorios' && second) {
+    return {
+      tab: 'mais',
+      isTabRoot: false,
+      titleKey: 'hubApp:nav.relatorios',
+      parent: 'relatorios',
+    };
+  }
   const maisKey = MAIS_SECTIONS[first];
   if (maisKey) return { tab: 'mais', isTabRoot: false, titleKey: maisKey, parent: 'mais' };
   return tabRoot('inicio');

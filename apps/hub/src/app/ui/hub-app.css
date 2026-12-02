@@ -41,6 +41,7 @@ html[data-hub-app] .hub-root {
   --hub-primary: var(--hub-app-tint, #ffbf30);
   --hub-primary-fg: var(--hub-app-on-tint, #12151a);
   --hub-r-card: 16px;
+  --hub-r-ctl: 12px;
   --hub-shadow-card: none;
   --hub-font-display:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -1329,4 +1330,174 @@ html[data-hub-app] .hub-app-doc {
   padding: 0;
   font-family: inherit;
   color: var(--phone-label);
+}
+
+/* ---- Briefing ---- */
+html[data-hub-app] .hub-app-briefing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+html[data-hub-app] .hub-app-briefing__sections {
+  margin: 0 calc(-1 * var(--phone-gutter));
+  padding: 0 var(--phone-gutter);
+}
+html[data-hub-app] .hub-app-briefing__questions {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+html[data-hub-app] .hub-app-briefing__empty {
+  margin: 24px 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-subhead);
+}
+html[data-hub-app] .hub-app-briefing__block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html[data-hub-app] .hub-app-briefing__question {
+  display: block;
+  padding: 0 4px;
+  color: var(--phone-label);
+  font-size: var(--phone-text-subhead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+html[data-hub-app] .hub-app-briefing__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px 8px;
+}
+html[data-hub-app] .hub-app-briefing__input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  /* Three lines minimum; the page's layout effect grows it with the text. */
+  min-height: calc(3 * 1.4em + 4px);
+  min-height: calc(3lh + 4px);
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--phone-label);
+  /* 17px: under 16px iOS zooms the page on focus. */
+  font: inherit;
+  font-size: var(--phone-text-body);
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+}
+html[data-hub-app] .hub-app-briefing__input::placeholder {
+  color: var(--phone-label-secondary);
+  opacity: 0.7;
+}
+html[data-hub-app] .hub-app-briefing__input:disabled {
+  opacity: 0.6;
+}
+html[data-hub-app] .hub-app-briefing__status {
+  min-height: 1.3em;
+  margin: 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  line-height: 1.3;
+}
+html[data-hub-app] .hub-app-briefing__status--saved {
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-briefing__status--error {
+  color: var(--phone-destructive);
+}
+/* The audio error sits under the group, aligned with the group's text. */
+html[data-hub-app] .hub-app-briefing__block > .hub-app-briefing__status--error {
+  padding: 0 16px;
+}
+html[data-hub-app] .hub-app-briefing__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--phone-label);
+}
+html[data-hub-app] .hub-app-briefing__player {
+  width: 100%;
+}
+html[data-hub-app] .hub-app-briefing__note {
+  margin: 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  line-height: 1.3;
+}
+html[data-hub-app] .hub-app-briefing__note--error {
+  color: var(--phone-destructive);
+}
+
+/* ---- Relatórios ---- */
+html[data-hub-app] .hub-app-report-empty,
+html[data-hub-app] .hub-app-report-note {
+  margin: 24px 0;
+  color: var(--phone-label-secondary);
+  font-size: 15px;
+}
+html[data-hub-app] .hub-app-report-download {
+  flex-shrink: 0;
+  color: var(--phone-label-secondary);
+}
+/* The report is a document on paper: white with its own dark ink in both themes (ruling 10).
+   The report-blocks styles inherit colour in the default theme, so pinning it here is enough. */
+html[data-hub-app] .hub-app-report-sheet {
+  margin: -8px -16px -24px;
+  background: #ffffff;
+  color: #12151a;
+  color-scheme: light;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-hub-app] .hub-app-report-sheet__doc {
+  padding: 16px;
+  min-width: min-content;
+}
+/* A short block document still fills the screen under the nav bar, so the themed background
+   never shows below the paper. Same height as the legacy frame. */
+html[data-hub-app] .hub-app-report-sheet:not(.hub-app-report-sheet--frame) {
+  box-sizing: border-box;
+  min-height: calc(
+    100dvh - 44px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+/* report-blocks/styles.css has one dark-host rule, `[data-theme='dark'] .rb-health` (0,2,0),
+   which would repaint the health card for dark paper inside the white sheet (the app sets
+   data-theme on <html>). Re-declare the light values (styles.css `.rb-health, ...` block);
+   specificity (0,3,1) beats it. Themed documents get these same values in dark already. */
+html[data-hub-app] .hub-app-report-sheet .rb-health {
+  --rb-health-great: #166534;
+  --rb-health-good: #15703a;
+  --rb-health-avg: #57534e;
+  --rb-health-bad: #b03a0a;
+  --rb-health-worst: #b91c1c;
+  --rb-health-fill-great: #22c55e;
+  --rb-health-fill-good: #4ade80;
+  --rb-health-fill-avg: #a8a29e;
+  --rb-health-fill-bad: #f5a342;
+  --rb-health-fill-worst: #f55a42;
+  --rb-health-track: rgba(0, 0, 0, 0.09);
+  --rb-health-ring: var(--rb-surface, var(--rb-bg, #ffffff));
+  --rb-health-line: var(--rb-border, rgba(0, 0, 0, 0.08));
+  --rb-health-link: var(--rb-accent-text, var(--rb-accent, inherit));
+}
+/* Legacy report: the iframe fills the screen under the nav bar and scrolls inside itself
+   (ruling 11). The page itself does not scroll. */
+html[data-hub-app] .hub-app-report-sheet--frame {
+  overflow: hidden;
+}
+html[data-hub-app] .hub-app-report-frame {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 44px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  border: 0;
+  background: #ffffff;
 }

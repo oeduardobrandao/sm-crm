@@ -30,7 +30,9 @@ describe('hub-app.css', () => {
         // Only classes of the last compound are "defined"; earlier ones are context (.hub-root, .phone-kit); .hub-card is the web card, restyled in app mode (index.html hardcodes its shadow).
         const last = sel.split(/[\s>+~]+/).pop() ?? '';
         for (const m of last.matchAll(/\.([\w-]+)/g)) {
-          const ctx = /^(phone-|hub-root$|hub-card$)/.test(m[1]);
+          // .rb-health is report-blocks content, restyled on the white report sheet (PR 7): its
+          // light variables must sit on the element to beat `[data-theme='dark'] .rb-health`.
+          const ctx = /^(phone-|hub-root$|hub-card$|rb-health$)/.test(m[1]);
           expect(ctx || m[1].startsWith('hub-app-'), sel).toBe(true);
         }
       }

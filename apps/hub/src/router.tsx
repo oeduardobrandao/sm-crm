@@ -77,7 +77,10 @@ export const router = createBrowserRouter([
       },
       {
         path: 'briefing',
-        lazy: async () => ({ Component: (await import('./pages/BriefingPage')).BriefingPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/BriefingAppPage')).BriefingAppPage }
+            : { Component: (await import('./pages/BriefingPage')).BriefingPage },
       },
       {
         path: 'ideias',
@@ -85,19 +88,27 @@ export const router = createBrowserRouter([
       },
       {
         path: 'relatorios',
-        lazy: async () => ({ Component: (await import('./pages/Relatorios')).RelatoriosPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/RelatoriosAppPage')).RelatoriosAppPage }
+            : { Component: (await import('./pages/Relatorios')).RelatoriosPage },
       },
       {
         path: 'relatorios/doc/:docId',
-        lazy: async () => ({
-          Component: (await import('./pages/RelatorioDocPage')).RelatorioDocPage,
-        }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/RelatorioDocAppPage')).RelatorioDocAppPage }
+            : { Component: (await import('./pages/RelatorioDocPage')).RelatorioDocPage },
       },
       {
         path: 'relatorios/:month',
-        lazy: async () => ({
-          Component: (await import('./pages/RelatorioView')).RelatorioViewPage,
-        }),
+        lazy: async () =>
+          isHubAppMode()
+            ? {
+                Component: (await import('./app/pages/RelatorioLegacyAppPage'))
+                  .RelatorioLegacyAppPage,
+              }
+            : { Component: (await import('./pages/RelatorioView')).RelatorioViewPage },
       },
       {
         path: 'mensagens',

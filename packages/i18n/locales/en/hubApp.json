@@ -238,5 +238,24 @@
   },
   "viewer": {
     "close": "Close"
+  },
+  "briefing": {
+    "pick": "Briefing",
+    "pickTitle": "Choose a briefing",
+    "sections": "Sections",
+    "removeAudioTitle": "Remove the audio?",
+    "removeAudioBody": "The recording of this answer will be deleted.",
+    "removeAudioConfirm": "Remove",
+    "loadError": "Could not load the briefing.",
+    "retry": "Try again"
+  },
+  "reports": {
+    "pdfFailed": "Could not download the PDF. Try again.",
+    "downloadPdf": "Download PDF",
+    "preparing": "Being prepared",
+    "retry": "Try again",
+    "back": "See the reports",
+    "unavailable": "Report unavailable.",
+    "loading": "Loading report..."
   }
 }
