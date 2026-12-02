@@ -47,36 +47,6 @@ vi.mock('../aprovacoes/AjusteSheet', () => ({
       </div>
     ) : null,
 }));
-vi.mock('../../../components/posts/PostDetailDialog', () => ({
-  PostDetailDialog: (p: {
-    currentId: number | null;
-    standalone?: boolean;
-    workspaceName?: string;
-    onApprovalSubmitted: () => void;
-    onNavigate: (id: number | null) => void;
-  }) => (
-    <div data-testid="web-dialog">
-      web dialog {p.currentId} {p.standalone ? 'standalone' : ''} {p.workspaceName}
-      {/* The dialog's own order when a hold ends: close, then report the decision. */}
-      <button
-        type="button"
-        onClick={() => {
-          p.onNavigate(null);
-          p.onApprovalSubmitted();
-        }}
-      >
-        stub web aprovar
-      </button>
-      {/* A comment, a saved suggestion or a refused approval: reported, the dialog stays. */}
-      <button type="button" onClick={p.onApprovalSubmitted}>
-        stub web comentar
-      </button>
-      <button type="button" onClick={() => p.onNavigate(null)}>
-        stub web fechar
-      </button>
-    </div>
-  ),
-}));
 
 import { toast } from 'sonner';
 import { i18n } from '@mesaas/i18n';
