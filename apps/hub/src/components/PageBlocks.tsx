@@ -2,6 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { HubContentBlock } from '../types';
 import { sanitizeExternalUrl } from '../lib/security';
+import { externalLinkProps } from '../app/externalLink';
 import { RichTextContent } from './RichTextTiptap';
 
 const markdownComponents = {
@@ -29,9 +30,8 @@ const markdownComponents = {
   a: (props: React.ComponentProps<'a'>) => (
     <a
       {...props}
-      href={sanitizeExternalUrl(props.href)}
-      target="_blank"
-      rel="noopener noreferrer"
+      // Same href, target and rel as before; in the Mesaas Hub shell the tap opens Safari.
+      {...externalLinkProps(props.href ?? '')}
       className="hub-txt font-medium underline decoration-[var(--hub-txt)] decoration-2 underline-offset-4 hover:decoration-[var(--hub-txt)] transition-colors"
     />
   ),
@@ -142,9 +142,7 @@ function renderBlock(block: HubContentBlock, i: number) {
       return (
         <a
           key={i}
-          href={sanitizeExternalUrl(block.href)}
-          target="_blank"
-          rel="noopener noreferrer"
+          {...externalLinkProps(block.href ?? '')}
           className="hub-txt font-medium underline decoration-[var(--hub-txt)] decoration-2 underline-offset-4 hover:decoration-[var(--hub-txt)] transition-colors"
         >
           {block.content}

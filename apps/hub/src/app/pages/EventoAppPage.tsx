@@ -28,6 +28,7 @@ import { sanitizeExternalUrl } from '../../lib/security';
 import { localeDe, textoQuando } from '../../pages/agenda/agendaTexto';
 import { formatarSugestao, linkGoogleAgenda, quando } from '../../pages/agenda/formatar';
 import type { HubAgendaItem } from '../../types';
+import { addToCalendar, calendarErrorKey } from '../calendar';
 import { useAppChrome } from '../ui/AppChromeContext';
 import { openInNewTab } from '../ui/openExternal';
 import { scrollToY } from '../ui/scroller';
@@ -166,6 +167,22 @@ function EventoBody({
     }
   }
 
+  // In the shell, the system "New Event" screen; outside it, the .ics download (ruling 12). A
+  // native refusal or failure becomes the calendar copy; the download keeps its own message.
+  async function adicionarAoCalendario() {
+    let viaDownload = false;
+    const download = () => {
+      viaDownload = true;
+      return baixarIcs();
+    };
+    try {
+      await addToCalendar(item, download, tA('google.linkReuniao', 'Link da reunião'));
+    } catch (e) {
+      if (viaDownload) throw e;
+      throw new Error(t(calendarErrorKey(e)));
+    }
+  }
+
   const ocupado = pendente !== null;
 
   const actions: ActionSheetAction[] = [];
@@ -183,7 +200,7 @@ function EventoBody({
       icon: <CalendarPlus />,
       // App mode always sends a session, so the plain .ics link never authenticates (ruling 5).
       disabled: ocupado,
-      onSelect: () => void executar('ics', baixarIcs),
+      onSelect: () => void executar('ics', adicionarAoCalendario),
     },
     {
       label: t('agenda.openGoogle'),
