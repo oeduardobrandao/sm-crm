@@ -356,6 +356,23 @@ describe('IdeiaAppPage', () => {
     await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(2));
   });
 
+  it('after a delete the list cache drops the idea by the time the list shows (no stale row)', async () => {
+    mFetch.mockResolvedValue({ ideias: [ideia(), ideia({ id: 'i2', titulo: 'Outra' })] });
+    mDelete.mockResolvedValue({ ok: true });
+    const client = renderIdeia('i1');
+    await screen.findByRole('heading', { name: 'Bastidores' });
+
+    // The refetch never lands: only the page itself can drop the row.
+    mFetch.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    fireEvent.click(
+      within(dialogByName('Excluir esta ideia?')).getByRole('button', { name: 'Excluir' }),
+    );
+    expect(await screen.findByText('lista-de-ideias')).toBeInTheDocument();
+    const cached = client.getQueryData<{ ideias: HubIdeia[] }>(['hub-ideias', TOKEN]);
+    expect(cached?.ideias.map((x) => x.id)).toEqual(['i2']);
+  });
+
   it('a failed delete toasts and stays on the screen', async () => {
     mFetch.mockResolvedValue({ ideias: [ideia()] });
     mDelete.mockRejectedValue(new Error('Sem conexão'));

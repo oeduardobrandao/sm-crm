@@ -328,6 +328,34 @@ describe('IdeiaFormSheet, create', () => {
     expect(isOpen()).toBe(true);
   });
 
+  it('after a partial failure, picking a new image makes "Concluir" ask', async () => {
+    mImage.mockRejectedValue(new Error('falhou'));
+    renderSheet();
+    fill('T', 'D');
+    pickImages([png('a.png')]);
+    click('Enviar');
+    await within(sheet()).findByRole('alert');
+    pickImages([png('b.png')]);
+    expect(removeImageButtons()).toHaveLength(2);
+    click('Concluir');
+    expect(await screen.findByText(DISCARD)).toBeInTheDocument();
+    expect(isOpen()).toBe(true);
+  });
+
+  it('after a partial failure, removing a pending image makes "Concluir" ask', async () => {
+    mImage.mockRejectedValue(new Error('falhou'));
+    renderSheet();
+    fill('T', 'D');
+    pickImages([png('a.png'), png('b.png')]);
+    click('Enviar');
+    await within(sheet()).findByRole('alert');
+    fireEvent.click(removeImageButtons()[0]);
+    expect(removeImageButtons()).toHaveLength(1);
+    click('Concluir');
+    expect(await screen.findByText(DISCARD)).toBeInTheDocument();
+    expect(isOpen()).toBe(true);
+  });
+
   it('Review Focus 5: pending thumbnails stop at 10 and "Adicionar imagem" goes away', () => {
     renderSheet();
     expect(within(sheet()).getByRole('button', { name: 'Adicionar imagem' })).toBeInTheDocument();

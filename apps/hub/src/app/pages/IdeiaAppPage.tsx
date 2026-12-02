@@ -142,6 +142,12 @@ function IdeiaBody({ ideia, listPath }: { ideia: HubIdeia; listPath: string }) {
     try {
       await deleteIdeia(token, ideia.id);
       toast.success(ta('ideias.deleted', 'Ideia excluída.'));
+      // Drop the row before the list shows, so it never offers a stale Ideia until the
+      // refetch lands.
+      qc.setQueryData<{ ideias: HubIdeia[] }>(
+        ['hub-ideias', token],
+        (d) => d && { ...d, ideias: d.ideias.filter((x) => x.id !== ideia.id) },
+      );
       navigate(listPath, { replace: true });
       void invalidateList();
     } catch (e) {

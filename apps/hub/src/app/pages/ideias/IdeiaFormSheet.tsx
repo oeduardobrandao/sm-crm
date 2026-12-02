@@ -93,15 +93,22 @@ function IdeiaFormBody({ open, onOpenChange, editing }: Props) {
   useUnsavedWork(open && (form.dirty || form.saving));
 
   // After a partial save the failed files are already reported inline; only new typing
-  // counts as unsaved for the close confirm (ruling 8). Before that, the hook's `dirty`.
+  // or a change to the pending images counts as unsaved for the close confirm (ruling 8).
+  // Before that, the hook's `dirty`.
   const [afterPartial, setAfterPartial] = useState<Fields | null>(null);
+  // The pending queue the partial save left behind (the failures), by reference: the hook
+  // replaces the array on every pick or removal.
+  const [afterPartialFiles, setAfterPartialFiles] = useState<File[] | null>(null);
   const fields: Fields = {
     titulo: form.titulo,
     descricao: form.descricao,
     links: form.links,
     tipo: form.tipo,
   };
-  const unsaved = afterPartial ? !sameFields(fields, afterPartial) : form.dirty;
+  const unsaved = afterPartial
+    ? !sameFields(fields, afterPartial) ||
+      (afterPartialFiles !== null && form.pendingFiles !== afterPartialFiles)
+    : form.dirty;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   // The upload message is set by the hook during the save; toast it once per partial save.
@@ -122,6 +129,7 @@ function IdeiaFormBody({ open, onOpenChange, editing }: Props) {
   useEffect(() => {
     if (partialSaves === 0) return;
     setUploadedThisOpen((n) => n + pickedForSave.current - form.pendingFiles.length);
+    setAfterPartialFiles(form.pendingFiles);
     // Only once per partial save, reading the pending queue the save left behind.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partialSaves]);
