@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { render, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,11 +25,18 @@ vi.mock('../../pages/Relatorios', () => ({ RelatoriosPage: m.web('RelatoriosPage
 vi.mock('../../pages/RelatorioDocPage', () => ({ RelatorioDocPage: m.web('RelatorioDocPage') }));
 vi.mock('../../pages/RelatorioView', () => ({ RelatorioViewPage: m.web('RelatorioViewPage') }));
 vi.mock('../../pages/MensagensPage', () => ({ MensagensPage: m.web('MensagensPage') }));
+// Top-level routes outside the Hub, mocked too so the router scan below finds every web page.
+vi.mock('../../pages/RelatorioPrintPage', () => ({
+  RelatorioPrintPage: m.web('RelatorioPrintPage'),
+}));
+vi.mock('../../pages/ConvitePage', () => ({ ConvitePage: m.web('ConvitePage') }));
+vi.mock('../../pages/entrar/EntrarPage', () => ({ EntrarPage: m.web('EntrarPage') }));
 
 vi.mock('../pages/InicioPage', () => ({ InicioPage: m.app('InicioPage') }));
 vi.mock('../pages/AprovacoesAppPage', () => ({ AprovacoesAppPage: m.app('AprovacoesAppPage') }));
 vi.mock('../pages/PostAppPage', () => ({ PostAppPage: m.app('PostAppPage') }));
 vi.mock('../pages/MaisPage', () => ({ MaisPage: m.app('MaisPage') }));
+vi.mock('../pages/DesempenhoAppPage', () => ({ DesempenhoAppPage: m.app('DesempenhoAppPage') }));
 vi.mock('../pages/PostagensAppPage', () => ({ PostagensAppPage: m.app('PostagensAppPage') }));
 vi.mock('../pages/MensagensAppPage', () => ({ MensagensAppPage: m.app('MensagensAppPage') }));
 vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
@@ -74,16 +84,33 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
   return [{ label: path || '(index)', path, url: `${BASE}/${url}`.replace(/\/$/, '') }];
 });
 
-// Routes that still mount a web page in app mode. A later PR may only REMOVE entries.
-// The Linha editorial and Material segments of Aprovações are native since PR 4b; they are not
-// routes, so aprovacoesNativeSegments.test.tsx guards them instead. Postagens (list) and Mensagens
-// are native since PR 5; postagensMensagensNative.test.tsx guards their content. Agenda, Marca and
-// Páginas are native since PR 6; agendaMarcaPaginasNative.test.tsx guards their content. Briefing
-// and Relatórios are native since PR 7; briefingRelatoriosNative.test.tsx guards their content.
-// Ideias (list and the `?ideia=` screen) is native since PR 8; ideiasNative.test.tsx guards it.
-const STILL_WEB: string[] = [];
+// Every Hub route is native in app mode since PR 9 (the STILL_WEB list is gone). Content guards:
+// aprovacoesNativeSegments (PR 4b), postagensMensagensNative (PR 5), agendaMarcaPaginasNative
+// (PR 6), briefingRelatoriosNative (PR 7), ideiasNative (PR 8) and desempenhoPostMaterialNative
+// (PR 9); noWebLayoutInApp.test.ts guards the imports of src/app.
 // Only exists in app mode (outside it the page redirects to the Hub home).
-const APP_ONLY = ['mais'];
+const APP_ONLY = ['mais', 'desempenho'];
+
+// The route each case must mount in app mode; a test below keeps it in step with CASES.
+const EXPLICIT: [string, string][] = [
+  ['(index)', 'app:InicioPage'],
+  ['aprovacoes/:postId? (list)', 'app:AprovacoesAppPage'],
+  ['aprovacoes/:postId? (post)', 'app:PostAppPage'],
+  ['postagens/:postId? (list)', 'app:PostagensAppPage'],
+  ['postagens/:postId? (post)', 'app:PostAppPage'],
+  ['mensagens', 'app:MensagensAppPage'],
+  ['agenda', 'app:AgendaRoute'],
+  ['marca', 'app:MarcaAppPage'],
+  ['paginas', 'app:PaginasAppPage'],
+  ['paginas/:pageId', 'app:PaginaAppPage'],
+  ['briefing', 'app:BriefingAppPage'],
+  ['ideias', 'app:IdeiasRoute'],
+  ['relatorios', 'app:RelatoriosAppPage'],
+  ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
+  ['relatorios/:month', 'app:RelatorioLegacyAppPage'],
+  ['mais', 'app:MaisPage'],
+  ['desempenho', 'app:DesempenhoAppPage'],
+];
 
 async function mountedMarker(c: Case): Promise<string> {
   const route = CHILDREN.find(
@@ -112,19 +139,10 @@ describe('which module each Hub route mounts', () => {
     resetAppModeForTests();
   });
 
-  it('STILL_WEB names only routes that exist', () => {
-    const labels = CASES.map((c) => c.label);
-    for (const s of STILL_WEB) expect(labels).toContain(s);
-  });
-
   it.each(CASES)('app mode: $label', async (c) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     const marker = await mountedMarker(c);
-    const stillWeb = STILL_WEB.includes(c.label);
-    // Listed as still-web must mount a web page; anything not listed must mount an app page.
-    expect(marker.startsWith(stillWeb ? 'web:' : 'app:'), `${c.label} mounted ${marker}`).toBe(
-      true,
-    );
+    expect(marker.startsWith('app:'), `${c.label} mounted ${marker}`).toBe(true);
   });
 
   it.each(CASES)('outside app mode: $label', async (c) => {
@@ -133,24 +151,26 @@ describe('which module each Hub route mounts', () => {
     expect(marker.startsWith(expected), `${c.label} mounted ${marker}`).toBe(true);
   });
 
-  it.each([
-    ['(index)', 'app:InicioPage'],
-    ['aprovacoes/:postId? (list)', 'app:AprovacoesAppPage'],
-    ['aprovacoes/:postId? (post)', 'app:PostAppPage'],
-    ['postagens/:postId? (list)', 'app:PostagensAppPage'],
-    ['postagens/:postId? (post)', 'app:PostAppPage'],
-    ['mensagens', 'app:MensagensAppPage'],
-    ['agenda', 'app:AgendaRoute'],
-    ['marca', 'app:MarcaAppPage'],
-    ['paginas', 'app:PaginasAppPage'],
-    ['paginas/:pageId', 'app:PaginaAppPage'],
-    ['briefing', 'app:BriefingAppPage'],
-    ['ideias', 'app:IdeiasRoute'],
-    ['relatorios', 'app:RelatoriosAppPage'],
-    ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
-    ['relatorios/:month', 'app:RelatorioLegacyAppPage'],
-  ])('app mode: %s mounts %s', async (label, expected) => {
+  it.each(EXPLICIT)('app mode: %s mounts %s', async (label, expected) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     expect(await mountedMarker(CASES.find((c) => c.label === label)!)).toBe(expected);
+  });
+
+  it('the explicit table names every case', () => {
+    expect(EXPLICIT.map(([label]) => label).sort()).toEqual(CASES.map((c) => c.label).sort());
+  });
+
+  it('every web page the router imports has a web: mock in this file', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const routerSrc = readFileSync(resolve(here, '../../router.tsx'), 'utf8');
+    const thisSrc = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+    const pages = [...routerSrc.matchAll(/import\('\.\/pages\/([^']+)'\)/g)].map((x) => x[1]);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) {
+      const mock = new RegExp(
+        `vi\\.mock\\('\\.\\./\\.\\./pages/${page.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}',[^;]*m\\.web\\(`,
+      );
+      expect(mock.test(thisSrc), `router imports ./pages/${page} without a web: mock`).toBe(true);
+    }
   });
 });

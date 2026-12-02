@@ -125,6 +125,13 @@ export const router = createBrowserRouter([
         path: 'mais',
         lazy: async () => ({ Component: (await import('./app/pages/MaisPage')).MaisPage }),
       },
+      {
+        // App only, like mais: outside app mode the page redirects to the Hub home.
+        path: 'desempenho',
+        lazy: async () => ({
+          Component: (await import('./app/pages/DesempenhoAppPage')).DesempenhoAppPage,
+        }),
+      },
     ],
   },
   {

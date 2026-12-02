@@ -9,13 +9,11 @@ import {
   hubMaterialRequestsQuery,
   hubPostsQuery,
 } from '../../queries';
-import { ConnectedAccounts } from '../../components/dashboard/ConnectedAccounts';
 import { agendaWithin48h, greetingName, homeStats } from '../../lib/homeStats';
+import { AccountsGroup } from './inicio/AccountsGroup';
 import { NeedsYouGroup } from './inicio/NeedsYouGroup';
 import { StatTiles } from './inicio/StatTiles';
 import { UpcomingGroup } from './inicio/UpcomingGroup';
-
-const noop = () => undefined;
 
 /** The Início tab: what needs the client, the month's numbers and what publishes next. */
 export function InicioPage() {
@@ -79,7 +77,7 @@ export function InicioPage() {
         <StatTiles thisMonthCount={stats.thisMonthCount} approvalRate={stats.approvalRate} />
       )}
       <UpcomingGroup base={base} posts={stats.upcoming} />
-      <ConnectedAccounts onOpenPlatform={noop} className="mb-4" />
+      <AccountsGroup base={base} />
     </div>
   );
 }

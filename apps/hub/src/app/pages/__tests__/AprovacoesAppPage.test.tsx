@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,6 +31,30 @@ vi.mock('../aprovacoes/LinhaSegment', () => ({
 vi.mock('../aprovacoes/MaterialSegment', () => ({
   MaterialSegment: () => <div>native material segment</div>,
 }));
+vi.mock('../aprovacoes/MaterialRequestAppPage', () => ({
+  MaterialRequestAppPage: ({
+    entry,
+    closed,
+    onDone,
+  }: {
+    entry: { post_id: number };
+    closed: boolean;
+    onDone: () => void;
+  }) => (
+    <div>
+      {`material screen ${entry.post_id} closed ${String(closed)}`}
+      <button type="button" onClick={onDone}>
+        enviei
+      </button>
+    </div>
+  ),
+  MaterialRequestLoading: () => <div>material loading</div>,
+  MaterialRequestLoadError: ({ onRetry }: { onRetry: () => void }) => (
+    <button type="button" onClick={onRetry}>
+      material load error
+    </button>
+  ),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@mesaas/app-lifecycle', () => ({ useUnsavedWork: (v: boolean) => unsaved(v) }));
 
@@ -39,6 +63,7 @@ import { toast } from 'sonner';
 import ptHubLinha from '../../../../../../packages/i18n/locales/pt/hubLinha.json';
 import ptHubApp from '../../../../../../packages/i18n/locales/pt/hubApp.json';
 import { HubContext } from '../../../HubContext';
+import { HUB_MATERIAL_KEY } from '../../../queries';
 import type { HubMediaNote, HubPost, HubPostsResponse } from '../../../types';
 import { AprovacoesAppPage } from '../AprovacoesAppPage';
 
@@ -119,8 +144,11 @@ function Search() {
   return <span data-testid="search">{useLocation().search}</span>;
 }
 
+let lastQc: QueryClient;
+
 function renderPage(opts: { path?: string; flagLinha?: boolean; readOnly?: boolean } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  lastQc = qc;
   const value = {
     bootstrap: {
       workspace: { name: 'Aurora', logo_url: '', brand_color: '#0f766e' },
@@ -239,6 +267,30 @@ describe('AprovacoesAppPage', () => {
     expect(screen.queryByRole('button', { name: 'Pedir ajuste' })).not.toBeInTheDocument();
   });
 
+  it('a pending suggestion holds both decisions on the card', async () => {
+    fetchPostsMock.mockResolvedValue(
+      response([
+        post({
+          pending_suggestion: {
+            id: 1,
+            suggested_conteudo: null,
+            suggested_conteudo_plain: '',
+            suggested_ig_caption: 'Nova',
+            changed_fields: ['ig_caption'],
+            updated_at: '2026-11-20T12:00:00Z',
+          },
+        } as Partial<HubPost>),
+      ]),
+    );
+    renderPage();
+    expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pedir ajuste' })).toBeDisabled();
+    expect(screen.getByText(ptHubApp.approvals.suggestionPending)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    expect(submitApprovalMock).not.toHaveBeenCalled();
+  });
+
   it('shows no segmented control with only Posts', async () => {
     renderPage();
     await screen.findByText('Post de outubro');
@@ -288,13 +340,76 @@ describe('AprovacoesAppPage', () => {
     expect(fetchPostsMock).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back to Posts for ?aba=material with no requests, keeps Material with ?pedido', async () => {
-    const first = renderPage({ path: `${BASE}?aba=material` });
+  it('falls back to Posts for ?aba=material with no requests', async () => {
+    renderPage({ path: `${BASE}?aba=material` });
     expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
     expect(screen.queryByText('native material segment')).not.toBeInTheDocument();
-    first.unmount();
-    renderPage({ path: `${BASE}?aba=material&pedido=1` });
-    expect(await screen.findByText('native material segment')).toBeInTheDocument();
+  });
+
+  describe('?pedido=', () => {
+    const request = { post_id: 1, request: { items: [] } };
+
+    it('renders the request screen without the large title or the segments', async () => {
+      fetchMaterialMock.mockResolvedValue([request]);
+      renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      expect(await screen.findByText('material screen 1 closed false')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Aprovações' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.queryByText('native material segment')).not.toBeInTheDocument();
+    });
+
+    it('keeps the screen, marked closed, when a refetch drops the request', async () => {
+      fetchMaterialMock.mockResolvedValue([request]);
+      renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      expect(await screen.findByText('material screen 1 closed false')).toBeInTheDocument();
+      fetchMaterialMock.mockResolvedValue([]);
+      await act(() => lastQc.invalidateQueries({ queryKey: [HUB_MATERIAL_KEY, TOKEN] }));
+      expect(await screen.findByText('material screen 1 closed true')).toBeInTheDocument();
+      expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
+    });
+
+    it('shows the loading note while the requests load', async () => {
+      fetchMaterialMock.mockReturnValue(new Promise(() => undefined));
+      renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      expect(await screen.findByText('material loading')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Aprovações' })).not.toBeInTheDocument();
+    });
+
+    it('drops a stale id and shows the list', async () => {
+      renderPage({ path: `${BASE}?aba=material&pedido=9` });
+      expect(await screen.findByText('Post de outubro')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId('search')).not.toHaveTextContent('pedido'));
+      expect(screen.queryByText(/material screen/)).not.toBeInTheDocument();
+    });
+
+    it('a failed requests load shows the pushed error screen, not the list, and retries', async () => {
+      fetchMaterialMock.mockRejectedValue(new Error('boom'));
+      renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      const retry = await screen.findByRole('button', { name: 'material load error' });
+      expect(screen.queryByRole('heading', { name: 'Aprovações' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.queryByText('native material segment')).not.toBeInTheDocument();
+      expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
+      fetchMaterialMock.mockResolvedValue([request]);
+      fireEvent.click(retry);
+      expect(await screen.findByText('material screen 1 closed false')).toBeInTheDocument();
+    });
+
+    it('a failed requests load without ?pedido= keeps the Material segment', async () => {
+      fetchMaterialMock.mockRejectedValue(new Error('boom'));
+      renderPage({ path: `${BASE}?aba=material` });
+      expect(await screen.findByText('native material segment')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'material load error' })).toBeNull();
+    });
+
+    it('leaves to the Material segment when the request is done', async () => {
+      fetchMaterialMock.mockResolvedValue([request]);
+      renderPage({ path: `${BASE}?aba=material&pedido=1` });
+      fireEvent.click(await screen.findByRole('button', { name: 'enviei' }));
+      await waitFor(() =>
+        expect(screen.getByTestId('search')).toHaveTextContent(/^\?aba=material$/),
+      );
+    });
   });
 
   it('removes ?aba= when switching back to Posts', async () => {

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Share } from 'lucide-react';
@@ -21,28 +21,41 @@ import { buildHubPostLink, compactHubToken } from '../../lib/hubLinks';
 import {
   getClientStatusLabel,
   getPostPublishState,
+  hasDistinctPostText,
   isPostClientVisible,
   pickPostCardKind,
 } from '../../lib/postView';
 import { postCaptions, textCaptionGroups } from '../../lib/postCaptions';
 import { postFacts, publishedLinks, type Fact } from '../../lib/postFacts';
-import { notesForPost, openNoteCount } from '../../lib/mediaNotes';
+import { firstOpenNoteIndex } from '../../lib/mediaNotes';
+import { rejectedSuggestionWarningText } from '../../lib/suggestionText';
 import { canDownloadGeral, downloadGeralContent } from '../../lib/geralDownload';
 import { sanitizeExternalUrl } from '../../lib/security';
 import { usePostReferences } from '../../hooks/usePostReferences';
 import { usePostApproval } from '../../hooks/usePostApproval';
+import { useMediaNotes } from '../../hooks/useMediaNotes';
+import { useEditSuggestion } from '../../hooks/useEditSuggestion';
+import { useSuggestionDraft } from '../../hooks/useSuggestionDraft';
+import { useReferenceAdd } from '../../hooks/useReferenceAdd';
+import { useOpenMaterialRequest } from '../../hooks/useOpenMaterialRequest';
 import { formatDate, getPlatformLabel } from '../../components/PostCard';
 import { usePlatformNames } from '../../components/posts/PlatformCaptions';
 import type { CorrectionReason, HubPost, HubPostsResponse } from '../../types';
-import { useAppChrome } from '../ui/AppChromeContext';
+import type { ReferenceItem } from '../../types/postReferences';
+import { useAppChrome, type AppChrome } from '../ui/AppChromeContext';
+import { HubMediaViewer } from '../ui/HubMediaViewer';
+import {
+  viewerItemFromReference,
+  viewerItemsFromMedia,
+  type ViewerItem,
+} from '../ui/viewer/viewerItems';
+import { getScrollY, scrollToY } from '../ui/scroller';
 import { AjusteSheet } from './aprovacoes/AjusteSheet';
 import { PostMediaPager } from './post/PostMediaPager';
 import { PostHistorySheet } from './post/PostHistorySheet';
-import { PostWebFallback } from './post/PostWebFallback';
-
-const PostMediaLightbox = lazy(() =>
-  import('../../components/PostMediaLightbox').then((m) => ({ default: m.PostMediaLightbox })),
-);
+import { ReferencesSheet } from './post/ReferencesSheet';
+import { SuggestionEditor } from './post/SuggestionEditor';
+import { ReferenceInputs, type ReferenceInputsHandle } from './references/ReferenceInputs';
 
 type Parent = 'aprovacoes' | 'postagens';
 
@@ -50,6 +63,18 @@ type Parent = 'aprovacoes' | 'postagens';
 function currentSlot(): number | null {
   const idx = (window.history.state as { idx?: unknown } | null)?.idx;
   return typeof idx === 'number' ? idx : null;
+}
+
+/** HubViewerFrame's mark on its own history entry (see HubViewerFrame). */
+const VIEWER_FRAME_MARK = 'hubViewerFrame';
+
+/**
+ * The chrome of the states without a post (loading, failed, unavailable). With a post,
+ * PostBody is the only caller of useAppChrome: two callers would overwrite each other.
+ */
+function StateChrome(props: AppChrome) {
+  useAppChrome(props);
+  return null;
 }
 
 /** The native Post screen (pushed from Aprovações or Postagens, or a cold `postagens/<id>`). */
@@ -77,7 +102,8 @@ export function PostAppPage({ parent }: { parent: Parent }) {
 
   // The last post shown. A background refetch that drops it from the list must not unmount
   // the body through a loading state: keep it while the single query runs, and keep it after
-  // that query says "gone" while the body has a sheet open or unsent text.
+  // that query says "gone" while the body is busy (a sheet, the viewer, the editor, unsent
+  // text or an upload in flight).
   const [last, setLast] = useState<{ post: HubPost; data: HubPostsResponse | undefined } | null>(
     null,
   );
@@ -101,43 +127,19 @@ export function PostAppPage({ parent }: { parent: Parent }) {
   const loading =
     valid && !post && !failed && (list.isPending || (wantsSingle && single.isPending));
 
-  const share = useCallback(async () => {
-    const url = buildHubPostLink(`${window.location.origin}${base}`, id);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ url });
-        return;
-      } catch (err) {
-        if ((err as { name?: string } | null)?.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast(t('post.linkCopied'));
-    } catch {
-      toast.error(t('post.shareFailed'));
-    }
-  }, [base, id, t]);
-
-  const hasPost = !!post;
-  const trailing = useMemo(
-    () =>
-      hasPost ? (
-        <PhoneIconButton label={t('post.share')} onClick={() => void share()}>
-          <Share aria-hidden="true" />
-        </PhoneIconButton>
-      ) : undefined,
-    [hasPost, share, t],
-  );
   // Every state hides the tab bar: loading and "indisponível" are pushed screens too.
-  useAppChrome({ hideTabBar: true, trailing });
-
   if (loading) {
-    return <p className="hub-app-post__note">{t('post.loading')}</p>;
+    return (
+      <>
+        <StateChrome hideTabBar />
+        <p className="hub-app-post__note">{t('post.loading')}</p>
+      </>
+    );
   }
   if (failed) {
     return (
       <div className="hub-app-post__empty">
+        <StateChrome hideTabBar />
         <h2 className="hub-app-post__empty-title">{t('post.loadFailed')}</h2>
         <button
           type="button"
@@ -155,6 +157,7 @@ export function PostAppPage({ parent }: { parent: Parent }) {
   if (!post) {
     return (
       <div className="hub-app-post__empty">
+        <StateChrome hideTabBar />
         <h2 className="hub-app-post__empty-title">{t('post.unavailableTitle')}</h2>
         <p className="hub-app-post__note">{t('post.unavailableBody')}</p>
         <Link to={`${base}/${parent}`} className="hub-app-post__btn hub-app-post__btn--block">
@@ -168,22 +171,30 @@ export function PostAppPage({ parent }: { parent: Parent }) {
       key={post.id}
       post={post}
       data={data}
-      parentPath={`${base}/${parent}`}
+      base={base}
+      parent={parent}
       onBusyChange={setBodyBusy}
     />
   );
 }
 
+/** What the viewer shows: the post's media (with notes) or one reference file. */
+type ViewerState =
+  | { kind: 'post'; index: number }
+  | { kind: 'ref'; item: ViewerItem; fromReferences: boolean };
+
 function PostBody({
   post,
   data,
-  parentPath,
+  base,
+  parent,
   onBusyChange,
 }: {
   post: HubPost;
   data: HubPostsResponse | undefined;
-  parentPath: string;
-  /** A sheet is open or text is unsent: the screen keeps this body even if the post goes. */
+  base: string;
+  parent: Parent;
+  /** Something is open, unsent or uploading: the screen keeps this body even if the post goes. */
   onBusyChange: (busy: boolean) => void;
 }) {
   const { t } = useTranslation('hubApp');
@@ -191,14 +202,18 @@ function PostBody({
   const { t: tCard } = useTranslation('hubPostCard');
   const dateLang = i18n.language === 'en' ? 'en-US' : 'pt-BR';
   const platformNames = usePlatformNames();
-  const { token, bootstrap } = useHub();
+  const { token } = useHub();
   const readOnly = useReadOnly();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parentPath = `${base}/${parent}`;
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [ajusteOpen, setAjusteOpen] = useState(false);
+  const [refsOpen, setRefsOpen] = useState(false);
+  const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [commentDirty, setCommentDirty] = useState(false);
   // One confirmation at a time (open media notes, an unsent comment, or both in one sheet).
   const [ask, setAsk] = useState<{
@@ -207,9 +222,6 @@ function PostBody({
     action: string;
     resolve: (ok: boolean) => void;
   } | null>(null);
-  const [fallbackOpen, setFallbackOpen] = useState(false);
-  const [fallbackArmed, setFallbackArmed] = useState(false);
-  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [captionIdx, setCaptionIdx] = useState(0);
   const [download, setDownload] = useState<{ busy: boolean; progress: number | null }>({
     busy: false,
@@ -217,6 +229,24 @@ function PostBody({
   });
 
   const refetch = useCallback(() => void invalidateHubPosts(qc, token), [qc, token]);
+
+  const share = useCallback(async () => {
+    const url = buildHubPostLink(`${window.location.origin}${base}`, post.id);
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t('post.linkCopied'));
+    } catch {
+      toast.error(t('post.shareFailed'));
+    }
+  }, [base, post.id, t]);
 
   // Leaving after a decision. The ajuste sheet owns a history entry: replacing the route
   // while that entry is current would leave the post under it, so wait for its pop.
@@ -245,7 +275,8 @@ function PostBody({
     const now = currentSlot();
     setAjusteOpen(false);
     setHistoryOpen(false);
-    setFallbackOpen(false);
+    setRefsOpen(false);
+    setViewer(null);
     if (before !== null && now !== null && now > before) setLeaveAfterSlot(before);
     else go();
   }
@@ -267,8 +298,6 @@ function PostBody({
     post,
     refs,
     onConfirmed: (_sent, flash) => {
-      // This screen decided: a decision the fallback reported earlier must not leave again.
-      setFallbackArmed(false);
       patchStatus(
         flash === 'correctionSent'
           ? 'correcao_cliente'
@@ -295,9 +324,139 @@ function PostBody({
   const { submitting, error } = approval;
   useUnsavedWork(submitting);
 
+  const notes = useMediaNotes({
+    token,
+    post,
+    allNotes: data?.mediaNotes ?? [],
+    readOnly,
+    onChanged: refetch,
+  });
+  const noteCount = notes.openCount;
+
+  // The suggestion draft lives here, not in the editor: going back to the post and into the
+  // editor again keeps it (ruling 5).
+  const edit = useEditSuggestion({ token, post, onSaved: refetch });
+  const draft = useSuggestionDraft({ post, edit, otherUnsent: false });
+  // Only while the post can still take the edit: decided elsewhere, a staged draft can no
+  // longer be saved or discarded, and must not pin the screen or the silent update.
+  const draftUnsaved = edit.isEditable && (draft.contentDirty || edit.dirty);
+  useUnsavedWork(edit.isEditable && draft.contentDirty);
+
+  const materialRequest = useOpenMaterialRequest(token, post.id);
+  const materialItemLabels = useMemo(
+    () =>
+      materialRequest
+        ? Object.fromEntries(materialRequest.request.items.map((i) => [i.id, i.label]))
+        : undefined,
+    [materialRequest],
+  );
+
+  const inputs = useRef<ReferenceInputsHandle>(null);
+  const { addFiles } = useReferenceAdd({ refs, source: 'tab' });
+
   const isPending = post.status === 'enviado_cliente';
   const canAct = isPending && !readOnly;
-  const noteCount = openNoteCount(notesForPost(data?.mediaNotes ?? [], post.id));
+  // A pending suggestion is never written to the post itself: `post.*` stays the original.
+  const suggestion = isPending ? edit.suggestion : null;
+  // Staff, and posts no longer pending, only read a pending suggestion's diff.
+  const canOpenEditor = edit.isEditable || suggestion !== null;
+  const editing = searchParams.get('editar') === '1' && canOpenEditor;
+
+  // A cold `?editar=1` on a post with nothing to edit or show, or a post decided elsewhere
+  // mid-edit: drop the param so the post shows and a later Back does not land in the editor.
+  const strayEditor = searchParams.get('editar') === '1' && !canOpenEditor;
+  useEffect(() => {
+    if (!strayEditor) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('editar');
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+  }, [strayEditor, setSearchParams, location.state]);
+
+  // ScrollReset keys on the pathname, and the editor only changes the search: the body
+  // goes to the top on entry and back to where it was on exit.
+  const savedScroll = useRef(0);
+  const wasEditing = useRef(editing);
+  useLayoutEffect(() => {
+    if (editing === wasEditing.current) return;
+    wasEditing.current = editing;
+    scrollToY(editing ? 0 : savedScroll.current);
+  }, [editing]);
+
+  // Set when this body pushed the editor entry, so its Back can pop it (the entry below is the
+  // post, with its own state.back). A cold `?editar=1` has nothing of ours below it.
+  const editorPushed = useRef(false);
+  function openEditor() {
+    savedScroll.current = getScrollY();
+    editorPushed.current = true;
+    navigate({ search: '?editar=1' }, { state: location.state });
+  }
+  const closeEditor = useCallback(() => {
+    if (editorPushed.current) {
+      editorPushed.current = false;
+      navigate(-1);
+      return;
+    }
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('editar');
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+  }, [navigate, setSearchParams, location.state]);
+
+  const trailing = useMemo(
+    () =>
+      editing ? undefined : (
+        <PhoneIconButton label={t('post.share')} onClick={() => void share()}>
+          <Share aria-hidden="true" />
+        </PhoneIconButton>
+      ),
+    [editing, share, t],
+  );
+  // Leaving the post drops the suggestion draft (it lives in this body): with one unsaved,
+  // the nav bar's Back and the material request cell ask first. The editor's own Back only
+  // returns to the post, so it never asks.
+  const draftUnsavedRef = useRef(draftUnsaved);
+  draftUnsavedRef.current = draftUnsaved;
+  const leaveDiscarding = useCallback(
+    async (to: string, state?: unknown) => {
+      if (draftUnsavedRef.current) {
+        const ok = await new Promise<boolean>((resolve) =>
+          setAsk({
+            title: t('post.discardDraftTitle', 'Descartar a edição não salva?'),
+            message: t('post.discardDraftMessage'),
+            action: t('post.discardDraft', 'Descartar'),
+            resolve,
+          }),
+        );
+        if (!ok) return;
+      }
+      navigate(to, state === undefined ? undefined : { state });
+    },
+    [navigate, t],
+  );
+  const guardedBack = useCallback((to: string) => void leaveDiscarding(to), [leaveDiscarding]);
+  useAppChrome(
+    editing
+      ? {
+          title: edit.hasPendingSuggestion
+            ? tp('shared.editSuggestion', 'Editar sugestão')
+            : t('post.suggestionTitle', 'Sugerir edição'),
+          backTo: location.pathname,
+          // Pop (or replace on a cold link) so the post keeps its state.back and no extra
+          // entry lands a later system Back in the editor again.
+          onBack: closeEditor,
+          hideTabBar: true,
+        }
+      : { hideTabBar: true, trailing, onBack: draftUnsaved ? guardedBack : undefined },
+  );
 
   // The notice can sit out of view (under the media, behind the fixed bar): always toast it.
   const lastError = useRef<string | null>(null);
@@ -323,9 +482,60 @@ function PostBody({
   askRef.current = ask;
   useEffect(() => () => askRef.current?.resolve(false), []);
 
-  const busy = historyOpen || ajusteOpen || fallbackOpen || commentDirty || ask !== null;
+  const busy =
+    historyOpen ||
+    ajusteOpen ||
+    refsOpen ||
+    viewer !== null ||
+    editing ||
+    commentDirty ||
+    ask !== null ||
+    refs.uploadsInFlight ||
+    draftUnsaved;
   useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   useEffect(() => () => onBusyChange(false), [onBusyChange]);
+
+  // Reopening the references sheet after the viewer: the frame pops its own history entry
+  // as it closes, and that pop must land before the sheet pushes its entry, or it would
+  // take the sheet's entry with it.
+  const cancelReopen = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelReopen.current?.(), []);
+  function reopenReferencesAfterViewer() {
+    cancelReopen.current?.();
+    const state = window.history.state as Record<string, unknown> | null;
+    if (!state?.[VIEWER_FRAME_MARK]) {
+      setRefsOpen(true);
+      return;
+    }
+    let done = false;
+    const cleanup = () => {
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener('popstate', run);
+      cancelReopen.current = null;
+    };
+    const run = () => {
+      if (done) return;
+      cleanup();
+      setRefsOpen(true);
+    };
+    const timer = setTimeout(run, 600);
+    window.addEventListener('popstate', run);
+    cancelReopen.current = cleanup;
+  }
+
+  function closeViewer() {
+    const reopen = viewer?.kind === 'ref' && viewer.fromReferences && refs.uploadsInFlight;
+    setViewer(null);
+    // An upload still runs: the references sheet's guarded close stays the only way out.
+    if (reopen) reopenReferencesAfterViewer();
+  }
+
+  /** Images and videos only; the sheets open documents and links themselves. */
+  function openReference(item: ReferenceItem, fromReferences: boolean) {
+    const viewerItem = viewerItemFromReference(item);
+    if (viewerItem) setViewer({ kind: 'ref', item: viewerItem, fromReferences });
+  }
 
   function confirmFirst(opts: { title: string; message?: string; action: string }) {
     return new Promise<boolean>((resolve) => setAsk({ ...opts, resolve }));
@@ -336,10 +546,10 @@ function PostBody({
   );
 
   async function approve() {
-    const notes = noteCount > 0;
-    if (notes || commentDirty) {
+    const hasNotes = noteCount > 0;
+    if (hasNotes || commentDirty) {
       const ok = await confirmFirst(
-        notes
+        hasNotes
           ? {
               title: tp('mediaNotes.approveConfirmTitle', { count: noteCount }),
               message: [tp('mediaNotes.approveConfirmBody'), commentDirty ? discardText : null]
@@ -362,60 +572,23 @@ function PostBody({
     return approval.submit('correcao', comentario, motivo);
   }
 
-  // A decision taken in the web fallback dialog leaves through the same path (ruling 4).
-  // The dialog's `onApprovalSubmitted` also fires for a comment, a saved suggestion, a
-  // refused approval and a stale media URL, all with the dialog still open. Only a real
-  // decision reports it in the same tick as the close (the hold ending or cut short), so
-  // that pair is what arms the leave.
-  const pendingAtFallback = useRef(false);
-  const fallbackTick = useRef<'closed' | 'changed' | null>(null);
-  function markFallbackTick(kind: 'closed' | 'changed') {
-    const other = fallbackTick.current;
-    if (other && other !== kind && pendingAtFallback.current) setFallbackArmed(true);
-    fallbackTick.current = kind;
-    queueMicrotask(() => {
-      fallbackTick.current = null;
-    });
-  }
-  function openFallback() {
-    pendingAtFallback.current = isPending;
-    setFallbackArmed(false);
-    setFallbackOpen(true);
-  }
-  useEffect(() => {
-    if (!fallbackArmed) return;
-    if (
-      post.status !== 'aprovado_cliente' &&
-      post.status !== 'agendado' &&
-      post.status !== 'correcao_cliente'
-    )
-      return;
-    setFallbackArmed(false);
-    toast.success(
-      t(
-        post.status === 'correcao_cliente'
-          ? 'post.sentBack'
-          : post.status === 'agendado'
-            ? 'post.approvedScheduled'
-            : 'post.approved',
-      ),
-    );
-    leave();
-    // leave() is a plain per-render function; only the status or the arming re-runs this.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [post.status, fallbackArmed]);
-
   function openAjuste() {
     ajusteBaseSlot.current = currentSlot();
     setAjusteOpen(true);
   }
 
   const kind = pickPostCardKind(post);
-  const captions = postCaptions(post, null);
-  const groups = kind === 'text' ? textCaptionGroups(captions, post.ig_caption) : captions.groups;
-  const singleCaption = kind === 'text' ? (post.ig_caption ?? '') : captions.caption;
+  const captions = postCaptions(post, suggestion);
+  // The displayed version (the web dialog's rule): a pending suggestion's text and caption.
+  const bodyPlain = suggestion?.suggested_conteudo_plain ?? post.conteudo_plain;
+  const textCaption = suggestion ? (edit.draftIgCaption ?? post.ig_caption) : post.ig_caption;
+  const groups = kind === 'text' ? textCaptionGroups(captions, textCaption) : captions.groups;
+  const singleCaption = kind === 'text' ? (textCaption ?? '') : captions.caption;
   const shownIdx = groups ? Math.min(captionIdx, groups.length - 1) : 0;
   const captionText = groups ? (groups[shownIdx]?.text ?? '') : singleCaption;
+  const showPostText =
+    kind !== 'text' &&
+    hasDistinctPostText({ ...post, conteudo_plain: bodyPlain ?? '', ig_caption: textCaption });
 
   const facts = postFacts(post, tp, i18n.language);
   const platformsFact = facts.find(
@@ -425,6 +598,13 @@ function PostBody({
     ? platformNames(platformsFact.targets)
     : getPlatformLabel(tCard, platformsFact?.legacyPlatform ?? 'instagram');
   const links = publishedLinks(post);
+
+  const postItems = useMemo(
+    () => viewerItemsFromMedia(post.media ?? [], (i) => tp('mediaNotes.slide', { n: i + 1 })),
+    [post.media, tp],
+  );
+  const hasMedia = postItems.length > 0;
+  const showReferences = refs.canAdd || refs.items.length > 0 || refs.uploads.length > 0;
 
   async function runDownload() {
     if (download.busy) return;
@@ -445,11 +625,21 @@ function PostBody({
     }
   }
 
-  return (
-    <div className="hub-app-post">
+  // What holds the bar back, said above it (one line, the first that applies).
+  const barNote = edit.hasPendingSuggestion
+    ? tp(
+        'shared.correctionBlockedBySuggestion',
+        'Para pedir correção, aguarde a equipe revisar sua sugestão.',
+      )
+    : refs.uploadsInFlight
+      ? tp('references.waitUpload', 'Aguarde o envio terminar')
+      : null;
+
+  const body = (
+    <>
       {post.titulo && <h2 className="hub-app-post__title">{post.titulo}</h2>}
 
-      <PostMediaPager post={post} onOpen={setLightboxIdx} />
+      <PostMediaPager post={post} onOpen={(index) => setViewer({ kind: 'post', index })} />
 
       {error && (
         <p className="hub-app-post__notice" role="status">
@@ -457,10 +647,24 @@ function PostBody({
         </p>
       )}
 
-      {kind === 'text' && post.conteudo_plain && (
+      {isPending && edit.hasPendingSuggestion && (
+        <GroupedList
+          header={tp(
+            'shared.suggestionPendingReviewFull',
+            'Sugestão enviada para revisão da equipe',
+          )}
+        >
+          <Cell label={t('post.seeChanges', 'Ver alterações')} chevron onClick={openEditor} />
+        </GroupedList>
+      )}
+      {isPending && edit.wasRejected && (
+        <p className="hub-app-post__note">{rejectedSuggestionWarningText(tp)}</p>
+      )}
+
+      {kind === 'text' && bodyPlain && (
         <GroupedList header={t('post.text')}>
           <li className="phone-cell">
-            <p className="hub-app-post__caption">{post.conteudo_plain}</p>
+            <p className="hub-app-post__caption">{bodyPlain}</p>
           </li>
         </GroupedList>
       )}
@@ -482,6 +686,14 @@ function PostBody({
           )}
           <li className="phone-cell">
             <p className="hub-app-post__caption">{captionText}</p>
+          </li>
+        </GroupedList>
+      )}
+
+      {showPostText && (
+        <GroupedList header={t('post.postText', 'Texto do post')}>
+          <li className="phone-cell">
+            <p className="hub-app-post__caption">{bodyPlain}</p>
           </li>
         </GroupedList>
       )}
@@ -523,24 +735,70 @@ function PostBody({
         ))}
       </GroupedList>
 
-      {/* Ruling 5: these open the web dialog for this post until the native versions land. */}
-      <GroupedList header={t('post.more')}>
-        <Cell
-          label={t('post.notes')}
-          value={noteCount > 0 ? String(noteCount) : undefined}
-          chevron
-          onClick={openFallback}
-        />
-        <Cell label={t('post.suggestEdit')} chevron onClick={openFallback} />
-        <Cell label={t('post.references')} chevron onClick={openFallback} />
-      </GroupedList>
+      {(hasMedia || canOpenEditor || showReferences || materialRequest) && (
+        <GroupedList header={t('post.more')}>
+          {hasMedia && (
+            <Cell
+              label={t('post.notes')}
+              value={noteCount > 0 ? String(noteCount) : undefined}
+              chevron
+              onClick={() =>
+                setViewer({ kind: 'post', index: firstOpenNoteIndex(post, notes.notes) })
+              }
+            />
+          )}
+          {canOpenEditor && <Cell label={t('post.suggestEdit')} chevron onClick={openEditor} />}
+          {showReferences && (
+            <Cell
+              label={t('post.references')}
+              value={
+                refs.uploadsInFlight
+                  ? t('post.uploading', 'Enviando...')
+                  : refs.items.length > 0
+                    ? String(refs.items.length)
+                    : undefined
+              }
+              chevron
+              onClick={() => setRefsOpen(true)}
+            />
+          )}
+          {materialRequest && (
+            <Cell
+              label={t('post.materialRequest', 'Pedido de material')}
+              chevron
+              onClick={() =>
+                void leaveDiscarding(`${base}/aprovacoes?aba=material&pedido=${post.id}`, {
+                  back: `${parent}/${post.id}`,
+                })
+              }
+            />
+          )}
+        </GroupedList>
+      )}
+
+      {canAct && draftUnsaved && (
+        <GroupedList>
+          <Cell
+            label={t('post.unsavedEdit', 'Edição não salva')}
+            value={
+              edit.saveState === 'saving'
+                ? tp('shared.saving', 'Salvando...')
+                : t('post.unsavedEditContinue', 'Continuar')
+            }
+            chevron
+            onClick={openEditor}
+          />
+        </GroupedList>
+      )}
+
+      {canAct && barNote && <p className="hub-app-post__note">{barNote}</p>}
 
       {canAct && (
         <BottomActionBar>
           <button
             type="button"
             className="hub-app-post__btn"
-            disabled={submitting || refs.uploadsInFlight}
+            disabled={submitting || refs.uploadsInFlight || edit.approvalBlocked || draftUnsaved}
             onClick={openAjuste}
           >
             {t('post.requestChange')}
@@ -548,13 +806,22 @@ function PostBody({
           <button
             type="button"
             className="hub-app-post__btn hub-app-post__btn--primary"
-            disabled={submitting || refs.uploadsInFlight}
+            disabled={submitting || refs.uploadsInFlight || edit.approvalBlocked || draftUnsaved}
             onClick={() => void approve()}
           >
             {t('post.approve')}
           </button>
         </BottomActionBar>
       )}
+    </>
+  );
+
+  return (
+    <div className="hub-app-post">
+      {editing ? <SuggestionEditor post={post} edit={edit} draft={draft} /> : body}
+
+      {/* Mounted outside every sheet: the pickers open synchronously inside the tap. */}
+      <ReferenceInputs ref={inputs} onFiles={addFiles} />
 
       <PhoneConfirmSheet
         open={ask !== null}
@@ -592,34 +859,40 @@ function PostBody({
         post={post}
         token={token}
         onDirtyChange={setCommentDirty}
+        references={refs.items}
+        onOpenReference={(item) => openReference(item, false)}
       />
 
-      <PostWebFallback
-        open={fallbackOpen}
-        onClose={() => {
-          markFallbackTick('closed');
-          setFallbackOpen(false);
-        }}
+      <ReferencesSheet
+        open={refsOpen}
+        onOpenChange={setRefsOpen}
         post={post}
-        token={token}
-        data={data}
-        workspaceName={bootstrap.workspace?.name}
-        onChanged={() => {
-          markFallbackTick('changed');
-          refetch();
-        }}
+        refs={refs}
+        itemLabels={materialItemLabels}
+        onOpenMedia={(item) => openReference(item, true)}
+        onPickPhotos={() => inputs.current?.pickPhotos()}
+        onPickFiles={() => inputs.current?.pickFiles()}
       />
 
-      {lightboxIdx !== null && post.media.length > 0 && (
-        <Suspense fallback={null}>
-          <PostMediaLightbox
-            media={post.media}
-            initialIndex={lightboxIdx}
-            onClose={() => setLightboxIdx(null)}
-            onStaleUrl={refetch}
-          />
-        </Suspense>
-      )}
+      <HubMediaViewer
+        open={viewer !== null}
+        onOpenChange={(open) => {
+          if (!open) closeViewer();
+        }}
+        items={viewer?.kind === 'ref' ? [viewer.item] : postItems}
+        initialIndex={viewer?.kind === 'post' ? viewer.index : 0}
+        notes={
+          viewer?.kind === 'ref'
+            ? undefined
+            : {
+                list: notes.notes,
+                writable: notes.writable,
+                write: notes.write,
+                reply: notes.reply,
+              }
+        }
+        onStaleUrl={refetch}
+      />
     </div>
   );
 }

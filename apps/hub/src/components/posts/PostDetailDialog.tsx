@@ -31,8 +31,8 @@ import type {
   InstagramProfile,
   PostApproval,
 } from '../../types';
-import { createMediaNote, replyMediaNote } from '../../services/mediaNotes';
-import { canWriteNotes, notesForPost, openNoteCount } from '../../lib/mediaNotes';
+import { useMediaNotes } from '../../hooks/useMediaNotes';
+import { slideNoteAbility } from '../../lib/mediaNotes';
 import { useEditSuggestion } from '../../hooks/useEditSuggestion';
 import { useReadOnly } from '../../shell/useReadOnly';
 import { computePostNavigation, usePostNavigation } from '../../hooks/usePostNavigation';
@@ -365,8 +365,19 @@ function PostDetailContent({
   const overlayOpen = viewerItem !== null || overlayDepth > 0 || materialDialogOpen;
 
   // Media notes: pin placement is an explicit mode so a plain tap still opens the lightbox.
-  const postNotes = useMemo(() => notesForPost(mediaNotes, post.id), [mediaNotes, post.id]);
-  const noteCount = openNoteCount(postNotes);
+  const {
+    notes: postNotes,
+    openCount: noteCount,
+    writable: notesWritable,
+    write: writeNote,
+    reply: sendReply,
+  } = useMediaNotes({
+    token,
+    post,
+    allNotes: mediaNotes,
+    readOnly,
+    onChanged: onApprovalSubmitted,
+  });
   const [placing, setPlacing] = useState(false);
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [composer, setComposer] = useState<{
@@ -383,12 +394,9 @@ function PostDetailContent({
     setLightboxIdx(i);
   }, []);
   const slideMedia = post.media[slideIdx];
-  const notesWritable = !readOnly && canWriteNotes(post);
-  const slideWritable = notesWritable && !!slideMedia && !slideMedia.media_lost_at;
   // Image: pin a spot or the whole slide here. Video: the moment is picked in the lightbox,
   // so Comentar only opens it on this slide.
-  const canComment = slideWritable && slideMedia.kind === 'image';
-  const canCommentVideo = slideWritable && slideMedia.kind === 'video';
+  const { pin: canComment, moment: canCommentVideo } = slideNoteAbility(post, slideIdx, readOnly);
   const placingNow = placing && canComment;
   useEffect(() => {
     if (!confirmApprove) return;
@@ -396,17 +404,6 @@ function PostDetailContent({
     return () => handleOverlayChange(false);
   }, [confirmApprove, handleOverlayChange]);
 
-  // One write path for both composers (slide/spot here, moment/spot in the lightbox).
-  async function writeNote(input: {
-    link_id: number;
-    t_seconds?: number;
-    x?: number;
-    y?: number;
-    body: string;
-  }) {
-    await createMediaNote(token, { post_id: post.id, ...input });
-    onApprovalSubmitted();
-  }
   async function sendNote(body: string) {
     if (!composer) return;
     await writeNote({
@@ -417,10 +414,6 @@ function PostDetailContent({
     setComposer(null);
     setPending(null);
     setPlacing(false);
-  }
-  async function sendReply(noteId: number, body: string) {
-    await replyMediaNote(token, noteId, body);
-    onApprovalSubmitted();
   }
   function jumpToNote(note: HubMediaNote) {
     const index = post.media.findIndex((mm) => mm.id === note.link_id);
