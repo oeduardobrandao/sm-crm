@@ -2083,6 +2083,8 @@ html[data-hub-app] .hub-app-desempenho__topempty {
 /* Início's connected accounts. */
 html[data-hub-app] .hub-app-accounts .phone-cell__value {
   font-variant-numeric: tabular-nums;
+}
+
 /* ---- Push pre-prompt (PushPrePrompt.tsx) ---- */
 html[data-hub-app] .hub-app-push-prompt {
   display: flex;
