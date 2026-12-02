@@ -33,11 +33,33 @@ function tabRoot(tab: AppTab): RouteInfo {
   return { tab, isTabRoot: true, titleKey: `hubApp:tabs.${tab}`, parent: '' };
 }
 
-/** `subpath` is the part after `/:workspace/hub/:token`, without a leading slash ('' = home). */
-export function routeInfo(subpath: string): RouteInfo {
+/** A `?pedido=` the Material section opens (the same parse as `useMaterialPedido`). */
+function hasPedido(search: string): boolean {
+  const raw = new URLSearchParams(search).get('pedido');
+  return raw !== null && !isNaN(parseInt(raw, 10));
+}
+
+/**
+ * `subpath` is the part after `/:workspace/hub/:token`, without a leading slash ('' = home).
+ * `search` is the location's query string (with or without the `?`).
+ */
+export function routeInfo(subpath: string, search = ''): RouteInfo {
   const parts = subpath.split('/').filter(Boolean);
   const [first, second] = parts;
   if (!first) return tabRoot('inicio');
+  // The material request is a pushed screen on the Aprovações route; back to its segment.
+  if (first === 'aprovacoes' && !second && hasPedido(search)) {
+    return {
+      tab: 'aprovacoes',
+      isTabRoot: false,
+      titleKey: 'hubApp:nav.material',
+      parent: 'aprovacoes?aba=material',
+    };
+  }
+  // Opened from Início's accounts; the tab bar keeps Início active.
+  if (first === 'desempenho') {
+    return { tab: 'inicio', isTabRoot: false, titleKey: 'hubApp:nav.desempenho', parent: '' };
+  }
   if ((first === 'aprovacoes' || first === 'postagens') && second) {
     return { tab: first, isTabRoot: false, titleKey: 'hubApp:nav.post', parent: first };
   }
@@ -62,4 +84,15 @@ export function routeInfo(subpath: string): RouteInfo {
   const maisKey = MAIS_SECTIONS[first];
   if (maisKey) return { tab: 'mais', isTabRoot: false, titleKey: maisKey, parent: 'mais' };
   return tabRoot('inicio');
+}
+
+/**
+ * A pushed screen opened from somewhere other than its parent can name where Back goes, as
+ * a segment under the Hub base in `location.state.back` (a chat chip opening a Post passes
+ * 'mensagens'). Anything else (an absolute path, `..`, odd characters) is ignored.
+ */
+export function backSegment(state: unknown): string | null {
+  const back = (state as { back?: unknown } | null)?.back;
+  if (typeof back !== 'string' || !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/i.test(back)) return null;
+  return back;
 }

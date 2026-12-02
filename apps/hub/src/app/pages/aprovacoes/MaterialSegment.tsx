@@ -1,22 +1,14 @@
-import { lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, Circle } from 'lucide-react';
 import { Cell, GroupedList } from '@mesaas/ios-kit';
 import { useHub } from '../../../HubContext';
-import { useMaterialPedido } from '../../../hooks/useMaterialPedido';
 import { hubMaterialRequestsQuery } from '../../../queries';
 import { shortDate } from '../../../lib/materialDates';
 import { getTipoLabel } from '../../../lib/postView';
 import { useReadOnly } from '../../../shell/useReadOnly';
 import { materialTitle, type HubMaterialRequest } from '../../../services/materialRequests';
-
-// The request dialog stays the web one until PR 9: loaded only when a request is open.
-const MaterialRequestDialog = lazy(() =>
-  import('../../../components/material/MaterialRequestDialog').then((m) => ({
-    default: m.MaterialRequestDialog,
-  })),
-);
 
 function RequestGroup({
   request,
@@ -78,28 +70,19 @@ function RequestGroup({
 
 /**
  * The Material segment of the app's Aprovações: one grouped list per open request, in the
- * server's order. "Enviar material" sets `?pedido=<postId>`; the web request dialog opens for
- * that request and stays (marked closed) if a refetch drops it. An unknown id is dropped.
+ * server's order. "Enviar material" pushes `?aba=material&pedido=<postId>`, and
+ * `AprovacoesAppPage` shows the request screen for it (Back returns here).
  */
-export function MaterialSegment() {
+export function MaterialSegment({ onOpenRequest }: { onOpenRequest?: () => void }) {
   const { t } = useTranslation('hubMaterial');
   const { token } = useHub();
+  const navigate = useNavigate();
   const { data, isLoading, isError } = useQuery(hubMaterialRequestsQuery(token));
-  const { entry, closed, open, drop } = useMaterialPedido(data);
 
-  const dialog = entry && (
-    <Suspense fallback={null}>
-      <MaterialRequestDialog
-        token={token}
-        entry={entry}
-        closed={closed}
-        open
-        onOpenChange={(next) => {
-          if (!next) drop();
-        }}
-      />
-    </Suspense>
-  );
+  function open(postId: number) {
+    onOpenRequest?.();
+    navigate({ search: `?aba=material&pedido=${postId}` });
+  }
 
   if (isLoading) {
     return (
@@ -112,14 +95,12 @@ export function MaterialSegment() {
     return <p className="hub-app-approvals__empty">{t('erro')}</p>;
   }
   const requests = data ?? [];
+  if (requests.length === 0) return <p className="hub-app-approvals__empty">{t('vazio')}</p>;
   return (
     <>
-      {requests.length === 0 ? (
-        <p className="hub-app-approvals__empty">{t('vazio')}</p>
-      ) : (
-        requests.map((r) => <RequestGroup key={r.post_id} request={r} onOpen={open} />)
-      )}
-      {dialog}
+      {requests.map((r) => (
+        <RequestGroup key={r.post_id} request={r} onOpen={open} />
+      ))}
     </>
   );
 }

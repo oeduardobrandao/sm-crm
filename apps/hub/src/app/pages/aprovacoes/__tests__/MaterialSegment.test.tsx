@@ -1,48 +1,29 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../services/materialRequests', async (orig) => ({
   ...(await orig<typeof import('../../../../services/materialRequests')>()),
   fetchMaterialRequests: vi.fn(),
 }));
-vi.mock('../../../../components/material/MaterialRequestDialog', () => ({
-  MaterialRequestDialog: ({
-    entry,
-    closed,
-    open,
-    onOpenChange,
-  }: {
-    entry: { post_id: number };
-    closed?: boolean;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-  }) => (
-    <div data-testid="dialog">
-      {`pedido ${entry.post_id} open ${String(open)} closed ${String(closed === true)}`}
-      <button type="button" onClick={() => onOpenChange(false)}>
-        fechar dialogo
-      </button>
-    </div>
-  ),
-}));
-
 import { i18n } from '@mesaas/i18n';
 import ptHubApp from '../../../../../../../packages/i18n/locales/pt/hubApp.json';
 import ptHubMaterial from '../../../../../../../packages/i18n/locales/pt/hubMaterial.json';
 import { HubContext } from '../../../../HubContext';
-import { HUB_MATERIAL_KEY } from '../../../../queries';
 import {
   fetchMaterialRequests,
   type HubMaterialRequest,
 } from '../../../../services/materialRequests';
 import { MaterialSegment } from '../MaterialSegment';
 
-let lastQc: QueryClient;
-
 function Search() {
-  return <span data-testid="search">{useLocation().search}</span>;
+  return (
+    <>
+      <span data-testid="search">{useLocation().search}</span>
+      <span data-testid="nav-type">{useNavigationType()}</span>
+    </>
+  );
 }
 
 function req(over: Partial<HubMaterialRequest> = {}): HubMaterialRequest {
@@ -76,9 +57,10 @@ function req(over: Partial<HubMaterialRequest> = {}): HubMaterialRequest {
   };
 }
 
-function renderSegment(opts: { url?: string; readOnly?: boolean } = {}) {
+function renderSegment(
+  opts: { url?: string; readOnly?: boolean; onOpenRequest?: () => void } = {},
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  lastQc = qc;
   const value = {
     token: 'tok',
     workspace: 'ws',
@@ -89,17 +71,12 @@ function renderSegment(opts: { url?: string; readOnly?: boolean } = {}) {
     <QueryClientProvider client={qc}>
       <HubContext.Provider value={value}>
         <MemoryRouter initialEntries={[opts.url ?? '/?aba=material']}>
-          <MaterialSegment />
+          <MaterialSegment onOpenRequest={opts.onOpenRequest} />
           <Search />
         </MemoryRouter>
       </HubContext.Provider>
     </QueryClientProvider>,
   );
-}
-
-async function refetchWith(data: HubMaterialRequest[]) {
-  vi.mocked(fetchMaterialRequests).mockResolvedValue(data);
-  await act(() => lastQc.invalidateQueries({ queryKey: [HUB_MATERIAL_KEY, 'tok'] }));
 }
 
 describe('MaterialSegment', () => {
@@ -143,38 +120,16 @@ describe('MaterialSegment', () => {
     expect(within(second).queryByText(/·/)).not.toBeInTheDocument();
   });
 
-  it('tapping Enviar material sets ?pedido= and mounts the dialog', async () => {
-    renderSegment();
+  it('tapping Enviar material pushes ?aba=material&pedido=', async () => {
+    const onOpenRequest = vi.fn();
+    renderSegment({ onOpenRequest });
     const list = await screen.findByRole('list', { name: 'Novembro Azul' });
-    expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-type')).toHaveTextContent('POP');
     fireEvent.click(within(list).getByRole('button', { name: 'Enviar material' }));
-    expect(await screen.findByTestId('dialog')).toHaveTextContent(
-      'pedido 1 open true closed false',
-    );
-    expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
-    expect(screen.getByTestId('search')).toHaveTextContent('aba=material');
-
-    fireEvent.click(screen.getByRole('button', { name: 'fechar dialogo' }));
-    await waitFor(() => expect(screen.queryByTestId('dialog')).not.toBeInTheDocument());
-    expect(screen.getByTestId('search')).not.toHaveTextContent('pedido');
-    expect(screen.getByTestId('search')).toHaveTextContent('aba=material');
-  });
-
-  it('keeps the dialog, marked closed, when a refetch drops the open request', async () => {
-    renderSegment({ url: '/?aba=material&pedido=1' });
-    expect(await screen.findByTestId('dialog')).toHaveTextContent('closed false');
-    await refetchWith([]);
-    await waitFor(() => expect(screen.getByTestId('dialog')).toHaveTextContent('closed true'));
-    expect(screen.getByText('Nenhum pedido de material no momento.')).toBeInTheDocument();
-    expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
-  });
-
-  it('drops an unknown ?pedido= once loaded, without a dialog', async () => {
-    renderSegment({ url: '/?aba=material&pedido=9' });
-    await screen.findByRole('list', { name: 'Novembro Azul' });
-    await waitFor(() => expect(screen.getByTestId('search')).not.toHaveTextContent('pedido'));
-    expect(screen.getByTestId('search')).toHaveTextContent('aba=material');
-    expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
+    expect(onOpenRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('search')).toHaveTextContent('?aba=material&pedido=1');
+    // A push, not a replace: Back returns to the list.
+    expect(screen.getByTestId('nav-type')).toHaveTextContent('PUSH');
   });
 
   it('staff sees Ver pedido, never Enviar material', async () => {
@@ -183,7 +138,8 @@ describe('MaterialSegment', () => {
     expect(within(list).getByRole('button', { name: 'Ver pedido' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar material' })).not.toBeInTheDocument();
     fireEvent.click(within(list).getByRole('button', { name: 'Ver pedido' }));
-    expect(await screen.findByTestId('dialog')).toHaveTextContent('pedido 1');
+    expect(screen.getByTestId('search')).toHaveTextContent('pedido=1');
+    expect(screen.getByTestId('nav-type')).toHaveTextContent('PUSH');
   });
 
   it('shows the loading text while the list loads', async () => {

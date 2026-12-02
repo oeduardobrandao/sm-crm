@@ -205,7 +205,7 @@ describe('ReferencesSheet', () => {
       render(<Harness refs={refs} onOpenMedia={vi.fn()} />);
       fireEvent.click(sheetClose());
       const confirm = await screen.findByRole('dialog', { name: LEAVE });
-      fireEvent.click(within(confirm).getByRole('button', { name: 'Fechar' }));
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Sair e cancelar' }));
       await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('closed'));
       expect(refs.cancelUpload).toHaveBeenCalledTimes(2);
       expect(refs.cancelUpload).toHaveBeenCalledWith('a');

@@ -208,7 +208,7 @@ export function NotesListSheet({ open, onOpenChange, notes, canReply, onJump, on
         }}
         actions={[
           {
-            label: t('references.discardUpload'),
+            label: t('hubApp:viewer.discard', 'Descartar'),
             destructive: true,
             onSelect: () => {
               const jump = pendingJump.current;

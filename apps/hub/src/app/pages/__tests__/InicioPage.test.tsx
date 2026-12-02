@@ -8,8 +8,8 @@ vi.mock('../../../api', async () => {
   return { ...actual, fetchPosts: vi.fn(), fetchLinhas: vi.fn(), fetchAgenda: vi.fn() };
 });
 vi.mock('../../../services/materialRequests', () => ({ fetchMaterialRequests: vi.fn() }));
-vi.mock('../../../components/dashboard/ConnectedAccounts', () => ({
-  ConnectedAccounts: () => <div data-testid="accounts" />,
+vi.mock('../inicio/AccountsGroup', () => ({
+  AccountsGroup: ({ base }: { base: string }) => <div data-testid="accounts">{base}</div>,
 }));
 
 import { fetchAgenda, fetchLinhas, fetchPosts } from '../../../api';
@@ -276,11 +276,12 @@ describe('InicioPage', () => {
     expect(within(group).getByText('Agendado')).toBeInTheDocument();
   });
 
-  it('places connected accounts after the upcoming posts', async () => {
+  it('places the native connected accounts after the upcoming posts, under the Hub base', async () => {
     mPosts.mockResolvedValue(postsRes([post(1, 'agendado', '2026-11-20T12:00:00Z')]));
     renderInicio({ person: { nome: 'Ana' } });
     const group = await screen.findByRole('list', { name: 'Próximas publicações' });
     const accounts = screen.getByTestId('accounts');
+    expect(accounts).toHaveTextContent(BASE);
     expect(group.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

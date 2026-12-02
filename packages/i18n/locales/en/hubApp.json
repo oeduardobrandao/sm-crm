@@ -58,7 +58,9 @@
     "briefing": "Briefing",
     "marca": "Brand",
     "paginas": "Pages",
-    "post": "Post"
+    "post": "Post",
+    "desempenho": "Performance",
+    "material": "Material request"
   },
   "staff": {
     "label": "Team mode",
@@ -175,7 +177,13 @@
     "loadFailed": "Could not load the post.",
     "retry": "Try again",
     "approvedScheduled": "Post approved and scheduled for publishing.",
-    "discardAndContinue": "Discard and continue"
+    "discardAndContinue": "Discard and continue",
+    "suggestionTitle": "Suggest an edit",
+    "suggestionUnsavedDiff": "Your changes show here after you save.",
+    "seeChanges": "See changes",
+    "materialRequest": "Material request",
+    "postText": "Post text",
+    "uploading": "Uploading..."
   },
   "linha": {
     "actions": "Post actions",
@@ -187,7 +195,9 @@
   },
   "material": {
     "send": "Send material",
-    "view": "View request"
+    "view": "View request",
+    "screenTitle": "Material request",
+    "loading": "Loading material request..."
   },
   "posts": {
     "filters": "Filters",
@@ -237,7 +247,11 @@
     "back": "View the pages"
   },
   "viewer": {
-    "close": "Close"
+    "close": "Close",
+    "notes": "Comments ({{count}})",
+    "prev": "Previous",
+    "next": "Next",
+    "discard": "Discard"
   },
   "briefing": {
     "pick": "Briefing",
@@ -280,5 +294,18 @@
     "discardConfirm": "Discard",
     "audioCreateFailed": "Idea sent, but the audio failed. Try again on the idea.",
     "audioCreateFailedNoContent": "Idea sent with no content: the audio failed and there is no description. Record again or write a description on the idea."
+  },
+  "references": {
+    "title": "References",
+    "add": "Add",
+    "photos": "Photos and videos",
+    "files": "Files",
+    "link": "Link",
+    "leaveAndCancel": "Leave and cancel"
+  },
+  "dashboard": {
+    "period": "Period",
+    "periodDays": "{{count}} days",
+    "followers": "Followers"
   }
 }

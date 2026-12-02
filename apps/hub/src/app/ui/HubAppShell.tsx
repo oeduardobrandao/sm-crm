@@ -7,7 +7,7 @@ import { compactHubToken } from '../../lib/hubLinks';
 import { WorkspaceMark } from '../../components/WorkspaceMark';
 import { AppProviders } from './AppProviders';
 import { applyAppTint, useAppDark } from './appearance';
-import { routeInfo } from './navModel';
+import { backSegment, routeInfo } from './navModel';
 import { HubNavBar } from './HubNavBar';
 import { HubTabBar } from './HubTabBar';
 import { AppStaffBanner } from './AppStaffBanner';
@@ -32,17 +32,6 @@ function ScrollReset({ pathname }: { pathname: string }) {
   return null;
 }
 
-/**
- * A pushed screen opened from somewhere other than its parent can name where Back goes, as
- * a segment under the Hub base in `location.state.back` (a chat chip opening a Post passes
- * 'mensagens'). Anything else (an absolute path, `..`, odd characters) is ignored.
- */
-function backSegment(state: unknown): string | null {
-  const back = (state as { back?: unknown } | null)?.back;
-  if (typeof back !== 'string' || !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/i.test(back)) return null;
-  return back;
-}
-
 /** The Hub as the app shows it: header or nav bar, content, floating tab bar. */
 export default function HubAppShell() {
   return (
@@ -55,7 +44,7 @@ export default function HubAppShell() {
 function HubAppShellInner() {
   const { bootstrap, token, workspace, viewer } = useHub();
   const { t } = useTranslation('hubApp');
-  const { pathname, state } = useLocation();
+  const { pathname, search, state } = useLocation();
   const dark = useAppDark();
   const chrome = useAppChromeState();
   const brandColor = bootstrap.workspace.brand_color;
@@ -66,7 +55,7 @@ function HubAppShellInner() {
   }, [brandColor, dark]);
   useEffect(() => () => applyAppTint(null, false), []);
 
-  const info = routeInfo(subpathOf(pathname));
+  const info = routeInfo(subpathOf(pathname), search);
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
   const backSeg = backSegment(state) ?? info.parent;
   const backTo = chrome.backTo ?? (backSeg ? `${base}/${backSeg}` : base);

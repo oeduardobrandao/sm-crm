@@ -27,6 +27,7 @@ vi.mock('../pages/InicioPage', () => ({ InicioPage: m.app('InicioPage') }));
 vi.mock('../pages/AprovacoesAppPage', () => ({ AprovacoesAppPage: m.app('AprovacoesAppPage') }));
 vi.mock('../pages/PostAppPage', () => ({ PostAppPage: m.app('PostAppPage') }));
 vi.mock('../pages/MaisPage', () => ({ MaisPage: m.app('MaisPage') }));
+vi.mock('../pages/DesempenhoAppPage', () => ({ DesempenhoAppPage: m.app('DesempenhoAppPage') }));
 vi.mock('../pages/PostagensAppPage', () => ({ PostagensAppPage: m.app('PostagensAppPage') }));
 vi.mock('../pages/MensagensAppPage', () => ({ MensagensAppPage: m.app('MensagensAppPage') }));
 vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
@@ -83,7 +84,7 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 // Ideias (list and the `?ideia=` screen) is native since PR 8; ideiasNative.test.tsx guards it.
 const STILL_WEB: string[] = [];
 // Only exists in app mode (outside it the page redirects to the Hub home).
-const APP_ONLY = ['mais'];
+const APP_ONLY = ['mais', 'desempenho'];
 
 async function mountedMarker(c: Case): Promise<string> {
   const route = CHILDREN.find(
@@ -149,6 +150,7 @@ describe('which module each Hub route mounts', () => {
     ['relatorios', 'app:RelatoriosAppPage'],
     ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
     ['relatorios/:month', 'app:RelatorioLegacyAppPage'],
+    ['desempenho', 'app:DesempenhoAppPage'],
   ])('app mode: %s mounts %s', async (label, expected) => {
     window.sessionStorage.setItem(HUB_APP_FLAG_KEY, '1');
     expect(await mountedMarker(CASES.find((c) => c.label === label)!)).toBe(expected);

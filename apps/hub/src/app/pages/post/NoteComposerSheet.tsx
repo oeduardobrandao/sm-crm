@@ -115,7 +115,7 @@ export function NoteComposerSheet({ open, title, onOpenChange, onSubmit }: Props
         onCancel={() => setAskDiscard(false)}
         actions={[
           {
-            label: t('references.discardUpload'),
+            label: t('hubApp:viewer.discard', 'Descartar'),
             destructive: true,
             onSelect: () => {
               setAskDiscard(false);

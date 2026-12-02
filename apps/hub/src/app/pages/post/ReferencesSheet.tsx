@@ -105,7 +105,7 @@ export function ReferencesSheet({
         onCancel={() => setAskLeave(false)}
         actions={[
           {
-            label: t('shared.fechar', 'Fechar'),
+            label: t('hubApp:references.leaveAndCancel', 'Sair e cancelar'),
             destructive: true,
             onSelect: () => {
               setAskLeave(false);
