@@ -14,6 +14,7 @@ vi.mock('../../api', () => ({
   deleteIdeiaAudio: vi.fn(),
 }));
 vi.mock('../../services/ideiaAudio', () => ({ uploadIdeiaAudio: vi.fn() }));
+vi.mock('../../services/ideiaMedia', () => ({ uploadIdeiaImage: vi.fn() }));
 vi.mock('@mesaas/ui/AudioRecorder', () => ({
   isRecordingSupported: () => true,
   formatDuration: (seconds: number) => {
@@ -664,5 +665,32 @@ describe('IdeiasPage', () => {
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remover áudio' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gravar novamente' })).toBeInTheDocument();
+  });
+  it('refetches after a multi-image upload that fails midway, and shows the error', async () => {
+    mockedFetchIdeias.mockResolvedValue({ ideias: [makeIdeia({ id: 'img-1' })] } as never);
+    const { uploadIdeiaImage } = await import('../../services/ideiaMedia');
+    vi.mocked(uploadIdeiaImage)
+      .mockResolvedValueOnce({} as never)
+      .mockRejectedValueOnce(new Error('Falha de rede.'));
+
+    const { container } = renderHubPage(
+      '/mesaas/hub/token-publico/ideias',
+      '/:workspace/hub/:token/ideias',
+      <IdeiasPage />,
+    );
+    await screen.findByText('Ideia padrão');
+    expect(mockedFetchIdeias).toHaveBeenCalledTimes(1);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: {
+        files: ['a', 'b', 'c'].map((n) => new File(['x'], `${n}.png`, { type: 'image/png' })),
+      },
+    });
+
+    expect(await screen.findByText('Falha de rede.')).toBeInTheDocument();
+    expect(vi.mocked(uploadIdeiaImage)).toHaveBeenCalledTimes(2);
+    // The first image went through, so the list is refetched to show it.
+    await waitFor(() => expect(mockedFetchIdeias).toHaveBeenCalledTimes(2));
   });
 });
