@@ -386,10 +386,29 @@ function PostBody({
     scrollToY(editing ? 0 : savedScroll.current);
   }, [editing]);
 
+  // Set when this body pushed the editor entry, so its Back can pop it (the entry below is the
+  // post, with its own state.back). A cold `?editar=1` has nothing of ours below it.
+  const editorPushed = useRef(false);
   function openEditor() {
     savedScroll.current = getScrollY();
+    editorPushed.current = true;
     navigate({ search: '?editar=1' }, { state: location.state });
   }
+  const closeEditor = useCallback(() => {
+    if (editorPushed.current) {
+      editorPushed.current = false;
+      navigate(-1);
+      return;
+    }
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('editar');
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+  }, [navigate, setSearchParams, location.state]);
 
   const trailing = useMemo(
     () =>
@@ -430,6 +449,9 @@ function PostBody({
             ? tp('shared.editSuggestion', 'Editar sugestão')
             : t('post.suggestionTitle', 'Sugerir edição'),
           backTo: location.pathname,
+          // Pop (or replace on a cold link) so the post keeps its state.back and no extra
+          // entry lands a later system Back in the editor again.
+          onBack: closeEditor,
           hideTabBar: true,
         }
       : { hideTabBar: true, trailing, onBack: draftUnsaved ? guardedBack : undefined },

@@ -1096,5 +1096,6 @@ Known:
 
 - "Enviei o que tenho" replaces the current entry with the Back target, so opened from "Enviar material" the history holds the list twice.
 - Inherited from the web (moved verbatim, not fixed): in group mode a refetch re-seeds the `ig_caption` base even while the client typed.
-- `HubNavBar`'s Back is a `Link` push (or, with `onBack`, a button that navigates by push), not a history pop, and is now reachable from the editor.
+- `HubNavBar`'s Back is a `Link` push (or, with `onBack`, a button that navigates by push), not a history pop. The suggestion editor is the exception: its Back pops the `?editar=1` entry it pushed, or on a cold `?editar=1` replaces it with the post keeping `location.state`, so the Post keeps its `state.back` and a system Back never re-enters the editor.
+- The viewer keeps its slide on the last item when a refetch drops media while it is open, and a media load error asks for fresh URLs once per item: a second failure of the same item shows it as unavailable instead of refetching in a loop.
 - The viewer stays open if the post is decided elsewhere; a route push with the viewer mounted makes the next Back be ignored once.

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const unsaved = vi.fn();
@@ -107,6 +107,7 @@ const res = (posts: HubPost[]) =>
 function ChromeProbe() {
   const chrome = useAppChromeState();
   const loc = useLocation();
+  const navigate = useNavigate();
   return (
     <div
       data-testid="chrome"
@@ -114,7 +115,9 @@ function ChromeProbe() {
       data-back={chrome.backTo ?? ''}
       data-hide-tabs={String(!!chrome.hideTabBar)}
       data-location={`${loc.pathname}${loc.search}`}
+      data-state-back={(loc.state as { back?: string } | null)?.back ?? ''}
     >
+      <button onClick={() => navigate(-1)}>system back</button>
       {chrome.onBack ? (
         <button onClick={() => chrome.onBack?.(chrome.backTo ?? `${BASE}/aprovacoes`)}>
           nav back guarded
@@ -127,7 +130,13 @@ function ChromeProbe() {
   );
 }
 
-function renderPage(path: string, opts: { readOnly?: boolean } = {}) {
+function renderPage(
+  path: string,
+  opts: {
+    readOnly?: boolean;
+    entries?: Array<string | { pathname: string; search?: string; state?: unknown }>;
+  } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const value = {
     bootstrap: { workspace: { name: 'Studio Aurora' } } as unknown as HubBootstrap,
@@ -143,7 +152,10 @@ function renderPage(path: string, opts: { readOnly?: boolean } = {}) {
   const view = render(
     <QueryClientProvider client={client}>
       <HubContext.Provider value={value}>
-        <MemoryRouter initialEntries={[`${BASE}/aprovacoes`, path]} initialIndex={1}>
+        <MemoryRouter
+          initialEntries={opts.entries ?? [`${BASE}/aprovacoes`, path]}
+          initialIndex={(opts.entries?.length ?? 2) - 1}
+        >
           <AppChromeProvider>
             <ChromeProbe />
             <Routes>
@@ -240,7 +252,7 @@ describe('PostAppPage: edit suggestion', () => {
     expect(unsaved).toHaveBeenLastCalledWith(expect.any(Boolean));
     expect(unsaved.mock.calls.some(([v]) => v === true)).toBe(true);
 
-    fireEvent.click(screen.getByRole('link', { name: 'nav back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
     await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
     // Back on the post: the share button returns, Aprovar waits for the save.
     expect(screen.getByRole('button', { name: 'Compartilhar' })).toBeInTheDocument();
@@ -254,13 +266,42 @@ describe('PostAppPage: edit suggestion', () => {
     );
   });
 
+  it("the editor's Back pops to the post: state.back kept, no extra history entry", async () => {
+    renderPage(POST_PATH, {
+      entries: [`${BASE}/mensagens`, { pathname: POST_PATH, state: { back: 'mensagens' } }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', `${POST_PATH}?editar=1`));
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
+    expect(chrome()).toHaveAttribute('data-state-back', 'mensagens');
+    // One system Back leaves the post for Mensagens: the editor entry was popped, not stacked.
+    fireEvent.click(screen.getByRole('button', { name: 'system back' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', `${BASE}/mensagens`));
+  });
+
+  it("a cold ?editar=1: the editor's Back replaces it with the post, keeping state.back", async () => {
+    renderPage(`${POST_PATH}?editar=1`, {
+      entries: [
+        `${BASE}/mensagens`,
+        { pathname: POST_PATH, search: '?editar=1', state: { back: 'mensagens' } },
+      ],
+    });
+    await screen.findByRole('textbox', { name: 'Legenda do post' });
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
+    expect(chrome()).toHaveAttribute('data-state-back', 'mensagens');
+    fireEvent.click(screen.getByRole('button', { name: 'system back' }));
+    await waitFor(() => expect(chrome()).toHaveAttribute('data-location', `${BASE}/mensagens`));
+  });
+
   /** Types a caption in the editor and comes back to the post with the draft unsaved. */
   async function leaveDraftUnsaved() {
     fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Legenda do post' }), {
       target: { value: 'Legenda nova' },
     });
-    fireEvent.click(screen.getByRole('link', { name: 'nav back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
     await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
   }
 
@@ -349,7 +390,7 @@ describe('PostAppPage: edit suggestion', () => {
     expect(mSave.mock.calls[0][1]).toBe(5);
     await waitFor(() => expect(chrome()).toHaveAttribute('data-title', 'Editar sugestão'));
 
-    fireEvent.click(screen.getByRole('link', { name: 'nav back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'nav back guarded' }));
     expect(await screen.findByText('Sugestão enviada para revisão da equipe')).toBeInTheDocument();
     expect(screen.getByText('Legenda nova')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edição não salva/ })).toBeNull();

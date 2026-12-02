@@ -1,4 +1,4 @@
-import { useRef, type TouchEvent } from 'react';
+import { useRef, useState, type TouchEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { VideoPlayer } from '@mesaas/ui/VideoPlayer';
@@ -56,6 +56,18 @@ export function MediaStage({
   const current = items[index];
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const count = items.length;
+  // A failed load asks for fresh URLs once per item; a second failure of the same item shows
+  // it as unavailable, so a file that is really broken never refetches in a loop.
+  const staleAsked = useRef(new Set<number>());
+  const [failed, setFailed] = useState<ReadonlySet<number>>(() => new Set());
+  const onMediaError = (id: number) => {
+    if (staleAsked.current.has(id)) {
+      setFailed((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+      return;
+    }
+    staleAsked.current.add(id);
+    onStaleUrl?.();
+  };
 
   const go = (next: number) => {
     if (next < 0 || next >= count || next === index) return;
@@ -94,7 +106,7 @@ export function MediaStage({
       : [];
 
   let media;
-  if (current.lost || !current.url) {
+  if (current.lost || !current.url || failed.has(current.id)) {
     media = (
       <div className="hub-app-viewer__item" data-testid="viewer-item">
         <MediaUnavailable size="full" />
@@ -109,7 +121,7 @@ export function MediaStage({
           src={current.url}
           alt={current.alt}
           draggable={false}
-          onError={() => onStaleUrl?.()}
+          onError={() => onMediaError(current.id)}
         />
         {notes && (
           <MediaPinLayer
@@ -143,7 +155,7 @@ export function MediaStage({
           playsInline
           preload="auto"
           aria-label={current.alt}
-          onFatalError={() => onStaleUrl?.()}
+          onFatalError={() => onMediaError(current.id)}
           onVideoElement={onVideoElement}
         />
         {notes && (

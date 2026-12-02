@@ -81,6 +81,9 @@ export function HubMediaViewer({
     setWasOpen(open);
     if (open) setIndex(Math.max(0, Math.min(items.length - 1, initialIndex)));
   }
+  // A refetch that drops media while open would leave the slide past the end (a blank stage):
+  // keep it on the last item that still exists.
+  if (items.length > 0 && index > items.length - 1) setIndex(items.length - 1);
   // A closed viewer keeps nothing half done.
   useEffect(() => {
     if (open) return;

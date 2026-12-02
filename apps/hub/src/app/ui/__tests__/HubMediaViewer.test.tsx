@@ -379,6 +379,47 @@ describe('HubMediaViewer', () => {
     expect(within(viewer()).getByText('2 / 3')).toBeInTheDocument();
   });
 
+  it('a refetch that drops media while open keeps the slide on the last item left', () => {
+    function Shrinking() {
+      const [items, setItems] = useState(ITEMS);
+      return (
+        <MemoryRouter>
+          <button type="button" onClick={() => setItems(ITEMS.slice(0, 2))}>
+            shrink
+          </button>
+          <HubMediaViewer open onOpenChange={() => undefined} items={items} initialIndex={2} />
+        </MemoryRouter>
+      );
+    }
+    render(<Shrinking />);
+    expect(within(viewer()).getByText('3 / 3')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('shrink'));
+    expect(within(viewer()).getByText('2 / 2')).toBeInTheDocument();
+    expect(screen.getByTestId('viewer-item')).toHaveAttribute('data-kind', 'image');
+  });
+
+  it('a failed image asks for fresh URLs once, then shows the item as unavailable', () => {
+    const onStaleUrl = vi.fn();
+    render(
+      <MemoryRouter>
+        <HubMediaViewer
+          open
+          onOpenChange={() => undefined}
+          items={ITEMS}
+          initialIndex={0}
+          onStaleUrl={onStaleUrl}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.error(document.querySelector('.hub-app-viewer__img')!);
+    expect(onStaleUrl).toHaveBeenCalledTimes(1);
+    // The refetched URL fails too: no second refetch, the item reads as unavailable.
+    fireEvent.error(document.querySelector('.hub-app-viewer__img')!);
+    expect(onStaleUrl).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.hub-app-viewer__img')).toBeNull();
+    expect(screen.getByTestId('viewer-item')).not.toHaveAttribute('data-kind');
+  });
+
   it('a jump with an unsent reply asks first, and jumps after the discard', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Comentários (2)' }));
