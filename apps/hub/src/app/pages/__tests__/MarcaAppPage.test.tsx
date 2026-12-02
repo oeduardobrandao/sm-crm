@@ -78,6 +78,7 @@ const show = () => renderAt('marca', 'marca', <MarcaAppPage />);
 describe('MarcaAppPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(saveFiles).mockResolvedValue('saved');
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
