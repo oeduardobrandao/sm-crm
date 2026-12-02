@@ -14,6 +14,7 @@ import { MentionReadonly } from './MentionReadonly';
 import { isAllowedRichTextLinkUrl } from '@mesaas/link-policy';
 import { openExternal } from '../app/externalLink';
 import { isHubAppNative } from '../app/mode';
+import { sanitizeExternalUrl } from '../lib/security';
 
 /**
  * The TipTap extension set used to read post `conteudo` in the hub. This must stay a
@@ -136,8 +137,12 @@ function RichTextEditor({
     if (editable || e.button !== 0 || !isHubAppNative()) return;
     const link = (e.target as Element | null)?.closest?.('a[href]');
     if (!link || !e.currentTarget.contains(link)) return;
+    const href = link.getAttribute('href') ?? '';
+    // Only web links go to Safari: mailto:/tel: (allowed by the link policy) keep their default
+    // action, which iOS hands to Mail or the dialer; openExternal would drop them.
+    if (sanitizeExternalUrl(href) === '#') return;
     e.preventDefault();
-    openExternal(link.getAttribute('href') ?? '');
+    openExternal(href);
   };
 
   return (

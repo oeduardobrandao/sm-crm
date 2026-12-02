@@ -12,7 +12,12 @@ import {
   routePushTap,
 } from '../pushTap';
 import type { HubAccountHub, HubAccountHubs } from '../../../types';
-import { isPushTapInProgress, resetPushTapForTests } from '../../mode';
+import {
+  PUSH_TAP_HOLD_MS,
+  isPushTapInProgress,
+  pushTapBlocksAutoSkip,
+  resetPushTapForTests,
+} from '../../mode';
 
 const NOW = 1_800_000_000_000;
 const TOKEN = '0123456789abcdef0123456789abcdef';
@@ -291,5 +296,73 @@ describe('createTapRouter', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(`/agencia/hub/${TOKEN}/agenda`);
     expect(isPushTapInProgress()).toBe(false);
+  });
+
+  it('a lookup that never settles (offline) releases the hold after PUSH_TAP_HOLD_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      const navigate = vi.fn();
+      const route = createTapRouter({
+        getSession: () => 'sess',
+        hubs: () => new Promise<HubAccountHubs>(() => {}),
+        navigate,
+      });
+      void route({ clienteId: 7, path: '', at: NOW });
+      expect(isPushTapInProgress()).toBe(true);
+      await vi.advanceTimersByTimeAsync(PUSH_TAP_HOLD_MS - 1);
+      expect(isPushTapInProgress()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isPushTapInProgress()).toBe(false);
+      // Never navigated, so Seus Hubs may auto-skip again.
+      expect(pushTapBlocksAutoSkip()).toBe(false);
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a navigate issued after the bound still navigates', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveCached!: (a: HubAccountHubs) => void;
+      const navigate = vi.fn(() => new Promise(() => {}));
+      const route = createTapRouter({
+        getSession: () => 'sess',
+        hubs: () => new Promise<HubAccountHubs>((r) => (resolveCached = r)),
+        navigate,
+      });
+      void route({ clienteId: 7, path: 'agenda', at: NOW });
+      await vi.advanceTimersByTimeAsync(PUSH_TAP_HOLD_MS);
+      expect(isPushTapInProgress()).toBe(false);
+      resolveCached(answer([hub()]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(navigate).toHaveBeenCalledWith(`/agencia/hub/${TOKEN}/agenda`);
+      expect(isPushTapInProgress()).toBe(false);
+      expect(pushTapBlocksAutoSkip()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('issuing the navigate restarts the bound from the navigate', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveCached!: (a: HubAccountHubs) => void;
+      const route = createTapRouter({
+        getSession: () => 'sess',
+        hubs: () => new Promise<HubAccountHubs>((r) => (resolveCached = r)),
+        navigate: () => new Promise(() => {}),
+      });
+      void route({ clienteId: 7, path: '', at: NOW });
+      await vi.advanceTimersByTimeAsync(PUSH_TAP_HOLD_MS - 1000);
+      resolveCached(answer([hub()]));
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(PUSH_TAP_HOLD_MS - 1);
+      expect(isPushTapInProgress()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isPushTapInProgress()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

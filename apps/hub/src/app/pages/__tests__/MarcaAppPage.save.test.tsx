@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -131,5 +131,18 @@ describe('MarcaAppPage file save', () => {
     });
     await tapFile();
     await waitFor(() => expect(names).toEqual(['https://cdn.example.com/m.pdf Manual.pdf']));
+  });
+
+  it('two taps in the same tick start one share', async () => {
+    const shareFiles = vi.fn(() => new Promise(() => {}));
+    installHubShell({ shareFiles });
+    show();
+    const button = await screen.findByRole('button', { name: /Manual/ });
+    // One batch, no render between the taps: the guard cannot rely on the render closure.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(shareFiles).toHaveBeenCalledTimes(1);
   });
 });

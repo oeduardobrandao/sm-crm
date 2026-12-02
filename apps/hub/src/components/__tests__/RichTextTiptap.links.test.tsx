@@ -19,8 +19,20 @@ const doc = {
   ],
 };
 
-async function clickLink() {
-  const link = await screen.findByRole('link', { name: 'o guia' });
+function docWith(href: string, text = 'o guia') {
+  return {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }],
+      },
+    ],
+  };
+}
+
+async function clickLink(name = 'o guia') {
+  const link = await screen.findByRole('link', { name });
   const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
   fireEvent(link, ev);
   return { link, prevented: ev.defaultPrevented };
@@ -60,4 +72,16 @@ describe('RichTextContent read-only links', () => {
     await clickLink();
     expect(openUrl).not.toHaveBeenCalled();
   });
+
+  it.each(['mailto:contato@exemplo.com.br', 'tel:+5511999999999'])(
+    'in the shell a %s link keeps its default action and never reaches openUrl',
+    async (href) => {
+      const openUrl = vi.fn().mockResolvedValue(undefined);
+      installHubShell({ openUrl });
+      render(<RichTextContent content={docWith(href, 'contato')} />);
+      const { prevented } = await clickLink('contato');
+      expect(prevented).toBe(false);
+      expect(openUrl).not.toHaveBeenCalled();
+    },
+  );
 });

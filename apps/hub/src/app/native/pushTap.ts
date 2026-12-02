@@ -172,7 +172,8 @@ export interface TapRouterDeps extends Omit<PushTapDeps, 'navigate'> {
 /**
  * Routes taps as they come (received or parked). Each tap holds the push-tap signal from the
  * moment it is handed over (synchronously, before any await) until its navigation settles, or
- * PUSH_TAP_HOLD_MS after the navigate was issued, so Seus Hubs never auto-skips over it. A newer
+ * PUSH_TAP_HOLD_MS after it was handed over (restarted when the navigate is issued), so Seus Hubs
+ * never auto-skips over it and an offline lookup never holds forever. A newer
  * tap supersedes an older one still looking up its Hub: the older one skips its navigate (a
  * detached parked tap that resolves late, back online, never pulls the person away).
  */

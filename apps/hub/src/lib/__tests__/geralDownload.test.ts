@@ -427,3 +427,42 @@ describe('downloadGeralContent in the Mesaas Hub shell', () => {
     expect(shareFiles).not.toHaveBeenCalled();
   });
 });
+
+describe('downloadGeralContent in a Mesaas Hub shell without shareFiles', () => {
+  const fetchMock = vi.fn(async () => new Response(new Blob(['x'])));
+
+  beforeEach(() => {
+    zipFiles.clear();
+    vi.stubGlobal('fetch', fetchMock);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    // An older binary: the plugin is there, but Swift never registered shareFiles.
+    installHubShell({ openUrl: vi.fn() });
+  });
+  afterEach(() => {
+    removeHubShell();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fetchMock.mockClear();
+  });
+
+  it('keeps the web path: one zip with legenda.txt, not one anchor per file', async () => {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    const p = post({
+      media: [
+        media({ id: 1 }),
+        media({ id: 3, kind: 'video', mime_type: 'video/mp4', url: 'https://cdn/b.mp4' }),
+      ],
+      geral_caption: 'Legenda',
+    });
+    await expect(downloadGeralContent(p)).resolves.toBe('saved');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect([...zipFiles.keys()]).toEqual(['01.jpg', '02.mp4', 'legenda.txt']);
+    expect(names).toEqual([geralZipName(p)]);
+  });
+});

@@ -69,7 +69,9 @@ export function appNavigate(to: string, state?: unknown): void {
 
 // A push tap being routed (native shell only). Set synchronously when a tap is received or a
 // parked tap is consumed, before any await, and released when its navigation settles, or
-// PUSH_TAP_HOLD_MS after the navigate was issued. While it is held, Seus Hubs does not auto-skip:
+// PUSH_TAP_HOLD_MS after it was created (a Hub lookup that never resolves, offline, never holds
+// forever), a bound that restarts when the navigate is issued. A navigate issued after the bound
+// still navigates; it just no longer holds. While it is held, Seus Hubs does not auto-skip:
 // on a cold start the skip's later replace would interrupt the tap's PUSH to a lazy route.
 // Subscribable so Seus Hubs re-evaluates the skip when the hold ends without a navigation.
 
@@ -92,7 +94,7 @@ function emitTapHold(): void {
 }
 
 export interface PushTapHold {
-  /** Starts the bound: call once the navigate is issued. */
+  /** Restarts the bound from now: call once the navigate is issued. */
   issued(): void;
   /** Idempotent. */
   release(): void;
@@ -101,6 +103,7 @@ export interface PushTapHold {
 export function holdPushTap(): PushTapHold {
   let released = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let navigated = false;
   tapHolds += 1;
   emitTapHold();
   const release = () => {
@@ -110,10 +113,17 @@ export function holdPushTap(): PushTapHold {
     tapHolds -= 1;
     emitTapHold();
   };
+  timer = setTimeout(release, PUSH_TAP_HOLD_MS);
   return {
     issued() {
-      if (released || timer !== null) return;
-      timer = setTimeout(release, PUSH_TAP_HOLD_MS);
+      if (navigated) return;
+      navigated = true;
+      // After the bound the navigate still goes out and still counts as navigated; only the hold
+      // is not taken again.
+      if (!released) {
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(release, PUSH_TAP_HOLD_MS);
+      }
       if (!tapNavigated) {
         tapNavigated = true;
         emitTapHold();

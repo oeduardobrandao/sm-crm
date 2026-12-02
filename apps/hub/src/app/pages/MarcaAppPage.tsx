@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -21,6 +21,8 @@ export function MarcaAppPage() {
   // The file whose save is in flight: no byte progress in the shell, so "Preparando…" until the
   // share sheet closes; a second tap meanwhile is ignored.
   const [savingId, setSavingId] = useState<string | null>(null);
+  // The guard itself: a ref, so two taps in the same tick (before a render) start one share.
+  const saving = useRef(false);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hub-brand', token],
     queryFn: () => fetchBrand(token),
@@ -40,11 +42,15 @@ export function MarcaAppPage() {
 
   const save = (file: { id: string; name: string; file_url: string }) => {
     const url = sanitizeExternalUrl(file.file_url);
-    if (url === '#' || savingId) return;
+    if (url === '#' || saving.current) return;
+    saving.current = true;
     setSavingId(file.id);
     saveFiles([{ url, filename: fileNameFor(file.name, url) }])
       .catch(() => toast.error(ta('save.failed')))
-      .finally(() => setSavingId(null));
+      .finally(() => {
+        saving.current = false;
+        setSavingId(null);
+      });
   };
 
   if (isLoading) {
