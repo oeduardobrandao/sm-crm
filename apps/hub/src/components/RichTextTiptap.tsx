@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -12,6 +12,8 @@ import { InlineImageReadonly } from './InlineImageReadonly';
 import { CommentHighlightReadonly } from './CommentHighlightReadonly';
 import { MentionReadonly } from './MentionReadonly';
 import { isAllowedRichTextLinkUrl } from '@mesaas/link-policy';
+import { openExternal } from '../app/externalLink';
+import { isHubAppNative } from '../app/mode';
 
 /**
  * The TipTap extension set used to read post `conteudo` in the hub. This must stay a
@@ -19,21 +21,24 @@ import { isAllowedRichTextLinkUrl } from '@mesaas/link-policy';
  * schema is missing a mark/node type that appears in `conteudo`, TipTap discards the
  * ENTIRE document (logging a warning, not throwing), rendering an empty body.
  */
-export function richTextExtensions(editable = false) {
+export function richTextExtensions(_editable = false) {
   return [
     // StarterKit v3 already bundles Link and Underline. Without `link: false` /
     // `underline: false` both register twice -- TipTap logs "Duplicate extension
     // names found: ['link','underline']" and keeps BOTH Link instances live, so
     // StarterKit's own `openOnClick: true` handler fires alongside the one configured
-    // below. `openOnClick: !editable` further down is deliberate (portal links should
-    // open in the read-only view) -- this only removes the duplicate registration.
+    // below -- this only removes the duplicate registration.
     StarterKit.configure({ link: false, underline: false }),
     UnderlineExt,
     TextStyle,
     Color,
     Highlight.configure({ multicolor: true }),
     Link.configure({
-      openOnClick: !editable,
+      // TipTap's click handler returns early on a read-only view, so a portal link has
+      // always opened as a native `target=_blank` anchor (Link's default attributes). That
+      // stays the browser path; in the Mesaas Hub shell `RichTextEditor` sends the tap
+      // through openExternal (Safari). Never TipTap's own `window.open`.
+      openOnClick: false,
       autolink: false,
       // TipTap's own default `isAllowedUri` blocks `javascript:` but still allows
       // `ftp:`/`ftps:` and doesn't reject credential-bearing URLs
@@ -125,8 +130,18 @@ function RichTextEditor({
     }
   }, [editor, editable]);
 
+  // Read-only, in the Mesaas Hub shell: a link tap opens Safari through the plugin (a `_blank`
+  // click there has no defined behaviour). Outside the shell nothing changes.
+  const onLinkClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (editable || e.button !== 0 || !isHubAppNative()) return;
+    const link = (e.target as Element | null)?.closest?.('a[href]');
+    if (!link || !e.currentTarget.contains(link)) return;
+    e.preventDefault();
+    openExternal(link.getAttribute('href') ?? '');
+  };
+
   return (
-    <div className={className}>
+    <div className={className} onClick={editable ? undefined : onLinkClick}>
       {editable && !focused && !editor?.isFocused && (
         <p className="text-[12px] text-stone-400 mb-1 flex items-center gap-1">
           <span className="opacity-70">✏️</span> {t('editHint', 'Clique no texto para editar')}

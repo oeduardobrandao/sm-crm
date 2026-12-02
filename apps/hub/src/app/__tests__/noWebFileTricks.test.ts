@@ -10,9 +10,10 @@ import { describe, expect, it } from 'vitest';
  * links through `openExternal` / `externalLinkProps` (app/externalLink.ts).
  *
  * Over every non-test file under src/app (TypeScript AST, so comments never count), it fails on:
- * a JSX `download` attribute, an assignment to `.download`, the string `'_blank'` (a JSX
- * `target="_blank"` included), a call to `window.open`, `navigator.share` with a `files`
- * property, and any `URL.createObjectURL` not on CREATE_OBJECT_URL_ALLOWED.
+ * a JSX `download` attribute, an assignment to `.download`, `setAttribute('download', ...)`,
+ * the string `'_blank'` (a JSX `target="_blank"` included), a call to `window.open`,
+ * `navigator.share` with a `files` property, and any `URL.createObjectURL` not on
+ * CREATE_OBJECT_URL_ALLOWED.
  */
 
 const APP = path.join(process.cwd(), 'apps/hub/src/app');
@@ -98,6 +99,16 @@ function findWebFileTricks(
     if (ts.isCallExpression(node)) {
       const callee = dotted(node.expression);
       if (endsWith(callee, 'window.open') && !opts.allowBlankAndOpen) at(node, 'window.open');
+      const first = node.arguments[0];
+      if (
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'setAttribute' &&
+        first &&
+        ts.isStringLiteralLike(first) &&
+        first.text.toLowerCase() === 'download'
+      ) {
+        at(node, "setAttribute('download')");
+      }
       if (endsWith(callee, 'navigator.share') && hasFilesProperty(node.arguments[0])) {
         at(node, 'navigator.share with files');
       }
@@ -146,6 +157,11 @@ describe('noWebFileTricks (ruling 14)', () => {
       'assignment to .download',
       'x.ts',
       'const a = {} as Record<string, string>; a["download"] = "";',
+    ],
+    [
+      "setAttribute('download')",
+      'x.ts',
+      "document.createElement('a').setAttribute('download', 'f');",
     ],
     ["'_blank'", 'x.tsx', 'export const A = () => <a href="/x" target="_blank">x</a>;'],
     ["'_blank'", 'x.tsx', "export const A = () => <a target={'_blank'}>x</a>;"],
