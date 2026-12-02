@@ -255,6 +255,7 @@ describe('useIdeiaForm, create', () => {
     expect(mockedCreate).toHaveBeenCalledTimes(1);
     expect(mockedImage.mock.calls.map((c) => c[0].file.name)).toEqual(['b.png', 'c.png']);
     // Sort orders restart at 0: `current.images` is still the empty list set after the create.
+    // Known pre-existing web behaviour (IdeiasPage did the same before the extraction), pinned, not a fix.
     expect(mockedImage.mock.calls.map((c) => c[0].sortOrder)).toEqual([0, 1]);
     expect(hook.result.current.pendingFiles).toEqual([]);
     expect(hook.result.current.uploadErr).toBeNull();

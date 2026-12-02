@@ -311,7 +311,11 @@ describe('IdeiaAppPage', () => {
     expect(screen.getByRole('button', { name: 'Gravar novamente' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remover áudio' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Reações/ }));
+    const reactionsCell = screen.getByRole('button', { name: /Reações/ });
+    // The summary is one element per emoji (spacing is CSS), not a joined string.
+    expect(within(reactionsCell).getByText('👍 2')).toBeInTheDocument();
+    expect(within(reactionsCell).getByText('❤️ 1')).toBeInTheDocument();
+    fireEvent.click(reactionsCell);
     const sheet = dialogByName('Reações');
     expect(within(sheet).getByText('Ana')).toBeInTheDocument();
     expect(within(sheet).getByText('Bruno')).toBeInTheDocument();

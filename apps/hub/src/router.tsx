@@ -84,7 +84,10 @@ export const router = createBrowserRouter([
       },
       {
         path: 'ideias',
-        lazy: async () => ({ Component: (await import('./pages/IdeiasPage')).IdeiasPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/IdeiasRoute')).IdeiasRoute }
+            : { Component: (await import('./pages/IdeiasPage')).IdeiasPage },
       },
       {
         path: 'relatorios',

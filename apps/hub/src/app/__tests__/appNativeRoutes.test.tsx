@@ -33,6 +33,7 @@ vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
 vi.mock('../pages/MarcaAppPage', () => ({ MarcaAppPage: m.app('MarcaAppPage') }));
 vi.mock('../pages/PaginasAppPage', () => ({ PaginasAppPage: m.app('PaginasAppPage') }));
 vi.mock('../pages/PaginaAppPage', () => ({ PaginaAppPage: m.app('PaginaAppPage') }));
+vi.mock('../pages/IdeiasRoute', () => ({ IdeiasRoute: m.app('IdeiasRoute') }));
 vi.mock('../pages/BriefingAppPage', () => ({ BriefingAppPage: m.app('BriefingAppPage') }));
 vi.mock('../pages/RelatoriosAppPage', () => ({ RelatoriosAppPage: m.app('RelatoriosAppPage') }));
 vi.mock('../pages/RelatorioDocAppPage', () => ({
@@ -79,7 +80,8 @@ const CASES: Case[] = CHILDREN.flatMap((c): Case[] => {
 // are native since PR 5; postagensMensagensNative.test.tsx guards their content. Agenda, Marca and
 // Páginas are native since PR 6; agendaMarcaPaginasNative.test.tsx guards their content. Briefing
 // and Relatórios are native since PR 7; briefingRelatoriosNative.test.tsx guards their content.
-const STILL_WEB = ['ideias'];
+// Ideias (list and the `?ideia=` screen) is native since PR 8; ideiasNative.test.tsx guards it.
+const STILL_WEB: string[] = [];
 // Only exists in app mode (outside it the page redirects to the Hub home).
 const APP_ONLY = ['mais'];
 
@@ -143,6 +145,7 @@ describe('which module each Hub route mounts', () => {
     ['paginas', 'app:PaginasAppPage'],
     ['paginas/:pageId', 'app:PaginaAppPage'],
     ['briefing', 'app:BriefingAppPage'],
+    ['ideias', 'app:IdeiasRoute'],
     ['relatorios', 'app:RelatoriosAppPage'],
     ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
     ['relatorios/:month', 'app:RelatorioLegacyAppPage'],

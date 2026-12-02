@@ -226,7 +226,13 @@ function IdeiaBody({ ideia, listPath }: { ideia: HubIdeia; listPath: string }) {
         <GroupedList aria-label={ta('ideias.reactions', 'Reações')}>
           <Cell
             label={ta('ideias.reactions', 'Reações')}
-            value={reactions.map((r) => `${r.emoji} ${r.names.length}`).join('  ')}
+            value={
+              <span className="hub-app-ideia__reactions">
+                {reactions.map((r) => (
+                  <span key={r.emoji}>{`${r.emoji} ${r.names.length}`}</span>
+                ))}
+              </span>
+            }
             chevron
             onClick={() => setReactionsOpen(true)}
           />
