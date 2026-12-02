@@ -151,7 +151,7 @@ export function ApprovalCard({ post, href, openNotes }: Props) {
         </p>
       )}
       {!readOnly && !done && blocked && (
-        <p className="hub-app-approval__done">{t('approvals.suggestionPending')}</p>
+        <p className="hub-app-approval__note">{t('approvals.suggestionPending')}</p>
       )}
       {!readOnly && !done && (
         <div className="hub-app-approval__actions">

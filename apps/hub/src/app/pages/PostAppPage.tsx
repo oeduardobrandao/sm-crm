@@ -775,7 +775,7 @@ function PostBody({
           <button
             type="button"
             className="hub-app-post__btn"
-            disabled={submitting || refs.uploadsInFlight || edit.approvalBlocked}
+            disabled={submitting || refs.uploadsInFlight || edit.approvalBlocked || draftUnsaved}
             onClick={openAjuste}
           >
             {t('post.requestChange')}

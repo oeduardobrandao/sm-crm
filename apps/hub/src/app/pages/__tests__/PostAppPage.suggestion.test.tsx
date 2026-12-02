@@ -232,7 +232,7 @@ describe('PostAppPage: edit suggestion', () => {
     expect(chrome()).toHaveAttribute('data-back', POST_PATH);
   });
 
-  it('leaving the editor keeps the draft and holds Aprovar until it is saved', async () => {
+  it('leaving the editor keeps the draft and holds Aprovar and Pedir ajuste until it is saved', async () => {
     renderPage(POST_PATH);
     fireEvent.click(await screen.findByRole('button', { name: /Sugerir edição/ }));
     const field = await screen.findByRole('textbox', { name: 'Legenda do post' });
@@ -244,8 +244,9 @@ describe('PostAppPage: edit suggestion', () => {
     await waitFor(() => expect(chrome()).toHaveAttribute('data-location', POST_PATH));
     // Back on the post: the share button returns, Aprovar waits for the save.
     expect(screen.getByRole('button', { name: 'Compartilhar' })).toBeInTheDocument();
+    // Both decisions wait: a successful ajuste would leave Post and drop the draft.
     expect(approveBtn()).toBeDisabled();
-    expect(ajusteBtn()).toBeEnabled();
+    expect(ajusteBtn()).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Edição não salva/ }));
     expect(await screen.findByRole('textbox', { name: 'Legenda do post' })).toHaveValue(
@@ -268,6 +269,8 @@ describe('PostAppPage: edit suggestion', () => {
     await screen.findByText('Legenda do post 5');
     expect(screen.getByRole('link', { name: 'nav back' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'nav back guarded' })).toBeNull();
+    expect(approveBtn()).toBeEnabled();
+    expect(ajusteBtn()).toBeEnabled();
   });
 
   it('Back with an unsaved draft asks: Cancelar stays, Descartar leaves', async () => {

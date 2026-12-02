@@ -699,6 +699,12 @@ html[data-hub-app] .hub-app-approval__done {
   font-weight: 600;
   color: var(--phone-label-secondary);
 }
+/* Why the decisions wait (a suggestion with the team): neutral, never a success tone. */
+html[data-hub-app] .hub-app-approval__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--phone-label-secondary);
+}
 
 /* ---- Linha editorial and Material segments (PR 4b) ---- */
 html[data-hub-app] .hub-app-linha {
