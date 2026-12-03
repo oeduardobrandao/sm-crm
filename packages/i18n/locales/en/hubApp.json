@@ -11,6 +11,7 @@
     "title": "Sign in",
     "body": "Use the e-mail your agency registered. We will send a 6-digit code.",
     "emailLabel": "E-mail",
+    "emailPlaceholder": "name@example.com",
     "continue": "Continue",
     "codeTitle": "Code",
     "codeBody": "We sent a 6-digit code to {{email}}.",

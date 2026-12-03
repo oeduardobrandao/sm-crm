@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrandMark, FormRow, GroupedList, LargeTitleHeader } from '@mesaas/ios-kit';
+import { FormRow, GroupedList } from '@mesaas/ios-kit';
+import { EntryHero } from './EntryHero';
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,11 +21,8 @@ export function EntrarStep({ email, onEmailChange, busy, error, onSubmit }: Prop
     if (valid && !busy) onSubmit();
   }
   return (
-    <form onSubmit={submit} noValidate>
-      <div style={{ padding: '24px 0 0' }}>
-        <BrandMark />
-      </div>
-      <LargeTitleHeader title={t('entry.title')} subtitle={t('entry.body')} />
+    <form className="hub-app-entry" onSubmit={submit} noValidate>
+      <EntryHero title={t('entry.title')} subtitle={t('entry.body')} />
       <GroupedList>
         <FormRow
           label={t('entry.emailLabel')}
@@ -34,17 +32,19 @@ export function EntrarStep({ email, onEmailChange, busy, error, onSubmit }: Prop
             type: 'email',
             inputMode: 'email',
             autoComplete: 'email',
+            autoCapitalize: 'none',
+            autoCorrect: 'off',
+            spellCheck: false,
+            placeholder: t('entry.emailPlaceholder'),
             autoFocus: true,
             value: email,
             onChange: (e) => onEmailChange(e.target.value),
           }}
         />
       </GroupedList>
-      <div style={{ padding: '8px 0' }}>
-        <button type="submit" className="hub-app-button" disabled={!valid || busy}>
-          {t('entry.continue')}
-        </button>
-      </div>
+      <button type="submit" className="hub-app-button" disabled={!valid || busy}>
+        {t('entry.continue')}
+      </button>
     </form>
   );
 }

@@ -131,7 +131,7 @@ describe('AppEntryPage', () => {
 
   it('Entrar shows the app mark', async () => {
     renderPage();
-    expect(await screen.findByRole('img', { name: 'Mesaas' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Mesaas Hub' })).toBeInTheDocument();
   });
 
   it('typing in a filled box replaces its digit and does not spill into the next box', async () => {

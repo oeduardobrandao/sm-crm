@@ -11,6 +11,7 @@
     "title": "Entrar",
     "body": "Use o e-mail cadastrado pela sua agência. Enviaremos um código de 6 dígitos.",
     "emailLabel": "E-mail",
+    "emailPlaceholder": "nome@exemplo.com",
     "continue": "Continuar",
     "codeTitle": "Código",
     "codeBody": "Enviamos um código de 6 dígitos para {{email}}.",
