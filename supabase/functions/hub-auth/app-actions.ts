@@ -70,6 +70,10 @@ async function requestCode({ deps, db, req, json, body }: AppCtx): Promise<Respo
       // address must be a listed person and the per-row and daily attempt caps still apply.
       const s = deps.appReviewSecrets();
       const review = parseAppReviewLogin(s.email, s.code);
+      if (review === null && (s.email?.trim() || s.code?.trim())) {
+        // Set but unusable: the address would silently get a random code by email. No values.
+        console.warn("[hub-auth] review login secrets set but malformed");
+      }
       const isReview = review !== null && review.email === email;
       const code = isReview ? review.code : deps.generateCode();
       const { data, error } = await db.rpc("hub_app_login_issue", { p_email: email, p_code: code });

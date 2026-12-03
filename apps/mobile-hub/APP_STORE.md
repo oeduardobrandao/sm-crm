@@ -57,9 +57,9 @@ Same three as the staff app (`apps/mobile/APP_STORE.md`).
 > SUA MARCA: briefing, identidade visual, ideias, relatórios do mês e o desempenho das suas
 > redes em um só lugar.
 >
-> NOTIFICAÇÕES: receba um aviso quando chegar um post ou uma linha editorial para aprovar, uma
-> resposta da agência, um pedido de material, uma pergunta do briefing, um lembrete de evento ou
-> o relatório do mês. Escolha em Ajustes o que quer receber.
+> NOTIFICAÇÕES: receba um aviso quando chegar um post ou uma linha editorial para aprovar, quando
+> a agência publicar um post, uma resposta da agência, um pedido de material, uma pergunta do
+> briefing, um lembrete de evento ou o relatório do mês. Escolha em Ajustes o que quer receber.
 >
 > VÁRIAS MARCAS: se você trabalha com mais de uma agência ou marca, troque entre elas no mesmo
 > app.
@@ -123,8 +123,10 @@ account uses a fixed code. Put the real values only in App Store Connect, never 
 optional edge secrets `HUB_APP_REVIEW_EMAIL` and `HUB_APP_REVIEW_CODE` are set in production.
 The owner sets them for the review window and unsets them after the decision. The address must
 belong only to the demo person of the demo client: never another client's person, never a
-`clientes.email`, never a workspace member login. Do not write the real address or code in this
-repository.
+`clientes.email`, never a workspace member login. It must also be on a domain we control (or a
+reserved undeliverable one such as `.test`): if the secrets are unset or malformed, the address
+falls back to a random code emailed to it, and the demo person stays listed between reviews. Do
+not write the real address or code in this repository.
 
 **Notes (paste in English):**
 

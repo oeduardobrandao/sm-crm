@@ -1384,6 +1384,42 @@ Deno.test("app_verify_code for the review email: the RPC gets the typed code lik
   assertEquals(await r2.text(), JSON.stringify({ ok: false }));
 });
 
+Deno.test("review secrets set but malformed: one warn without values; unset or valid: silent", async () => {
+  const WARN = "[hub-auth] review login secrets set but malformed";
+  const run = async (review: { email?: string; code?: string } | undefined) => {
+    const logged: unknown[][] = [];
+    const orig = console.warn;
+    console.warn = (...a: unknown[]) => void logged.push(a);
+    try {
+      const t = setup({ review });
+      await (await t.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+      await t.flush();
+    } finally {
+      console.warn = orig;
+    }
+    return logged;
+  };
+  const noValues = (logged: unknown[][]) => {
+    const text = logged.flat().map(String).join(" ");
+    assert(!text.includes(REVIEW_EMAIL), "email logged");
+    assert(!text.includes(REVIEW_CODE), "code logged");
+    assert(!text.includes("12345"), "code logged");
+  };
+  // (a) only the email set
+  const a = await run({ email: REVIEW_EMAIL });
+  assertEquals(a, [[WARN]]);
+  noValues(a);
+  // (b) malformed code
+  const b = await run({ email: REVIEW_EMAIL, code: "12345" });
+  assertEquals(b, [[WARN]]);
+  noValues(b);
+  // (c) both unset or empty
+  assertEquals(await run(undefined), []);
+  assertEquals(await run({ email: "", code: " " }), []);
+  // (d) valid pair
+  assertEquals(await run(REVIEW), []);
+});
+
 Deno.test("nothing logs the review email or code, also when issue fails", async () => {
   const text = await captureConsole(async () => {
     const echo = `bad ${REVIEW_EMAIL} ${REVIEW_CODE}`;

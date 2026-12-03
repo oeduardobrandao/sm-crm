@@ -568,4 +568,19 @@ describe('HubShell staff mode app store banner', () => {
     await screen.findByText('PORTAL');
     expect(screen.queryByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeNull();
   });
+
+  it('client viewer on an iPhone: the app banner shows (positive control for the staff case)', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+    );
+    mockedBootstrap.mockResolvedValue(
+      bootstrap({
+        viewer: { kind: 'client' },
+        person: { nome: 'Ana Lima', email: 'ana@clinica.com' },
+      }),
+    );
+    mount();
+    await screen.findByText('PORTAL');
+    expect(await screen.findByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeTruthy();
+  });
 });
