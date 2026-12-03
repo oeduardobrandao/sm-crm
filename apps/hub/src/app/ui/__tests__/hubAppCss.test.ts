@@ -39,6 +39,14 @@ describe('hub-app.css', () => {
     }
   });
 
+  it('keeps a screen with no nav bar clear of the status bar', () => {
+    const top = rules.find((r) => r.selectors.includes('html[data-hub-app] .hub-app-page--top'));
+    const decl = top?.nodes.find(
+      (n): n is postcss.Declaration => n.type === 'decl' && n.prop === 'padding-top',
+    );
+    expect(decl?.value).toContain('env(safe-area-inset-top');
+  });
+
   it('maps the tint for light and dark kit roots', () => {
     const selectors = rules.flatMap((r) => r.selectors);
     expect(selectors).toContain('html[data-hub-app] .phone-kit');

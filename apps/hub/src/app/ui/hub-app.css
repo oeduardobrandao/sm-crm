@@ -423,6 +423,11 @@ html[data-hub-app] .hub-app-page {
   padding-right: max(var(--phone-gutter, 16px), env(safe-area-inset-right, 0px));
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
+/* A screen with no nav bar above it (entry: Entrar, Código, Seus Hubs) clears the status bar
+   itself: the shell draws under it (contentInset 'never' + viewport-fit=cover). */
+html[data-hub-app] .hub-app-page--top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
 
 /* ---- Chrome context: a page that hides the tab bar frees its clearance ---- */
 html[data-hub-app] .hub-app-shell--no-tabs {

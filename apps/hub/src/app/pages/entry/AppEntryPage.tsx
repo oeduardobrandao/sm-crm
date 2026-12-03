@@ -140,7 +140,7 @@ export function AppEntryPage() {
     <AppProviders>
       <div className="hub-root phone-kit hub-app-shell">
         <main className="hub-app-content">
-          <div className="hub-app-page">{body}</div>
+          <div className="hub-app-page hub-app-page--top">{body}</div>
         </main>
       </div>
     </AppProviders>

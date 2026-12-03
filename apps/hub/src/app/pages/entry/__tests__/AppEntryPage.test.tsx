@@ -123,6 +123,12 @@ describe('AppEntryPage', () => {
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeInTheDocument();
   });
 
+  it('the entry has no nav bar, so its page wrapper clears the status bar', async () => {
+    renderPage();
+    const heading = await screen.findByRole('heading', { name: 'Entrar' });
+    expect(heading.closest('.hub-app-page')).toHaveClass('hub-app-page--top');
+  });
+
   it('Entrar shows the app mark', async () => {
     renderPage();
     expect(await screen.findByRole('img', { name: 'Mesaas' })).toBeInTheDocument();
