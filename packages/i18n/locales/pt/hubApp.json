@@ -191,7 +191,9 @@
     "discardDraftMessage": "A sugestão de edição que você começou ainda não foi salva.",
     "discardDraft": "Descartar",
     "unsavedEdit": "Edição não salva",
-    "unsavedEditContinue": "Continuar"
+    "unsavedEditContinue": "Continuar",
+    "soundOn": "Ativar som",
+    "soundOff": "Desativar som"
   },
   "linha": {
     "actions": "Ações do post",

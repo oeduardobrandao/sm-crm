@@ -181,8 +181,7 @@ export function PostAppPage({ parent }: { parent: Parent }) {
 
 /** What the viewer shows: the post's media (with notes) or one reference file. */
 type ViewerState =
-  | { kind: 'post'; index: number }
-  | { kind: 'ref'; item: ViewerItem; fromReferences: boolean };
+  { kind: 'post'; index: number } | { kind: 'ref'; item: ViewerItem; fromReferences: boolean };
 
 function PostBody({
   post,
@@ -640,7 +639,11 @@ function PostBody({
     <>
       {post.titulo && <h2 className="hub-app-post__title">{post.titulo}</h2>}
 
-      <PostMediaPager post={post} onOpen={(index) => setViewer({ kind: 'post', index })} />
+      <PostMediaPager
+        post={post}
+        onOpen={(index) => setViewer({ kind: 'post', index })}
+        paused={viewer !== null}
+      />
 
       {error && (
         <p className="hub-app-post__notice" role="status">

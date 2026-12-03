@@ -706,8 +706,9 @@ html[data-hub-app] .hub-app-pager {
 }
 html[data-hub-app] .hub-app-pager__scroller {
   display: flex;
-  width: 100%;
-  max-height: 70vh;
+  /* At most 70vh tall: the width gives way, so the box keeps the media's proportion (a
+     max-height here would squash the box and crop the slides, which size from the ratio). */
+  width: min(100%, calc(70vh * var(--hub-app-pager-ratio, 0.8)));
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
@@ -722,13 +723,51 @@ html[data-hub-app] .hub-app-pager__scroller::-webkit-scrollbar {
 html[data-hub-app] .hub-app-pager__item {
   position: relative;
   flex: 0 0 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+/* Fills the slide by position: the slide's height is the scroller's (stretch), not a
+   percentage, which WebKit resolves against the aspect-ratio height. */
+html[data-hub-app] .hub-app-pager__open {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
   height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  scroll-snap-align: center;
-  scroll-snap-stop: always;
   cursor: pointer;
+}
+html[data-hub-app] .hub-app-pager__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* The tap belongs to the button around it (opens the viewer), not to the video. */
+  pointer-events: none;
+}
+html[data-hub-app] .hub-app-pager__sound {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+/* A 44px touch target around the 32px disc. */
+html[data-hub-app] .hub-app-pager__sound::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 html[data-hub-app] .hub-app-pager__play {
   position: absolute;

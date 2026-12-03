@@ -191,7 +191,9 @@
     "discardDraftMessage": "The edit suggestion you started has not been saved yet.",
     "discardDraft": "Discard",
     "unsavedEdit": "Unsaved edit",
-    "unsavedEditContinue": "Continue"
+    "unsavedEditContinue": "Continue",
+    "soundOn": "Turn sound on",
+    "soundOff": "Turn sound off"
   },
   "linha": {
     "actions": "Post actions",
