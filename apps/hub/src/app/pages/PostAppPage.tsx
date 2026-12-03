@@ -181,7 +181,8 @@ export function PostAppPage({ parent }: { parent: Parent }) {
 
 /** What the viewer shows: the post's media (with notes) or one reference file. */
 type ViewerState =
-  { kind: 'post'; index: number } | { kind: 'ref'; item: ViewerItem; fromReferences: boolean };
+  | { kind: 'post'; index: number }
+  | { kind: 'ref'; item: ViewerItem; fromReferences: boolean };
 
 function PostBody({
   post,
