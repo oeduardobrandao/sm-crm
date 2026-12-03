@@ -35,6 +35,7 @@ import { appNavigate, HUB_APP_ENTRY_PATH, isHubAppMode } from '../app/mode';
 import { getAppSession } from '../app/appSession';
 import { signOutApp } from '../app/signOut';
 import { isAppDark, subscribeAppDark } from '../app/appAppearance';
+import { AppLoader } from '../app/AppLoader';
 import {
   clearHubAccountSession,
   clearHubSession,
@@ -294,20 +295,20 @@ function HubShellApp() {
     };
     return (
       <AppChunkBoundary>
-        <Suspense fallback={<ShellSkeleton />}>
+        <Suspense fallback={<AppLoader />}>
           <AppStateScreen kind="failed" onRetry={retryStale} onSwitchHub={leaveToEntry} />
         </Suspense>
       </AppChunkBoundary>
     );
   }
 
-  if (loading || loginRequired || leave) return <ShellSkeleton />;
+  if (loading || loginRequired || leave) return <AppLoader />;
 
   if (paused) {
     const name = (queryError as { agencyName?: unknown }).agencyName;
     return (
       <AppChunkBoundary>
-        <Suspense fallback={<ShellSkeleton />}>
+        <Suspense fallback={<AppLoader />}>
           <AppStateScreen
             kind="paused"
             agencyName={typeof name === 'string' ? name : null}
@@ -321,7 +322,7 @@ function HubShellApp() {
   if (failed || !bootstrap) {
     return (
       <AppChunkBoundary>
-        <Suspense fallback={<ShellSkeleton />}>
+        <Suspense fallback={<AppLoader />}>
           <AppStateScreen
             kind="failed"
             onRetry={() => void refetchBootstrap()}
@@ -358,7 +359,7 @@ function HubShellApp() {
       }}
     >
       <AppChunkBoundary>
-        <Suspense fallback={<ShellSkeleton />}>
+        <Suspense fallback={<AppLoader />}>
           <HubAppShell />
         </Suspense>
       </AppChunkBoundary>

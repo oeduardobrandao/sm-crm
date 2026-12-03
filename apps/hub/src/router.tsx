@@ -1,5 +1,6 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { HUB_APP_ENTRY_PATH, isHubAppMode } from './app/mode';
+import { AppLoader } from './app/AppLoader';
 import { HubShell } from './shell/HubShell';
 import { RouteErrorPage } from './components/RouteErrorPage';
 
@@ -153,6 +154,8 @@ export const router = createBrowserRouter([
   },
   {
     path: HUB_APP_ENTRY_PATH,
+    // Shown while the entry chunk downloads, so the app never opens on a blank page.
+    HydrateFallback: AppLoader,
     lazy: async () => ({
       Component: (await import('./app/pages/entry/AppEntryPage')).AppEntryPage,
     }),
