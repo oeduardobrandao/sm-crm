@@ -380,6 +380,62 @@ html[data-hub-app] .phone-kit.phone-action-sheet {
   margin-inline: auto;
 }
 
+/* ---- Entry screens (Entrar, Código): one centered column, app icon on top ---- */
+html[data-hub-app] .hub-app-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 420px;
+  margin-inline: auto;
+  padding-top: 40px;
+}
+html[data-hub-app] .hub-app-entry__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 12px;
+  text-align: center;
+}
+html[data-hub-app] .hub-app-entry__mark {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 15px;
+  box-shadow:
+    0 0 0 1px var(--phone-separator),
+    0 8px 20px rgba(18, 21, 26, 0.12);
+}
+html[data-hub-app] .hub-app-entry__title {
+  margin: 20px 0 0;
+  color: var(--phone-label);
+  font-family: var(--font-heading, var(--font-main));
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+html[data-hub-app] .hub-app-entry__subtitle {
+  max-width: 320px;
+  margin: 8px 0 0;
+  color: var(--phone-label-secondary);
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+html[data-hub-app] .hub-app-entry__note {
+  margin: -4px 0 0;
+  color: var(--phone-label-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+/* The grouped list brings its own bottom margin; the column's gap already spaces it. */
+html[data-hub-app] .hub-app-entry > .phone-group {
+  margin: 0;
+}
+
 /* ---- Entry screens: primary button and quiet text button ---- */
 html[data-hub-app] .hub-app-button {
   display: flex;

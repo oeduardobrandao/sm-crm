@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LargeTitleHeader } from '@mesaas/ios-kit';
 import { HubApiError, requestAccountCode, verifyAccountCode } from '../../../api';
+import { EntryHero } from './EntryHero';
 
 const RESEND_SECONDS = 60;
 const LENGTH = 6;
@@ -126,14 +126,9 @@ export function CodigoStep({ email, onVerified, onOtherEmail }: Props) {
   }
 
   return (
-    <div>
-      <LargeTitleHeader title={t('entry.codeTitle')} subtitle={t('entry.codeBody', { email })} />
-      <div
-        className="hub-app-code"
-        role="group"
-        aria-label={t('entry.codeGroup')}
-        style={{ padding: '8px 0' }}
-      >
+    <div className="hub-app-entry">
+      <EntryHero title={t('entry.codeTitle')} subtitle={t('entry.codeBody', { email })} />
+      <div className="hub-app-code" role="group" aria-label={t('entry.codeGroup')}>
         {digits.map((d, i) => (
           <input
             key={i}
@@ -155,11 +150,12 @@ export function CodigoStep({ email, onVerified, onOtherEmail }: Props) {
           />
         ))}
       </div>
+      <p className="hub-app-entry__note">{t('entry.validity')}</p>
       {errorKey && (
         <p
           role="alert"
           style={{
-            margin: '4px 0',
+            margin: 0,
             textAlign: 'center',
             fontSize: 14,
             color: 'var(--phone-destructive, #b91c1c)',
@@ -168,7 +164,7 @@ export function CodigoStep({ email, onVerified, onOtherEmail }: Props) {
           {t(errorKey)}
         </p>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         {remaining > 0 ? (
           <span
             style={{
@@ -195,16 +191,6 @@ export function CodigoStep({ email, onVerified, onOtherEmail }: Props) {
           {t('entry.otherEmail')}
         </button>
       </div>
-      <p
-        style={{
-          margin: '12px 0',
-          textAlign: 'center',
-          fontSize: 13,
-          color: 'var(--phone-label-secondary)',
-        }}
-      >
-        {t('entry.validity')}
-      </p>
     </div>
   );
 }
