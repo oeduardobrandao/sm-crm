@@ -68,6 +68,50 @@ describe('PostMediaPager', () => {
     expect(onOpen).toHaveBeenCalledWith(1);
   });
 
+  it('the video on the slide in view plays by itself, muted and looping', () => {
+    const onOpen = vi.fn();
+    render(<PostMediaPager post={post([media(1, 'video'), media(2, 'video')])} onOpen={onOpen} />);
+    const videos = screen.getAllByTestId('pager-video') as HTMLVideoElement[];
+    // Only the slide in view mounts a player; the other one stays a thumbnail.
+    expect(videos).toHaveLength(1);
+    expect(videos[0]).toHaveAttribute('src', 'https://cdn.test/1.mp4');
+    expect(videos[0].autoplay).toBe(true);
+    expect(videos[0].loop).toBe(true);
+    expect(videos[0].muted).toBe(true);
+    expect(videos[0]).toHaveAttribute('playsinline');
+    expect(videos[0]).not.toHaveAttribute('controls');
+    fireEvent.click(screen.getByRole('button', { name: /1/ }));
+    expect(onOpen).toHaveBeenCalledWith(0);
+  });
+
+  it('the sound button unmutes and mutes the playing video', () => {
+    render(<PostMediaPager post={post([media(1, 'video')], 'feed')} onOpen={() => undefined} />);
+    const video = screen.getByTestId('pager-video') as HTMLVideoElement;
+    fireEvent.click(screen.getByRole('button', { pressed: false }));
+    expect(video.muted).toBe(false);
+    fireEvent.click(screen.getByRole('button', { pressed: true }));
+    expect(video.muted).toBe(true);
+  });
+
+  it('paused (the viewer is open) mounts no player and no sound button', () => {
+    render(
+      <PostMediaPager post={post([media(1, 'video')], 'feed')} onOpen={() => undefined} paused />,
+    );
+    expect(screen.queryByTestId('pager-video')).toBeNull();
+    expect(screen.queryByRole('button', { pressed: false })).toBeNull();
+  });
+
+  it('a video that fails inline falls back to its thumbnail and still opens', () => {
+    const onOpen = vi.fn();
+    render(<PostMediaPager post={post([media(1, 'video')], 'feed')} onOpen={onOpen} />);
+    fireEvent.error(screen.getByTestId('pager-video'));
+    expect(screen.queryByTestId('pager-video')).toBeNull();
+    const item = screen.getByRole('button', { name: /1/ });
+    expect(item.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/1-thumb.jpg');
+    fireEvent.click(item);
+    expect(onOpen).toHaveBeenCalledWith(0);
+  });
+
   it('a media item that failed to load does not open on tap', () => {
     const onOpen = vi.fn();
     const lost = { ...media(1), media_lost_at: '2026-11-01T00:00:00Z' };

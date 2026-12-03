@@ -640,7 +640,11 @@ function PostBody({
     <>
       {post.titulo && <h2 className="hub-app-post__title">{post.titulo}</h2>}
 
-      <PostMediaPager post={post} onOpen={(index) => setViewer({ kind: 'post', index })} />
+      <PostMediaPager
+        post={post}
+        onOpen={(index) => setViewer({ kind: 'post', index })}
+        paused={viewer !== null}
+      />
 
       {error && (
         <p className="hub-app-post__notice" role="status">
