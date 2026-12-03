@@ -4,11 +4,11 @@ Everything App Store Connect asks for, ready to paste. Copy fields are pt-BR (pr
 language). Keep them free of prices, plans, trials and "assine": App Review rejects metadata
 that points to purchases outside the app (3.1.1), and the app itself never mentions them.
 
-> **Recheck after PR 10 merges.** The final wording of everything that depends on PRs 6 to 10
-> (native sections, push types, permission usage strings, privacy labels) and every screenshot
-> must be rechecked against the built app before submitting. Treat the text below as the plan,
-> not as verified against the shipped build. The Capacitor shell and the release recipe live
-> in `apps/mobile-hub/README.md` (PR 10).
+> **Checked against the PR 10 shell** (`apps/mobile-hub`, merged as eb3cad011): usage strings
+> in `ios/App/App/Info.plist`, the native plugin (Keychain, share sheet, Calendar), the push
+> types of `hub-push-cron` and the switches of Ajustes (`apps/hub/src/app/pages/pushGroups.ts`).
+> Screenshots are still to be captured from the built app (R6). The release recipe lives in
+> `apps/mobile-hub/README.md`.
 
 ## App information
 
@@ -57,9 +57,9 @@ Same three as the staff app (`apps/mobile/APP_STORE.md`).
 > SUA MARCA: briefing, identidade visual, ideias, relatórios do mês e o desempenho das suas
 > redes em um só lugar.
 >
-> NOTIFICAÇÕES: receba um aviso quando chegar um post para aprovar, uma resposta da agência, um
-> pedido de material, um lembrete de evento ou o relatório do mês. Escolha em Ajustes o que quer
-> receber.
+> NOTIFICAÇÕES: receba um aviso quando chegar um post ou uma linha editorial para aprovar, uma
+> resposta da agência, um pedido de material, uma pergunta do briefing, um lembrete de evento ou
+> o relatório do mês. Escolha em Ajustes o que quer receber.
 >
 > VÁRIAS MARCAS: se você trabalha com mais de uma agência ou marca, troque entre elas no mesmo
 > app.
@@ -139,12 +139,13 @@ repository.
 > each new sign-in. The demo person belongs to one sample client of a sample agency, with posts
 > waiting for approval, messages, events and a monthly report.
 >
-> Native features: push notifications when the agency sends a post for approval, publishes a
-> post, replies to a message, asks for material, sends a briefing question, shares or reminds
-> about an event, or sends the monthly report (each kind can be turned off in Ajustes); a native
-> iOS interface with a tab bar, sheets and grouped lists; the share sheet for post media; adding
-> events to Calendar; the session stored in the iOS Keychain; several agencies or clients in one
-> app (Seus Hubs). These go beyond a website (guideline 4.2).
+> Native features: push notifications when the agency sends a post or an editorial line for
+> approval, publishes a post, replies to a message, asks for material, sends a briefing
+> question, shares or reminds about an event, or sends the monthly report (each group can be
+> turned off in Ajustes); a native iOS interface with a tab bar, sheets and grouped lists; the
+> share sheet for post media; adding events to Calendar; the session stored in the iOS
+> Keychain; several agencies or clients in one app (Seus Hubs). These go beyond a website
+> (guideline 4.2).
 >
 > Account deletion: accounts are not created in the app. The agency adds and removes people; a
 > removed person loses app access and notifications on the next request. A person can also ask
