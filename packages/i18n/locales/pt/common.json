@@ -173,6 +173,12 @@
       "tooMany": "Muitas tentativas. Aguarde alguns minutos.",
       "genericError": "Não foi possível continuar. Tente de novo."
     },
+    "appBanner": {
+      "title": "Baixe o app Mesaas Hub",
+      "body": "Aprove posts e receba um aviso quando houver algo para você.",
+      "cta": "Abrir na App Store",
+      "dismiss": "Dispensar aviso"
+    },
     "staff": {
       "readOnly": "Modo equipe: somente leitura.",
       "banner": "Você está vendo este Hub como equipe. Somente leitura.",

@@ -27,4 +27,8 @@ Deno.serve(createHubAuthHandler({
     EdgeRuntime.waitUntil(work);
   },
   appLoginSwitch: () => Deno.env.get("HUB_APP_LOGIN"),
+  appReviewSecrets: () => ({
+    email: Deno.env.get("HUB_APP_REVIEW_EMAIL"),
+    code: Deno.env.get("HUB_APP_REVIEW_CODE"),
+  }),
 }));

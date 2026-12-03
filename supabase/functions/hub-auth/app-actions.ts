@@ -3,7 +3,7 @@ import { HUB_SESSION_HEADER, hubAccessDenied, sha256Hex } from "../_shared/hub-t
 import { getClientIP } from "../_shared/rate-limit.ts";
 import { resolveLang } from "../_shared/i18n/lang.ts";
 import { hubLoginText } from "../_shared/i18n/catalogs/hub-login.ts";
-import { CODE_RE, errorCode, MAX_SESSION_LENGTH, normalizeEmail } from "./logic.ts";
+import { CODE_RE, errorCode, MAX_SESSION_LENGTH, normalizeEmail, parseAppReviewLogin } from "./logic.ts";
 import type { DbClient, HubAuthDeps } from "./handler.ts";
 import { handlePushAction, isPushAction, PUSH_ACTIONS } from "./push-actions.ts";
 
@@ -65,13 +65,24 @@ async function requestCode({ deps, db, req, json, body }: AppCtx): Promise<Respo
   // Issue and send run off the response path (timing would leak eligibility). Never rejects.
   deps.defer((async () => {
     try {
-      const code = deps.generateCode();
+      // Apple's App Review address gets the fixed code from the secrets instead of a random
+      // one, and no email (the reviewer has no inbox). The issue RPC still runs, so the
+      // address must be a listed person and the per-row and daily attempt caps still apply.
+      const s = deps.appReviewSecrets();
+      const review = parseAppReviewLogin(s.email, s.code);
+      if (review === null && (s.email?.trim() || s.code?.trim())) {
+        // Set but unusable: the address would silently get a random code by email. No values.
+        console.warn("[hub-auth] review login secrets set but malformed");
+      }
+      const isReview = review !== null && review.email === email;
+      const code = isReview ? review.code : deps.generateCode();
       const { data, error } = await db.rpc("hub_app_login_issue", { p_email: email, p_code: code });
       if (error) {
         console.error("[hub-auth] hub_app_login_issue failed", errorCode(error));
         return;
       }
       if (data !== true) return; // not eligible, malformed or capped: no email
+      if (isReview) return;
 
       let lang = resolveLang("pt");
       try {

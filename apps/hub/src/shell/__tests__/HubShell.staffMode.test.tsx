@@ -19,6 +19,10 @@ vi.mock('../../api', async () => {
     fetchMensagensUnread: vi.fn().mockResolvedValue({ unread: 0 }),
   };
 });
+vi.mock('../../lib/appStoreBanner', async (orig) => ({
+  ...(await orig<typeof import('../../lib/appStoreBanner')>()),
+  HUB_APP_STORE_URL: 'https://apps.apple.com/app/id6700000000',
+}));
 vi.mock('../../services/materialRequests', () => ({ fetchMaterialRequests: vi.fn() }));
 
 import { toast } from 'sonner';
@@ -544,5 +548,39 @@ describe('HubShell staff mode', () => {
       .execute(undefined)
       .catch(() => undefined);
     expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('HubShell staff mode app store banner', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('staff viewer on an iPhone: no app banner, even with a person', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+    );
+    mockedBootstrap.mockResolvedValue(
+      bootstrap({
+        viewer: { kind: 'staff', nome: 'Marina Costa' },
+        person: { nome: 'Ana Lima', email: 'ana@clinica.com' },
+      }),
+    );
+    mount();
+    await screen.findByText('PORTAL');
+    expect(screen.queryByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeNull();
+  });
+
+  it('client viewer on an iPhone: the app banner shows (positive control for the staff case)', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+    );
+    mockedBootstrap.mockResolvedValue(
+      bootstrap({
+        viewer: { kind: 'client' },
+        person: { nome: 'Ana Lima', email: 'ana@clinica.com' },
+      }),
+    );
+    mount();
+    await screen.findByText('PORTAL');
+    expect(await screen.findByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeTruthy();
   });
 });

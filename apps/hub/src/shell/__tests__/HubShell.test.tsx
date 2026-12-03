@@ -1,11 +1,18 @@
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 
 vi.mock('../../api', () => ({
   fetchBootstrap: vi.fn(),
+}));
+const appStore = vi.hoisted(() => ({ url: 'https://apps.apple.com/app/id6700000000' }));
+vi.mock('../../lib/appStoreBanner', async (orig) => ({
+  ...(await orig<typeof import('../../lib/appStoreBanner')>()),
+  get HUB_APP_STORE_URL() {
+    return appStore.url;
+  },
 }));
 vi.mock('../HubSidebar', () => ({
   HubSidebar: () => <nav>Hub sidebar</nav>,
@@ -725,5 +732,70 @@ describe('HubShell', () => {
         expect(document.querySelector('.hub-root')?.getAttribute('data-theme')).toBeNull();
       });
     });
+  });
+});
+
+describe('HubShell app store banner', () => {
+  const BOOT = {
+    workspace: { name: 'Mesaas', logo_url: null, brand_color: '#0f766e' },
+    cliente_nome: 'Clínica Aurora',
+    is_active: true,
+    cliente_id: 14,
+    feature_mensagens: false,
+  };
+
+  function mountShell() {
+    render(
+      <MemoryRouter initialEntries={['/mesaas/hub/token-publico']}>
+        <Routes>
+          <Route path="/:workspace/hub/:token" element={<HubShell />}>
+            <Route index element={<div>Página inicial do hub</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  beforeEach(() => {
+    mockedFetchBootstrap.mockReset();
+    document.head.innerHTML = '';
+    localStorage.clear();
+    appStore.url = 'https://apps.apple.com/app/id6700000000';
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('a signed-in client on an iPhone sees the banner before the page content', async () => {
+    mockedFetchBootstrap.mockResolvedValue({
+      ...BOOT,
+      person: { nome: 'Ana Lima', email: 'ana@clinica.com' },
+    });
+    mountShell();
+    const page = await screen.findByText('Página inicial do hub');
+    const banner = screen.getByRole('region', { name: 'Baixe o app Mesaas Hub' });
+    expect(banner.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('no person: no banner', async () => {
+    mockedFetchBootstrap.mockResolvedValue(BOOT);
+    mountShell();
+    await screen.findByText('Página inicial do hub');
+    expect(screen.queryByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeNull();
+  });
+
+  it('with the shipped empty URL constant: no banner', async () => {
+    appStore.url = '';
+    mockedFetchBootstrap.mockResolvedValue({
+      ...BOOT,
+      person: { nome: 'Ana Lima', email: 'ana@clinica.com' },
+    });
+    mountShell();
+    await screen.findByText('Página inicial do hub');
+    expect(screen.queryByRole('region', { name: 'Baixe o app Mesaas Hub' })).toBeNull();
   });
 });

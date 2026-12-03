@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createHubAuthHandler } from "../hub-auth/handler.ts";
 import { isAppLoginOn } from "../hub-auth/app-actions.ts";
-import { CODE_RE, generateLoginCode, normalizeEmail } from "../hub-auth/logic.ts";
+import { CODE_RE, generateLoginCode, normalizeEmail, parseAppReviewLogin } from "../hub-auth/logic.ts";
 import { buildAppLoginCodeEmail, buildLoginCodeEmail } from "../hub-auth/email.ts";
 import { sha256Hex } from "../_shared/hub-token.ts";
 
@@ -107,6 +107,8 @@ function setup(
     sendAppCodeEmail?: (input: AppSendInput) => Promise<void>;
     /** Value of the HUB_APP_LOGIN secret; defaults to "on" so the app tests run with the switch on. */
     appLogin?: string | undefined;
+    /** HUB_APP_REVIEW_EMAIL / HUB_APP_REVIEW_CODE secrets; both unset by default (review path off). */
+    review?: { email?: string; code?: string };
   } = {},
 ) {
   const db = makeDb(opts);
@@ -114,6 +116,7 @@ function setup(
   const sent: SendInput[] = [];
   const appSent: AppSendInput[] = [];
   const deferred: Promise<unknown>[] = [];
+  const generated = { count: 0 };
   const handler = createHubAuthHandler({
     buildCorsHeaders: () => ({}),
     createDb: () => db as any,
@@ -122,7 +125,7 @@ function setup(
       limits.push({ key, max, win });
       return opts.rateLimit ? opts.rateLimit(key) : true;
     },
-    generateCode: () => CODE,
+    generateCode: () => (generated.count++, CODE),
     generateSessionToken: () => SESSION,
     sendCodeEmail: opts.sendCodeEmail ?? (async (input) => {
       sent.push(input);
@@ -134,9 +137,10 @@ function setup(
       deferred.push(work);
     },
     appLoginSwitch: () => ("appLogin" in opts ? opts.appLogin : "on"),
+    appReviewSecrets: () => ({ email: opts.review?.email, code: opts.review?.code }),
   });
   const flush = () => Promise.all(deferred);
-  return { db, limits, sent, appSent, deferred, flush, handler };
+  return { db, limits, sent, appSent, deferred, flush, handler, generated };
 }
 
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -1187,4 +1191,251 @@ Deno.test("push actions with HUB_APP_LOGIN off: 401 login_required for all four,
       assertEquals(t.limits.length, 0);
     }
   }
+});
+
+// ---------------------------------------------------------------- app review login (Apple)
+
+// Fixture values only: never the real review address or code.
+const REVIEW_EMAIL = "review@example.test";
+const REVIEW_CODE = "123456";
+const REVIEW = { email: REVIEW_EMAIL, code: REVIEW_CODE };
+
+/** Captures every argument of console.log/info/warn/error while fn runs. */
+async function captureConsole(fn: () => Promise<void>): Promise<string> {
+  const logged: unknown[] = [];
+  const orig = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+  const grab = (...a: unknown[]) => void logged.push(...a);
+  console.log = grab;
+  console.info = grab;
+  console.warn = grab;
+  console.error = grab;
+  try {
+    await fn();
+  } finally {
+    console.log = orig.log;
+    console.info = orig.info;
+    console.warn = orig.warn;
+    console.error = orig.error;
+  }
+  return logged.map((a) => {
+    if (a instanceof Error) return `${a.message} ${a.stack}`;
+    return typeof a === "string" ? a : JSON.stringify(a);
+  }).join("\n");
+}
+
+Deno.test("parseAppReviewLogin: normalises like normalizeEmail; null when unset, empty, malformed email or code", () => {
+  assertEquals(parseAppReviewLogin(" Review@X.com ", REVIEW_CODE), { email: "review@x.com", code: REVIEW_CODE });
+  assertEquals(parseAppReviewLogin(" Review@X.com ", REVIEW_CODE)?.email, normalizeEmail(" Review@X.com "));
+  assertEquals(parseAppReviewLogin(REVIEW_EMAIL, ` ${REVIEW_CODE} `), REVIEW, "the code is trimmed");
+  assertEquals(parseAppReviewLogin(undefined, REVIEW_CODE), null);
+  assertEquals(parseAppReviewLogin(REVIEW_EMAIL, undefined), null);
+  assertEquals(parseAppReviewLogin(undefined, undefined), null);
+  assertEquals(parseAppReviewLogin("", REVIEW_CODE), null);
+  assertEquals(parseAppReviewLogin(REVIEW_EMAIL, ""), null);
+  assertEquals(parseAppReviewLogin("nope", REVIEW_CODE), null);
+  assertEquals(parseAppReviewLogin("a@b", REVIEW_CODE), null);
+  for (const bad of ["12345", "1234567", "abcdef", "12 3456"]) {
+    assertEquals(parseAppReviewLogin(REVIEW_EMAIL, bad), null, `code ${JSON.stringify(bad)}`);
+  }
+});
+
+Deno.test("app_request_code, review email: bytes identical to an eligible and to an ineligible email; fixed code, no generateCode, no lang, no email", async () => {
+  const eligible = setup({ review: REVIEW });
+  const a = await bytes(await eligible.handler(appReq("ana@h.com")));
+  await eligible.flush();
+  const ineligible = setup({ review: REVIEW, appIssue: { data: false, error: null } });
+  const b = await bytes(await ineligible.handler(appReq("ninguem@h.com")));
+  await ineligible.flush();
+
+  const t = setup({ review: REVIEW });
+  const r = await bytes(await t.handler(appReq(REVIEW_EMAIL)));
+  assertEquals(t.deferred.length, 1, "the review path also runs inside defer");
+  await t.flush();
+  assertEquals(r, a);
+  assertEquals(r, b);
+  assertEquals(r.body, JSON.stringify({ ok: true }));
+  assertEquals(appCalls(t.db, "hub_app_login_issue"), [{
+    fn: "hub_app_login_issue",
+    params: { p_email: REVIEW_EMAIL, p_code: REVIEW_CODE },
+  }]);
+  assertEquals(t.generated.count, 0, "generateCode not called");
+  assertEquals(appCalls(t.db, "hub_app_email_lang").length, 0);
+  assertEquals(t.appSent.length, 0);
+  assertEquals(t.sent.length, 0);
+});
+
+Deno.test("app_request_code, review email typed ' REVIEW@example.test ': still the review path", async () => {
+  const t = setup({ review: REVIEW });
+  const res = await t.handler(appReq(" REVIEW@example.test "));
+  assertEquals(await res.text(), JSON.stringify({ ok: true }));
+  await t.flush();
+  assertEquals(appCalls(t.db, "hub_app_login_issue"), [{
+    fn: "hub_app_login_issue",
+    params: { p_email: REVIEW_EMAIL, p_code: REVIEW_CODE },
+  }]);
+  assertEquals(t.generated.count, 0);
+  assertEquals(t.appSent.length, 0);
+
+  // The secret itself may carry case and spaces too.
+  const s = setup({ review: { email: " Review@Example.TEST ", code: ` ${REVIEW_CODE}\n` } });
+  await (await s.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+  await s.flush();
+  assertEquals(appCalls(s.db, "hub_app_login_issue")[0].params, { p_email: REVIEW_EMAIL, p_code: REVIEW_CODE });
+  assertEquals(s.appSent.length, 0);
+});
+
+Deno.test("app_request_code, review path on, another email: generated code and the email as today", async () => {
+  const t = setup({ review: REVIEW });
+  await (await t.handler(appReq("ana@h.com"))).body?.cancel();
+  await t.flush();
+  assertEquals(appCalls(t.db, "hub_app_login_issue"), [{
+    fn: "hub_app_login_issue",
+    params: { p_email: "ana@h.com", p_code: CODE },
+  }]);
+  assertEquals(t.generated.count, 1);
+  assertEquals(appCalls(t.db, "hub_app_email_lang").length, 1);
+  assertEquals(t.appSent, [{ to: "ana@h.com", code: CODE, lang: "pt" }]);
+});
+
+Deno.test("app_request_code, review email, issue answers false or errors: nothing else runs, same bytes", async () => {
+  const ok = setup();
+  const a = await bytes(await ok.handler(appReq("ana@h.com")));
+  await ok.flush();
+  await silenceErrors(async () => {
+    for (const appIssue of [{ data: false, error: null }, { data: null, error: { code: "XX000", message: "boom" } }]) {
+      const t = setup({ review: REVIEW, appIssue });
+      assertEquals(await bytes(await t.handler(appReq(REVIEW_EMAIL))), a);
+      await t.flush();
+      assertEquals(appCalls(t.db, "hub_app_login_issue").length, 1);
+      assertEquals(t.db.rpcCalls.length, 1, "no RPC after the issue");
+      assertEquals(t.generated.count, 0);
+      assertEquals(t.appSent.length, 0);
+    }
+  });
+});
+
+Deno.test("review path off (either secret unset, or malformed code): the review address gets a generated code and the email", async () => {
+  for (const review of [
+    undefined,
+    { email: REVIEW_EMAIL },
+    { code: REVIEW_CODE },
+    { email: REVIEW_EMAIL, code: "" },
+    { email: REVIEW_EMAIL, code: "12345" },
+    { email: REVIEW_EMAIL, code: "abcdef" },
+    { email: "not-an-email", code: REVIEW_CODE },
+  ]) {
+    const t = setup({ review });
+    await (await t.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+    await t.flush();
+    const label = JSON.stringify(review ?? null);
+    assertEquals(appCalls(t.db, "hub_app_login_issue")[0].params, { p_email: REVIEW_EMAIL, p_code: CODE }, label);
+    assertEquals(t.generated.count, 1, label);
+    assertEquals(t.appSent, [{ to: REVIEW_EMAIL, code: CODE, lang: "pt" }], label);
+  }
+});
+
+Deno.test("HUB_APP_LOGIN off: the review email gets the off bytes, no limit, no RPC, no defer", async () => {
+  const offOther = setup({ appLogin: "off", review: REVIEW });
+  const a = await bytes(await offOther.handler(appReq("ana@h.com")));
+  for (const appLogin of ["off", undefined, "ON"]) {
+    const t = setup({ appLogin, review: REVIEW });
+    assertEquals(await bytes(await t.handler(appReq(REVIEW_EMAIL))), a);
+    assertEquals(t.limits, []);
+    assertEquals(t.db.rpcCalls, []);
+    assertEquals(t.deferred.length, 0);
+    assertEquals(t.generated.count, 0);
+  }
+});
+
+Deno.test("review email still debits hub-app-req:ip and hub-app-req:email; a tripped limit answers 429 and issues nothing", async () => {
+  const t = setup({ review: REVIEW });
+  await (await t.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+  assertEquals(t.limits, [
+    { key: `hub-app-req:ip:${IP}`, max: 20, win: 3600 },
+    { key: `hub-app-req:email:${REVIEW_EMAIL}`, max: 5, win: 3600 },
+  ]);
+  for (const prefix of ["hub-app-req:ip:", "hub-app-req:email:"]) {
+    const l = setup({ review: REVIEW, rateLimit: (k) => !k.startsWith(prefix) });
+    assertEquals((await l.handler(appReq(REVIEW_EMAIL))).status, 429, prefix);
+    assertEquals(l.deferred.length, 0, prefix);
+    assertEquals(l.db.rpcCalls.length, 0, prefix);
+  }
+});
+
+Deno.test("app_verify_code for the review email: the RPC gets the typed code like any email; RPC ok:false -> { ok: false }", async () => {
+  const t = setup({ review: REVIEW });
+  const res = await t.handler(appVerify(REVIEW_CODE, REVIEW_EMAIL));
+  assertEquals(await res.json(), { ok: true, session: SESSION });
+  assertEquals(appCalls(t.db, "hub_app_login_verify"), [{
+    fn: "hub_app_login_verify",
+    params: { p_email: REVIEW_EMAIL, p_code: REVIEW_CODE, p_session_hash: await sha256Hex(SESSION) },
+  }]);
+
+  // A different typed code is still forwarded: the function never compares codes itself.
+  const wrong = setup({ review: REVIEW, appVerify: { data: { ok: false }, error: null } });
+  const r = await wrong.handler(appVerify("000000", REVIEW_EMAIL));
+  assertEquals(r.status, 200);
+  assertEquals(await r.text(), JSON.stringify({ ok: false }));
+  assertEquals(appCalls(wrong.db, "hub_app_login_verify")[0].params.p_code, "000000");
+
+  // And the right code with RPC ok:false is { ok: false } too.
+  const refused = setup({ review: REVIEW, appVerify: { data: { ok: false }, error: null } });
+  const r2 = await refused.handler(appVerify(REVIEW_CODE, REVIEW_EMAIL));
+  assertEquals(await r2.text(), JSON.stringify({ ok: false }));
+});
+
+Deno.test("review secrets set but malformed: one warn without values; unset or valid: silent", async () => {
+  const WARN = "[hub-auth] review login secrets set but malformed";
+  const run = async (review: { email?: string; code?: string } | undefined) => {
+    const logged: unknown[][] = [];
+    const orig = console.warn;
+    console.warn = (...a: unknown[]) => void logged.push(a);
+    try {
+      const t = setup({ review });
+      await (await t.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+      await t.flush();
+    } finally {
+      console.warn = orig;
+    }
+    return logged;
+  };
+  const noValues = (logged: unknown[][]) => {
+    const text = logged.flat().map(String).join(" ");
+    assert(!text.includes(REVIEW_EMAIL), "email logged");
+    assert(!text.includes(REVIEW_CODE), "code logged");
+    assert(!text.includes("12345"), "code logged");
+  };
+  // (a) only the email set
+  const a = await run({ email: REVIEW_EMAIL });
+  assertEquals(a, [[WARN]]);
+  noValues(a);
+  // (b) malformed code
+  const b = await run({ email: REVIEW_EMAIL, code: "12345" });
+  assertEquals(b, [[WARN]]);
+  noValues(b);
+  // (c) both unset or empty
+  assertEquals(await run(undefined), []);
+  assertEquals(await run({ email: "", code: " " }), []);
+  // (d) valid pair
+  assertEquals(await run(REVIEW), []);
+});
+
+Deno.test("nothing logs the review email or code, also when issue fails", async () => {
+  const text = await captureConsole(async () => {
+    const echo = `bad ${REVIEW_EMAIL} ${REVIEW_CODE}`;
+    for (const appIssue of [
+      { data: true, error: null },
+      { data: false, error: null },
+      { data: null, error: { code: "XX000", message: echo, details: echo } },
+    ]) {
+      const t = setup({ review: REVIEW, appIssue });
+      await (await t.handler(appReq(REVIEW_EMAIL))).body?.cancel();
+      await t.flush();
+    }
+    const v = setup({ review: REVIEW, appVerify: { data: null, error: { code: "XX000", message: echo } } });
+    await (await v.handler(appVerify(REVIEW_CODE, REVIEW_EMAIL))).body?.cancel();
+  });
+  assert(text.length > 0, "the failures were logged");
+  assert(!text.includes(REVIEW_EMAIL), "review email logged");
+  assert(!text.includes(REVIEW_CODE), "review code logged");
 });
