@@ -11,6 +11,13 @@ export interface AppChrome {
   title?: string;
   trailing?: ReactNode;
   hideTabBar?: boolean;
+  /** Full path the nav bar's back button goes to, overriding the route model. */
+  backTo?: string;
+  /**
+   * Set only while leaving needs a question (unsaved work): the nav bar's back becomes a
+   * button that calls this with the target it would have linked to. Unset, it stays a link.
+   */
+  onBack?: (backTo: string) => void;
 }
 
 type Setter = (next: AppChrome) => void;
@@ -30,7 +37,9 @@ export function AppChromeProvider({ children }: { children: ReactNode }) {
       setState((prev) =>
         prev.title === next.title &&
         prev.trailing === next.trailing &&
-        prev.hideTabBar === next.hideTabBar
+        prev.hideTabBar === next.hideTabBar &&
+        prev.backTo === next.backTo &&
+        prev.onBack === next.onBack
           ? prev
           : next,
       ),
@@ -51,10 +60,10 @@ export function useAppChromeState(): AppChrome {
 /** A page's say over the shell's nav bar and tab bar. A no-op outside the shell. */
 export function useAppChrome(opts: AppChrome): void {
   const set = useContext(SetChromeContext);
-  const { title, trailing, hideTabBar } = opts;
+  const { title, trailing, hideTabBar, backTo, onBack } = opts;
   // Every render: `trailing` is usually a new element and must stay current.
   useLayoutEffect(() => {
-    set?.({ title, trailing, hideTabBar });
+    set?.({ title, trailing, hideTabBar, backTo, onBack });
   });
   useLayoutEffect(
     () => () => {

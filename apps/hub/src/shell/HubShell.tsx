@@ -32,7 +32,8 @@ import {
   loginPayloadOf,
 } from '../queries';
 import { appNavigate, HUB_APP_ENTRY_PATH, isHubAppMode } from '../app/mode';
-import { clearAppSession, getAppSession } from '../app/appSession';
+import { getAppSession } from '../app/appSession';
+import { signOutApp } from '../app/signOut';
 import { isAppDark, subscribeAppDark } from '../app/appAppearance';
 import {
   clearHubAccountSession,
@@ -276,18 +277,10 @@ function HubShellApp() {
   }, [portalStaff]);
 
   const signOut = useCallback(() => {
-    const ending = getAppSession();
-    if (ending) {
-      // Local sign-out never waits on the network.
-      try {
-        void Promise.resolve(logoutHub(ending)).catch(() => undefined);
-      } catch {
-        // The local copy goes either way.
-      }
-    }
-    clearAppSession();
-    queryClient.clear();
-    appNavigate(HUB_APP_ENTRY_PATH);
+    signOutApp(getAppSession(), () => {
+      queryClient.clear();
+      appNavigate(HUB_APP_ENTRY_PATH);
+    });
   }, [queryClient]);
 
   setStaffMode(portalStaff);

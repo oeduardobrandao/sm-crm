@@ -41,6 +41,7 @@ html[data-hub-app] .hub-root {
   --hub-primary: var(--hub-app-tint, #ffbf30);
   --hub-primary-fg: var(--hub-app-on-tint, #12151a);
   --hub-r-card: 16px;
+  --hub-r-ctl: 12px;
   --hub-shadow-card: none;
   --hub-font-display:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -698,6 +699,12 @@ html[data-hub-app] .hub-app-approval__done {
   font-weight: 600;
   color: var(--phone-label-secondary);
 }
+/* Why the decisions wait (a suggestion with the team): neutral, never a success tone. */
+html[data-hub-app] .hub-app-approval__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--phone-label-secondary);
+}
 
 /* ---- Linha editorial and Material segments (PR 4b) ---- */
 html[data-hub-app] .hub-app-linha {
@@ -1134,6 +1141,9 @@ html[data-hub-app] .hub-app-composer {
   position: fixed;
   left: 0;
   right: 0;
+  /* Same 680px column as the content and the sheets: left/right 0 + auto margins center it. */
+  max-width: 680px;
+  margin-inline: auto;
   bottom: var(--hub-app-kb, 0px);
   z-index: 40;
   display: flex;
@@ -1240,4 +1250,846 @@ html[data-hub-app] .hub-app-composer__error {
 /* The fixed composer's room at the end of the list (field + reply line + safe area). */
 html[data-hub-app] .hub-app-composer-spacer {
   height: var(--hub-app-composer-h, calc(56px + env(safe-area-inset-bottom, 0px)));
+}
+
+/* Agenda, Evento, Marca, Páginas (PR 6) */
+html[data-hub-app] .hub-app-agenda__badge {
+  font-size: 15px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-agenda__badge--ok {
+  color: var(--phone-accent);
+}
+html[data-hub-app] .hub-app-agenda__badge--no {
+  color: var(--phone-destructive);
+}
+html[data-hub-app] .hub-app-agenda__badge--wait {
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-event__title {
+  margin: 8px var(--phone-gutter) 12px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--phone-label);
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-event__note {
+  margin: 0 var(--phone-gutter) 12px;
+  font-size: 15px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-event__error {
+  margin: 0 var(--phone-gutter) 8px;
+  font-size: 13px;
+  color: var(--phone-destructive);
+}
+html[data-hub-app] .hub-app-swatch {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--phone-separator);
+}
+html[data-hub-app] .hub-app-brand-logo {
+  display: block;
+  max-width: 100%;
+  max-height: 96px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+html[data-hub-app] .hub-app-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.92);
+}
+html[data-hub-app] .hub-app-viewer__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+html[data-hub-app] .hub-app-viewer__close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+html[data-hub-app] .hub-app-viewer__close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  cursor: pointer;
+}
+/* The page body (PageBlocks) inside a screen: no side padding of its own. */
+html[data-hub-app] .hub-app-doc {
+  padding: 0;
+  font-family: inherit;
+  color: var(--phone-label);
+}
+
+/* ---- Briefing ---- */
+html[data-hub-app] .hub-app-briefing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+html[data-hub-app] .hub-app-briefing__sections {
+  margin: 0 calc(-1 * var(--phone-gutter));
+  padding: 0 var(--phone-gutter);
+}
+html[data-hub-app] .hub-app-briefing__questions {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+html[data-hub-app] .hub-app-briefing__empty {
+  margin: 24px 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-subhead);
+}
+html[data-hub-app] .hub-app-briefing__block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html[data-hub-app] .hub-app-briefing__question {
+  display: block;
+  padding: 0 4px;
+  color: var(--phone-label);
+  font-size: var(--phone-text-subhead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+html[data-hub-app] .hub-app-briefing__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px 8px;
+}
+html[data-hub-app] .hub-app-briefing__input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  /* Three lines minimum; the page's layout effect grows it with the text. */
+  min-height: calc(3 * 1.4em + 4px);
+  min-height: calc(3lh + 4px);
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--phone-label);
+  /* 17px: under 16px iOS zooms the page on focus. */
+  font: inherit;
+  font-size: var(--phone-text-body);
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+}
+html[data-hub-app] .hub-app-briefing__input::placeholder {
+  color: var(--phone-label-secondary);
+  opacity: 0.7;
+}
+html[data-hub-app] .hub-app-briefing__input:disabled {
+  opacity: 0.6;
+}
+html[data-hub-app] .hub-app-briefing__status {
+  min-height: 1.3em;
+  margin: 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  line-height: 1.3;
+}
+html[data-hub-app] .hub-app-briefing__status--saved {
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-briefing__status--error {
+  color: var(--phone-destructive);
+}
+/* The audio error sits under the group, aligned with the group's text. */
+html[data-hub-app] .hub-app-briefing__block > .hub-app-briefing__status--error {
+  padding: 0 16px;
+}
+html[data-hub-app] .hub-app-briefing__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--phone-label);
+}
+html[data-hub-app] .hub-app-briefing__player {
+  width: 100%;
+}
+html[data-hub-app] .hub-app-briefing__note {
+  margin: 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  line-height: 1.3;
+}
+html[data-hub-app] .hub-app-briefing__note--error {
+  color: var(--phone-destructive);
+}
+
+/* ---- Relatórios ---- */
+html[data-hub-app] .hub-app-report-empty,
+html[data-hub-app] .hub-app-report-note {
+  margin: 24px 0;
+  color: var(--phone-label-secondary);
+  font-size: 15px;
+}
+html[data-hub-app] .hub-app-report-download {
+  flex-shrink: 0;
+  color: var(--phone-label-secondary);
+}
+/* The report is a document on paper: white with its own dark ink in both themes (ruling 10).
+   The report-blocks styles inherit colour in the default theme, so pinning it here is enough. */
+html[data-hub-app] .hub-app-report-sheet {
+  margin: -8px -16px -24px;
+  background: #ffffff;
+  color: #12151a;
+  color-scheme: light;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-hub-app] .hub-app-report-sheet__doc {
+  padding: 16px;
+  min-width: min-content;
+}
+/* A short block document still fills the screen under the nav bar, so the themed background
+   never shows below the paper. Same height as the legacy frame. */
+html[data-hub-app] .hub-app-report-sheet:not(.hub-app-report-sheet--frame) {
+  box-sizing: border-box;
+  min-height: calc(
+    100dvh - 44px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+/* report-blocks/styles.css has one dark-host rule, `[data-theme='dark'] .rb-health` (0,2,0),
+   which would repaint the health card for dark paper inside the white sheet (the app sets
+   data-theme on <html>). Re-declare the light values (styles.css `.rb-health, ...` block);
+   specificity (0,3,1) beats it. Themed documents get these same values in dark already. */
+html[data-hub-app] .hub-app-report-sheet .rb-health {
+  --rb-health-great: #166534;
+  --rb-health-good: #15703a;
+  --rb-health-avg: #57534e;
+  --rb-health-bad: #b03a0a;
+  --rb-health-worst: #b91c1c;
+  --rb-health-fill-great: #22c55e;
+  --rb-health-fill-good: #4ade80;
+  --rb-health-fill-avg: #a8a29e;
+  --rb-health-fill-bad: #f5a342;
+  --rb-health-fill-worst: #f55a42;
+  --rb-health-track: rgba(0, 0, 0, 0.09);
+  --rb-health-ring: var(--rb-surface, var(--rb-bg, #ffffff));
+  --rb-health-line: var(--rb-border, rgba(0, 0, 0, 0.08));
+  --rb-health-link: var(--rb-accent-text, var(--rb-accent, inherit));
+}
+/* Legacy report: the iframe fills the screen under the nav bar and scrolls inside itself
+   (ruling 11). The page itself does not scroll. */
+html[data-hub-app] .hub-app-report-sheet--frame {
+  overflow: hidden;
+}
+html[data-hub-app] .hub-app-report-frame {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - 44px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  border: 0;
+  background: #ffffff;
+}
+
+/* ---- Ideias, PR 8 ---- */
+/* List row: the subtitle carries two clamped lines of description, then the meta line. The
+   kit subtitle is one nowrap line, so each part becomes its own block. */
+html[data-hub-app] .hub-app-ideias__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-ideias__meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--phone-text-footnote);
+}
+/* "Adicionar ideia" in the empty list is a tinted action, as on iOS. */
+html[data-hub-app] .hub-app-ideias__add,
+html[data-hub-app] .hub-app-ideias__add .phone-cell__icon {
+  color: var(--phone-accent);
+}
+/* The Ideia screen. */
+html[data-hub-app] .hub-app-ideia__note {
+  margin: 0 var(--phone-gutter) 12px;
+  font-size: 15px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-ideia__title {
+  margin: 8px var(--phone-gutter) 8px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--phone-label);
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-ideia__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 var(--phone-gutter) 12px;
+}
+html[data-hub-app] .hub-app-ideia__tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--phone-fill);
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  font-weight: 500;
+}
+html[data-hub-app] .hub-app-ideia__tag--agency {
+  background: color-mix(in srgb, var(--phone-accent) 14%, transparent);
+  color: var(--phone-accent);
+}
+html[data-hub-app] .hub-app-ideia__error {
+  color: var(--phone-destructive);
+}
+html[data-hub-app] .hub-app-ideia__reactions {
+  display: inline-flex;
+  gap: 10px;
+}
+/* Images: a three-column grid of square thumbnails inside one cell. */
+html[data-hub-app] .hub-app-ideia__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 16px;
+}
+html[data-hub-app] .hub-app-ideia__thumb {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--phone-fill);
+}
+html[data-hub-app] .hub-app-ideia__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-hub-app] .hub-app-ideia__thumb-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-ideia__thumb-open:focus-visible {
+  outline: 2px solid var(--phone-accent);
+  outline-offset: -2px;
+}
+/* The remove control draws a small scrim circle but keeps a 44px hit area in the corner. */
+html[data-hub-app] .hub-app-ideia__thumb-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-ideia__thumb-remove svg {
+  box-sizing: content-box;
+  width: 14px;
+  height: 14px;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+}
+html[data-hub-app] .hub-app-ideia__thumb-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+html[data-hub-app] .hub-app-ideia__thumb-remove:focus-visible {
+  outline: 2px solid var(--phone-accent);
+  outline-offset: -2px;
+}
+/* Audio: player (or recorder) and its status inside one cell. */
+html[data-hub-app] .hub-app-ideia__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--phone-label);
+}
+html[data-hub-app] .hub-app-ideia__audio-status {
+  margin: 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+  line-height: 1.3;
+}
+html[data-hub-app] .hub-app-ideia__transcript {
+  display: flex;
+  flex-direction: column;
+}
+html[data-hub-app] .hub-app-ideia__transcript-label {
+  margin: 0;
+  padding: 12px 16px 0;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote);
+}
+html[data-hub-app] .hub-app-ideia__transcript .hub-app-post__caption {
+  padding-top: 4px;
+}
+/* The Tipo segmented control in the form sheet. */
+html[data-hub-app] .hub-app-ideia-form__tipo {
+  padding: 8px 16px;
+}
+
+/* ---- Media viewer, notes, suggestion, references, material, Desempenho (PR 9) ----
+   The viewer is black in both themes on purpose; everything else reads the kit tokens. */
+html[data-hub-app] .hub-app-viewer__stage {
+  --hub-app-viewer-top: calc(env(safe-area-inset-top, 0px) + 60px);
+  --hub-app-viewer-bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hub-app-viewer-top) 0 var(--hub-app-viewer-bottom);
+  touch-action: pan-y pinch-zoom;
+}
+/* Hugs the picture, so the pin layer's box is the image itself. */
+html[data-hub-app] .hub-app-viewer__item {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+}
+html[data-hub-app] .hub-app-viewer__item .hub-app-viewer__img {
+  display: block;
+  max-height: calc(100dvh - var(--hub-app-viewer-top) - var(--hub-app-viewer-bottom));
+}
+/* A video keeps its box (the pin layer letterboxes from the natural size). */
+html[data-hub-app] .hub-app-viewer__item[data-kind='video'] {
+  width: 100%;
+  max-height: calc(100dvh - var(--hub-app-viewer-top) - var(--hub-app-viewer-bottom));
+}
+html[data-hub-app] .hub-app-viewer__item[data-kind='video'] video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+html[data-hub-app] .hub-app-viewer__toolbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+html[data-hub-app] .hub-app-viewer__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-viewer__btn[aria-pressed='true'] {
+  background: #fff;
+  color: #000;
+}
+html[data-hub-app] .hub-app-viewer__btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+html[data-hub-app] .hub-app-viewer__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* Previous and next sit on the sides of the stage. */
+html[data-hub-app] .hub-app-viewer__btn[data-dir] {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+html[data-hub-app] .hub-app-viewer__btn[data-dir='prev'] {
+  left: 8px;
+}
+html[data-hub-app] .hub-app-viewer__btn[data-dir='next'] {
+  right: 8px;
+}
+html[data-hub-app] .hub-app-viewer__count {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Note markers on the video's timeline, just above the toolbar. */
+html[data-hub-app] .hub-app-viewer__markers {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--hub-app-viewer-bottom) - 28px);
+  height: 24px;
+  pointer-events: none;
+}
+html[data-hub-app] .hub-app-viewer__marker {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-viewer__marker::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+}
+html[data-hub-app] .hub-app-viewer__marker[data-open]::after {
+  background: var(--hub-app-tint, #ffbf30);
+  box-shadow: 0 0 0 2px #fff;
+}
+html[data-hub-app] .hub-app-viewer__marker:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  border-radius: 50%;
+}
+
+/* Notes list: the text wraps, replies sit indented under their note. */
+html[data-hub-app] .hub-app-note .phone-cell__label,
+html[data-hub-app] .hub-app-note__reply .phone-cell__label {
+  white-space: normal;
+}
+html[data-hub-app] .hub-app-note__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html[data-hub-app] .hub-app-note__meta {
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote, 13px);
+}
+html[data-hub-app] .hub-app-note__reply .phone-cell__body {
+  margin-left: 20px;
+  padding-left: 12px;
+  border-left: 2px solid var(--phone-separator);
+}
+
+/* Suggestion editor. */
+html[data-hub-app] .hub-app-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+/* The raw cell around the rich text body; FormRow rows keep the kit's own padding. */
+html[data-hub-app] li.hub-app-suggestion__field:not(.phone-form-row) {
+  padding: 12px 16px;
+  color: var(--phone-label);
+}
+html[data-hub-app] .hub-app-suggestion__counter {
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote, 13px);
+  font-variant-numeric: tabular-nums;
+}
+html[data-hub-app] .hub-app-suggestion__counter--over {
+  color: var(--phone-destructive);
+  font-weight: 600;
+}
+html[data-hub-app] .hub-app-suggestion__diff {
+  display: flex;
+  flex-direction: column;
+}
+html[data-hub-app] .hub-app-suggestion__note {
+  margin: 0;
+  padding: 0 var(--phone-gutter, 16px) 8px;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote, 13px);
+  line-height: 1.35;
+}
+
+/* Reference cells: a square thumbnail, and up to three meta lines. */
+html[data-hub-app] .hub-app-refcell .phone-cell__icon {
+  width: 44px;
+  height: 44px;
+}
+html[data-hub-app] .hub-app-refcell__thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--phone-fill);
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-refcell__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-hub-app] .hub-app-refcell__play {
+  position: absolute;
+  color: #fff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+html[data-hub-app] .hub-app-refcell__meta {
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+}
+html[data-hub-app] .hub-app-upload__bar {
+  display: block;
+  height: 4px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--phone-separator);
+}
+html[data-hub-app] .hub-app-upload__bar > * {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hub-app-tint, #ffbf30);
+  transition: width 0.2s ease;
+}
+html[data-hub-app] .hub-app-upload__error {
+  color: var(--phone-destructive);
+  white-space: normal;
+}
+html[data-hub-app] .hub-app-upload__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--phone-label-secondary);
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-upload__action:focus-visible {
+  outline: 2px solid var(--phone-accent);
+  outline-offset: -2px;
+}
+
+/* Material request screen (the progress bar is the Material segment's). */
+html[data-hub-app] .hub-app-material {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html[data-hub-app] .hub-app-material__head .phone-cell__label {
+  white-space: normal;
+}
+html[data-hub-app] .hub-app-material__head .hub-app-material__progress {
+  margin-top: 8px;
+}
+html[data-hub-app] .hub-app-material__note {
+  margin: 0;
+  padding: 0 var(--phone-gutter, 16px) 12px;
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote, 13px);
+  line-height: 1.35;
+}
+
+/* Desempenho. */
+html[data-hub-app] .hub-app-desempenho {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html[data-hub-app] .hub-app-desempenho__tiles {
+  margin: 4px 0 16px;
+}
+/* Never red: no variation reads as `negative` too, in the secondary label colour. */
+html[data-hub-app] .hub-app-desempenho__delta {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html[data-hub-app] .hub-app-desempenho__delta[data-tone='negative'] {
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-desempenho__delta[data-tone='positive'] {
+  color: #15803d;
+}
+html[data-hub-app][data-theme='dark'] .hub-app-desempenho__delta[data-tone='positive'] {
+  color: #3ecf8e;
+}
+html[data-hub-app] .hub-app-desempenho__chart {
+  display: flex;
+  flex-direction: column;
+}
+/* The web chart cards read as plain cell content inside the group. */
+html[data-hub-app] .hub-root .hub-app-desempenho__chart .hub-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-hub-app] .hub-app-desempenho__chart .hub-card + .hub-card {
+  border-top: 1px solid var(--phone-separator);
+}
+html[data-hub-app] .hub-app-desempenho__top {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 var(--phone-gutter, 16px) 4px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+html[data-hub-app] .hub-app-desempenho__top::-webkit-scrollbar {
+  display: none;
+}
+html[data-hub-app] .hub-app-desempenho__topitem {
+  flex: 0 0 160px;
+  overflow: hidden;
+  border-radius: var(--phone-radius-group, 12px);
+  background: var(--phone-cell);
+  color: var(--phone-label);
+  scroll-snap-align: start;
+}
+html[data-hub-app] .hub-app-desempenho__topitem > button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-hub-app] .hub-app-desempenho__topitem > button:focus-visible {
+  outline: 2px solid var(--phone-accent);
+  outline-offset: -2px;
+}
+html[data-hub-app] .hub-app-desempenho__topcover {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  background: var(--phone-fill);
+}
+html[data-hub-app] .hub-app-desempenho__topcover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-hub-app] .hub-app-desempenho__topph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-desempenho__topbadge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+html[data-hub-app] .hub-app-desempenho__topstats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 10px;
+}
+html[data-hub-app] .hub-app-desempenho__topstat {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--phone-label-secondary);
+}
+html[data-hub-app] .hub-app-desempenho__topstat strong {
+  color: var(--phone-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html[data-hub-app] .hub-app-desempenho__topempty {
+  margin: 0;
+  padding: 0 var(--phone-gutter, 16px);
+  color: var(--phone-label-secondary);
+  font-size: var(--phone-text-footnote, 13px);
+}
+
+/* Início's connected accounts. */
+html[data-hub-app] .hub-app-accounts .phone-cell__value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Push pre-prompt (PushPrePrompt.tsx) ---- */
+html[data-hub-app] .hub-app-push-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 24px;
 }

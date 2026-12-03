@@ -49,43 +49,69 @@ export const router = createBrowserRouter([
       },
       {
         path: 'agenda',
-        lazy: async () => ({ Component: (await import('./pages/AgendaPage')).AgendaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/AgendaRoute')).AgendaRoute }
+            : { Component: (await import('./pages/AgendaPage')).AgendaPage },
       },
       {
         path: 'marca',
-        lazy: async () => ({ Component: (await import('./pages/MarcaPage')).MarcaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/MarcaAppPage')).MarcaAppPage }
+            : { Component: (await import('./pages/MarcaPage')).MarcaPage },
       },
       {
         path: 'paginas',
-        lazy: async () => ({ Component: (await import('./pages/PaginasPage')).PaginasPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/PaginasAppPage')).PaginasAppPage }
+            : { Component: (await import('./pages/PaginasPage')).PaginasPage },
       },
       {
         path: 'paginas/:pageId',
-        lazy: async () => ({ Component: (await import('./pages/PaginaPage')).PaginaPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/PaginaAppPage')).PaginaAppPage }
+            : { Component: (await import('./pages/PaginaPage')).PaginaPage },
       },
       {
         path: 'briefing',
-        lazy: async () => ({ Component: (await import('./pages/BriefingPage')).BriefingPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/BriefingAppPage')).BriefingAppPage }
+            : { Component: (await import('./pages/BriefingPage')).BriefingPage },
       },
       {
         path: 'ideias',
-        lazy: async () => ({ Component: (await import('./pages/IdeiasPage')).IdeiasPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/IdeiasRoute')).IdeiasRoute }
+            : { Component: (await import('./pages/IdeiasPage')).IdeiasPage },
       },
       {
         path: 'relatorios',
-        lazy: async () => ({ Component: (await import('./pages/Relatorios')).RelatoriosPage }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/RelatoriosAppPage')).RelatoriosAppPage }
+            : { Component: (await import('./pages/Relatorios')).RelatoriosPage },
       },
       {
         path: 'relatorios/doc/:docId',
-        lazy: async () => ({
-          Component: (await import('./pages/RelatorioDocPage')).RelatorioDocPage,
-        }),
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/RelatorioDocAppPage')).RelatorioDocAppPage }
+            : { Component: (await import('./pages/RelatorioDocPage')).RelatorioDocPage },
       },
       {
         path: 'relatorios/:month',
-        lazy: async () => ({
-          Component: (await import('./pages/RelatorioView')).RelatorioViewPage,
-        }),
+        lazy: async () =>
+          isHubAppMode()
+            ? {
+                Component: (await import('./app/pages/RelatorioLegacyAppPage'))
+                  .RelatorioLegacyAppPage,
+              }
+            : { Component: (await import('./pages/RelatorioView')).RelatorioViewPage },
       },
       {
         path: 'mensagens',
@@ -98,6 +124,13 @@ export const router = createBrowserRouter([
         // App only: outside app mode the page redirects to the Hub home.
         path: 'mais',
         lazy: async () => ({ Component: (await import('./app/pages/MaisPage')).MaisPage }),
+      },
+      {
+        // App only, like mais: outside app mode the page redirects to the Hub home.
+        path: 'desempenho',
+        lazy: async () => ({
+          Component: (await import('./app/pages/DesempenhoAppPage')).DesempenhoAppPage,
+        }),
       },
     ],
   },

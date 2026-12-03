@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { UNSAFE_DataRouterStateContext, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Settings } from 'lucide-react';
 import {
@@ -11,12 +11,18 @@ import {
   normalize,
 } from '@mesaas/ios-kit';
 import { groupHubsByWorkspace, hubPathOf } from '../../../lib/accountHubs';
+import { pushTapBlocksAutoSkip, subscribePushTap } from '../../mode';
 import type { HubAccountHub, HubAccountHubs } from '../../../types';
 
 const SEARCH_THRESHOLD = 8;
 
 // "Seus Hubs" skips itself once per app run when there is a single open Hub. A page reload is a
 // new run; coming back from inside a Hub (`fromHub`) never skips, so a lost Hub cannot loop.
+// It also waits while a push tap is being routed and stands down once a tap navigated (cold
+// start of the shell: the tap's PUSH to a lazy route would be interrupted by this replace), and
+// while any navigation is pending. The navigation state is read from the data router's context,
+// not useNavigation(), so Seus Hubs still renders under a plain <MemoryRouter> (the entry
+// tests): there it counts as idle.
 let autoSkipped = false;
 export function resetEntryAutoSkipForTests() {
   autoSkipped = false;
@@ -25,18 +31,29 @@ export function resetEntryAutoSkipForTests() {
 interface Props {
   data: HubAccountHubs;
   onSignOut: () => void;
+  /** The shell's sign-out is in flight: "Saindo…", and repeat taps are ignored. */
+  signingOut?: boolean;
 }
 
-export function SeusHubs({ data, onSignOut }: Props) {
+export function SeusHubs({ data, onSignOut, signingOut = false }: Props) {
   const { t } = useTranslation('hubApp');
   const navigate = useNavigate();
   const location = useLocation();
   const fromHub = (location.state as { fromHub?: boolean } | null)?.fromHub === true;
   const [query, setQuery] = useState('');
+  const tapBlocks = useSyncExternalStore(
+    subscribePushTap,
+    pushTapBlocksAutoSkip,
+    pushTapBlocksAutoSkip,
+  );
+  const navigationIdle =
+    (useContext(UNSAFE_DataRouterStateContext)?.navigation.state ?? 'idle') === 'idle';
 
   const openHubs = useMemo(() => data.hubs.filter((h) => hubPathOf(h) !== null), [data.hubs]);
   const skipTarget =
-    !fromHub && !autoSkipped && openHubs.length === 1 ? hubPathOf(openHubs[0]) : null;
+    !fromHub && !autoSkipped && !tapBlocks && navigationIdle && openHubs.length === 1
+      ? hubPathOf(openHubs[0])
+      : null;
 
   useEffect(() => {
     if (!skipTarget || autoSkipped) return;
@@ -49,8 +66,14 @@ export function SeusHubs({ data, onSignOut }: Props) {
       <div>
         <LargeTitleHeader title={t('hubs.removedTitle')} subtitle={t('hubs.removedBody')} />
         <div style={{ padding: '8px 0' }}>
-          <button type="button" className="hub-app-button" onClick={onSignOut}>
-            {t('hubs.signOut')}
+          <button
+            type="button"
+            className="hub-app-button"
+            onClick={onSignOut}
+            disabled={signingOut}
+            aria-busy={signingOut || undefined}
+          >
+            {signingOut ? t('settings.signingOut') : t('hubs.signOut')}
           </button>
         </div>
       </div>

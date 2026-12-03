@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appTabs, routeInfo } from '../navModel';
+import { appTabs, backSegment, routeInfo } from '../navModel';
 
 describe('appTabs', () => {
   it('has five tabs with mensagens', () => {
@@ -47,7 +47,7 @@ describe('routeInfo', () => {
     ['paginas', { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'mais' }],
     [
       'paginas/7',
-      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'mais' },
+      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.paginas', parent: 'paginas' },
     ],
     [
       'briefing',
@@ -60,11 +60,11 @@ describe('routeInfo', () => {
     ],
     [
       'relatorios/doc/abc',
-      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.relatorios', parent: 'mais' },
+      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.relatorios', parent: 'relatorios' },
     ],
     [
       'relatorios/2026-10',
-      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.relatorios', parent: 'mais' },
+      { tab: 'mais', isTabRoot: false, titleKey: 'hubApp:nav.relatorios', parent: 'relatorios' },
     ],
     // A pushed screen (the tab bar is hidden there): back to Início.
     [
@@ -72,10 +72,45 @@ describe('routeInfo', () => {
       { tab: 'mensagens', isTabRoot: false, titleKey: 'hubApp:tabs.mensagens', parent: '' },
     ],
     ['mais', { tab: 'mais', isTabRoot: true, titleKey: 'hubApp:tabs.mais', parent: '' }],
+    // Opened from an Início account cell: a pushed screen with a back to Início.
+    [
+      'desempenho',
+      { tab: 'inicio', isTabRoot: false, titleKey: 'hubApp:nav.desempenho', parent: '' },
+    ],
   ];
 
   it.each(table)('%s', (subpath, expected) => {
     expect(routeInfo(subpath)).toEqual(expected);
+  });
+
+  it('treats desempenho with a platform as the same pushed screen', () => {
+    expect(routeInfo('desempenho', '?plataforma=tiktok')).toEqual(routeInfo('desempenho'));
+  });
+
+  describe('aprovacoes with ?pedido=', () => {
+    const material = {
+      tab: 'aprovacoes',
+      isTabRoot: false,
+      titleKey: 'hubApp:nav.material',
+      parent: 'aprovacoes?aba=material',
+    };
+
+    it('is a pushed screen whose back goes to the Material segment', () => {
+      expect(routeInfo('aprovacoes', '?aba=material&pedido=42')).toEqual(material);
+      expect(routeInfo('aprovacoes', 'pedido=42')).toEqual(material);
+      expect(routeInfo('aprovacoes/', '?pedido=42')).toEqual(material);
+    });
+
+    it('stays the tab root without a numeric pedido', () => {
+      const root = routeInfo('aprovacoes');
+      expect(routeInfo('aprovacoes', '?aba=material')).toEqual(root);
+      expect(routeInfo('aprovacoes', '?pedido=')).toEqual(root);
+      expect(routeInfo('aprovacoes', '?pedido=abc')).toEqual(root);
+    });
+
+    it('does not change a post under aprovacoes', () => {
+      expect(routeInfo('aprovacoes/42', '?pedido=7')).toEqual(routeInfo('aprovacoes/42'));
+    });
   });
 
   it('ignores a trailing slash', () => {
@@ -90,5 +125,21 @@ describe('routeInfo', () => {
       titleKey: 'hubApp:tabs.inicio',
       parent: '',
     });
+  });
+});
+
+describe('backSegment', () => {
+  it('accepts a relative segment under the Hub base', () => {
+    expect(backSegment({ back: 'mensagens' })).toBe('mensagens');
+    expect(backSegment({ back: 'postagens/42' })).toBe('postagens/42');
+  });
+
+  it('ignores anything else', () => {
+    expect(backSegment(null)).toBeNull();
+    expect(backSegment({})).toBeNull();
+    expect(backSegment({ back: '/x' })).toBeNull();
+    expect(backSegment({ back: '../x' })).toBeNull();
+    expect(backSegment({ back: 'a?b=1' })).toBeNull();
+    expect(backSegment({ back: 3 })).toBeNull();
   });
 });

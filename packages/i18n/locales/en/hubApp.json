@@ -58,7 +58,9 @@
     "briefing": "Briefing",
     "marca": "Brand",
     "paginas": "Pages",
-    "post": "Post"
+    "post": "Post",
+    "desempenho": "Performance",
+    "material": "Material request"
   },
   "staff": {
     "label": "Team mode",
@@ -96,6 +98,7 @@
     "privacyPolicy": "Privacy policy",
     "deleteData": "Delete my data",
     "signOut": "Sign out",
+    "signingOut": "Signing out…",
     "signedInAs": "Signed in as {{email}}",
     "signInHint": "Sign in with your e-mail to see your settings.",
     "signIn": "Sign in",
@@ -138,7 +141,8 @@
     "approveWithNotes_one": "There is still {{count}} open comment on the media. Approve anyway?",
     "approveWithNotes_other": "There are still {{count}} open comments on the media. Approve anyway?",
     "approved": "Post approved.",
-    "sentBack": "Change request sent."
+    "sentBack": "Change request sent.",
+    "suggestionPending": "Your edit suggestion is with the team. Wait for their review to decide."
   },
   "ajuste": {
     "title": "Request changes",
@@ -175,7 +179,18 @@
     "loadFailed": "Could not load the post.",
     "retry": "Try again",
     "approvedScheduled": "Post approved and scheduled for publishing.",
-    "discardAndContinue": "Discard and continue"
+    "discardAndContinue": "Discard and continue",
+    "suggestionTitle": "Suggest an edit",
+    "suggestionUnsavedDiff": "Your changes show here after you save.",
+    "seeChanges": "See changes",
+    "materialRequest": "Material request",
+    "postText": "Post text",
+    "uploading": "Uploading...",
+    "discardDraftTitle": "Discard the unsaved edit?",
+    "discardDraftMessage": "The edit suggestion you started has not been saved yet.",
+    "discardDraft": "Discard",
+    "unsavedEdit": "Unsaved edit",
+    "unsavedEditContinue": "Continue"
   },
   "linha": {
     "actions": "Post actions",
@@ -187,7 +202,11 @@
   },
   "material": {
     "send": "Send material",
-    "view": "View request"
+    "view": "View request",
+    "screenTitle": "Material request",
+    "loading": "Loading material request...",
+    "loadError": "Could not load the material request.",
+    "retry": "Try again"
   },
   "posts": {
     "filters": "Filters",
@@ -212,5 +231,107 @@
     "send": "Send",
     "sendFailed": "Could not send the message. Try again.",
     "retry": "Try again"
+  },
+  "agenda": {
+    "event": "Event",
+    "more": "More options",
+    "addToCalendar": "Add to calendar",
+    "openGoogle": "Open in Google Calendar",
+    "when": "When",
+    "where": "Location",
+    "description": "Description",
+    "backToList": "View the agenda",
+    "send": "Send request"
+  },
+  "brand": {
+    "copied": "Copied.",
+    "copyFailed": "Could not copy.",
+    "openLogo": "Enlarge logo",
+    "retry": "Try again",
+    "loadError": "Could not load the brand."
+  },
+  "pages": {
+    "loadError": "Could not load.",
+    "retry": "Try again",
+    "back": "View the pages"
+  },
+  "viewer": {
+    "close": "Close",
+    "notes": "Comments ({{count}})",
+    "prev": "Previous",
+    "next": "Next",
+    "discard": "Discard"
+  },
+  "briefing": {
+    "pick": "Briefing",
+    "pickTitle": "Choose a briefing",
+    "sections": "Sections",
+    "removeAudioTitle": "Remove the audio?",
+    "removeAudioBody": "The recording of this answer will be deleted.",
+    "removeAudioConfirm": "Remove",
+    "loadError": "Could not load the briefing.",
+    "retry": "Try again"
+  },
+  "reports": {
+    "pdfFailed": "Could not download the PDF. Try again.",
+    "downloadPdf": "Download PDF",
+    "preparing": "Being prepared",
+    "retry": "Try again",
+    "back": "See the reports",
+    "unavailable": "Report unavailable.",
+    "loading": "Loading report..."
+  },
+  "ideias": {
+    "unavailable": "This idea is no longer available.",
+    "backToList": "See the ideas",
+    "imagesCount_one": "{{count}} image",
+    "imagesCount_other": "{{count}} images",
+    "reactions": "Reactions",
+    "openImage": "Open image {{n}}",
+    "deleteTitle": "Delete this idea?",
+    "cannotUndo": "This cannot be undone.",
+    "deleted": "Idea deleted.",
+    "deleteError": "Could not delete the idea.",
+    "removeImageTitle": "Remove this image?",
+    "removeAudioTitle": "Remove the audio?",
+    "send": "Send",
+    "save": "Save",
+    "created": "Idea sent.",
+    "saved": "Changes saved.",
+    "addLink": "Add link",
+    "discardTitle": "Discard what you wrote?",
+    "discardConfirm": "Discard",
+    "audioCreateFailed": "Idea sent, but the audio failed. Try again on the idea.",
+    "audioCreateFailedNoContent": "Idea sent with no content: the audio failed and there is no description. Record again or write a description on the idea."
+  },
+  "references": {
+    "title": "References",
+    "add": "Add",
+    "photos": "Photos and videos",
+    "files": "Files",
+    "link": "Link",
+    "leaveAndCancel": "Leave and cancel"
+  },
+  "dashboard": {
+    "period": "Period",
+    "periodDays": "{{count}} days",
+    "followers": "Followers"
+  },
+  "push": {
+    "promptTitle": "Get alerts on your phone?",
+    "promptBody": "We let you know when there is something to approve, a new message or an upcoming appointment.",
+    "promptAllow": "Turn on alerts",
+    "promptLater": "Not now",
+    "offTitle": "Alerts are off on this device",
+    "offEnable": "Turn on",
+    "offSettings": "Open Settings"
+  },
+  "save": {
+    "preparing": "Preparing…",
+    "failed": "Could not download right now. Try again."
+  },
+  "calendar": {
+    "denied": "Allow Calendar access in the device's Settings.",
+    "failed": "Could not add to the calendar."
   }
 }

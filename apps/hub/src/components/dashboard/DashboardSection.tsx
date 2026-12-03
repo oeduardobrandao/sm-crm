@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../../HubContext';
-import { hubDashboardQuery } from '../../queries';
-import { formatDayMonth, syncAge } from '../../lib/dashboardFormat';
-import type { DashboardPlatform, HubAccountSummary, HubDashboardResponse } from '../../types';
+import { formatDayMonth } from '../../lib/dashboardFormat';
+import { accountSync } from '../../lib/accountSummary';
+import { useDashboardView } from '../../hooks/useDashboardView';
+import type { DashboardPlatform, HubAccountSummary } from '../../types';
 import { PeriodSelector } from './PeriodSelector';
 import { TopPostsRow } from './TopPostsRow';
 import { TopVideosRow } from './TopVideosRow';
@@ -23,36 +23,26 @@ const chartSkeleton = (
   </>
 );
 
-/** Calendar-day difference b - a for two YYYY-MM-DD strings, DST-proof. */
-function dayDiff(a: string, b: string): number {
-  const [ay, am, ad] = a.split('-').map(Number);
-  const [by, bm, bd] = b.split('-').map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-
-function localDay(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 function AccountLine({ account, locale }: { account: HubAccountSummary; locale: string }) {
   const { t } = useTranslation('hubHome');
-  const age = syncAge(account.lastSyncedAt, new Date());
   const day = (iso: string) => formatDayMonth(iso, locale);
-  let sync: string | null;
-  if (account.state === 'needs_reconnect') {
-    sync = account.lastSyncedAt
-      ? t('accounts.sync.last', 'Última atualização em {{date}}', {
-          date: day(account.lastSyncedAt),
-        })
-      : null;
-  } else if (age.kind === 'minutes') {
-    sync = t('accounts.sync.minutes', 'Atualizado há {{n}} min', { n: age.n });
-  } else if (age.kind === 'hours') {
-    sync = t('accounts.sync.hours', 'Atualizado há {{n}} h', { n: age.n });
-  } else if (age.kind === 'date') {
-    sync = t('accounts.sync.date', 'Atualizado em {{date}}', { date: day(age.iso) });
-  } else {
+  // The web line keeps its reconnect rule: any stored sync string prints, even an unparsable one.
+  const line =
+    account.state === 'needs_reconnect'
+      ? account.lastSyncedAt
+        ? ({ kind: 'last', iso: account.lastSyncedAt } as const)
+        : null
+      : accountSync(account, new Date());
+  let sync: string | null = null;
+  if (line?.kind === 'last') {
+    sync = t('accounts.sync.last', 'Última atualização em {{date}}', { date: day(line.iso) });
+  } else if (line?.kind === 'minutes') {
+    sync = t('accounts.sync.minutes', 'Atualizado há {{n}} min', { n: line.n });
+  } else if (line?.kind === 'hours') {
+    sync = t('accounts.sync.hours', 'Atualizado há {{n}} h', { n: line.n });
+  } else if (line?.kind === 'date') {
+    sync = t('accounts.sync.date', 'Atualizado em {{date}}', { date: day(line.iso) });
+  } else if (line?.kind === 'never') {
     sync = t('accounts.sync.never', 'Aguardando a primeira atualização');
   }
   return (
@@ -82,23 +72,6 @@ const bodySkeleton = (
   </>
 );
 
-interface View {
-  data: HubDashboardResponse;
-  platform: DashboardPlatform;
-}
-
-/**
- * What a response can show. A TikTok answer without its `tiktok` block has no TikTok content:
- * it shows Instagram only when the response really carries Instagram detail, else nothing.
- * Instagram content never renders under a TikTok account line.
- */
-function resolveView(data: HubDashboardResponse | undefined): View | null {
-  if (!data) return null;
-  if (data.platform !== 'tiktok') return { data, platform: 'instagram' };
-  if (data.tiktok) return { data, platform: 'tiktok' };
-  return data.account ? { data, platform: 'instagram' } : null;
-}
-
 export function DashboardSection({
   sectionNumber,
   selectedPlatform = null,
@@ -111,66 +84,24 @@ export function DashboardSection({
   const { t, i18n } = useTranslation('hubHome');
   const locale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
   const { token } = useHub();
-  const [period, setPeriod] = useState(30);
-
   // Download the chart chunk alongside the dashboard request rather than after it.
   useEffect(() => {
     loadCharts().catch(() => {});
   }, []);
 
-  // The strip's query: tells which platform is the default and, at period 30 with no
-  // explicit pick, is the very cache entry this section reads (one request per visit).
-  const base = useQuery(hubDashboardQuery(token, 30));
-  const defaultPlatform = base.data?.platform;
-  const requestKey: DashboardPlatform | 'default' =
-    !selectedPlatform || !defaultPlatform || selectedPlatform === defaultPlatform
-      ? 'default'
-      : selectedPlatform;
-  // The previous answer stays on screen as a placeholder while a new platform or period
-  // loads, so the header (and the focused control in it) never unmounts.
-  const own = useQuery({
-    ...hubDashboardQuery(token, period, requestKey),
-    placeholderData: keepPreviousData,
-  });
-  const pending = own.isPlaceholderData;
+  const {
+    period,
+    setPeriod,
+    loading,
+    pending,
+    view,
+    accounts,
+    account,
+    switchValue,
+    historySince,
+  } = useDashboardView({ token, selectedPlatform, onSelectPlatform });
 
-  // A failed explicit request falls back to the default view when that is available.
-  // Only an error with nothing to show counts: a failed refetch keeps the data on screen.
-  const ownView = own.isLoadingError ? null : resolveView(own.data);
-  const view = ownView ?? resolveView(base.data);
-
-  // The explicit request failed outright (not the shared default one): the data on screen is
-  // the 30-day default, so put the controls back in line with it. The next click then issues
-  // a fresh request instead of being a dead click on an already-selected value.
-  const ownIsBase = period === 30 && requestKey === 'default';
-  const resetAfterFailure = own.isLoadingError && !ownIsBase;
-  useEffect(() => {
-    if (!resetAfterFailure) return;
-    setPeriod(30);
-    onSelectPlatform?.(null);
-  }, [resetAfterFailure, onSelectPlatform]);
-
-  // A stored pick whose account is gone (disconnected mid-session).
-  const baseAccounts = base.data?.accounts;
-  const pickGone =
-    !!selectedPlatform &&
-    !!baseAccounts &&
-    !baseAccounts.some((a) => a.platform === selectedPlatform);
-  useEffect(() => {
-    if (pickGone) onSelectPlatform?.(null);
-  }, [pickGone, onSelectPlatform]);
-
-  // A pick whose settled answer has no TikTok detail: back to the default.
-  const pickMissing =
-    selectedPlatform === 'tiktok' &&
-    !pending &&
-    own.data?.platform === 'tiktok' &&
-    !own.data.tiktok;
-  useEffect(() => {
-    if (pickMissing) onSelectPlatform?.(null);
-  }, [pickMissing, onSelectPlatform]);
-
-  if (own.isLoading) {
+  if (loading) {
     return (
       <div id={DASHBOARD_SECTION_ID} className="mb-12 scroll-mt-24 md:scroll-mt-6">
         <div className="flex justify-between items-center mb-5">
@@ -198,11 +129,6 @@ export function DashboardSection({
     );
   }
 
-  const accounts = data.accounts ?? [];
-  const account = accounts.find((a) => a.platform === platform);
-  // The pick shows immediately; the data catches up once it arrives.
-  const switchValue: DashboardPlatform = pending && selectedPlatform ? selectedPlatform : platform;
-
   const controls = (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {accounts.length === 2 && (
@@ -212,19 +138,11 @@ export function DashboardSection({
     </div>
   );
 
-  let followerCaption: string | undefined;
-  if (platform === 'tiktok' && data.tiktok) {
-    const first = data.tiktok.followerHistory[0]?.date;
-    if (first) {
-      const start = new Date();
-      start.setDate(start.getDate() - (period - 1));
-      if (dayDiff(localDay(start), first) > 1) {
-        followerCaption = t('followerChart.historySince', 'Histórico disponível desde {{date}}.', {
-          date: formatDayMonth(first, locale),
-        });
-      }
-    }
-  }
+  const followerCaption = historySince
+    ? t('followerChart.historySince', 'Histórico disponível desde {{date}}.', {
+        date: formatDayMonth(historySince, locale),
+      })
+    : undefined;
 
   return (
     <div id={DASHBOARD_SECTION_ID} className="mb-12 scroll-mt-24 md:scroll-mt-6">

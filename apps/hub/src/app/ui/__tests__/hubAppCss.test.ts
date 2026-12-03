@@ -30,7 +30,9 @@ describe('hub-app.css', () => {
         // Only classes of the last compound are "defined"; earlier ones are context (.hub-root, .phone-kit); .hub-card is the web card, restyled in app mode (index.html hardcodes its shadow).
         const last = sel.split(/[\s>+~]+/).pop() ?? '';
         for (const m of last.matchAll(/\.([\w-]+)/g)) {
-          const ctx = /^(phone-|hub-root$|hub-card$)/.test(m[1]);
+          // .rb-health is report-blocks content, restyled on the white report sheet (PR 7): its
+          // light variables must sit on the element to beat `[data-theme='dark'] .rb-health`.
+          const ctx = /^(phone-|hub-root$|hub-card$|rb-health$)/.test(m[1]);
           expect(ctx || m[1].startsWith('hub-app-'), sel).toBe(true);
         }
       }
@@ -76,5 +78,18 @@ describe('hub-app.css', () => {
         ).toBe(false);
       }
     }
+  });
+
+  // On wide screens the conversation sits in the 680px column; the fixed composer must too.
+  it('caps the fixed Mensagens composer to the 680px content column', () => {
+    const decls = rules
+      .filter((r) => r.selectors.includes('html[data-hub-app] .hub-app-composer'))
+      .flatMap((r) => r.nodes.filter((n): n is postcss.Declaration => n.type === 'decl'));
+    const value = (prop: string) => decls.find((d) => d.prop === prop)?.value;
+    expect(value('position')).toBe('fixed');
+    expect(value('left')).toBe('0');
+    expect(value('right')).toBe('0');
+    expect(value('max-width')).toBe('680px');
+    expect(value('margin-inline')).toBe('auto');
   });
 });

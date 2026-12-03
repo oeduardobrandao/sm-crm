@@ -58,7 +58,9 @@
     "briefing": "Briefing",
     "marca": "Marca",
     "paginas": "Páginas",
-    "post": "Post"
+    "post": "Post",
+    "desempenho": "Desempenho",
+    "material": "Pedido de material"
   },
   "staff": {
     "label": "Modo equipe",
@@ -96,6 +98,7 @@
     "privacyPolicy": "Política de privacidade",
     "deleteData": "Excluir meus dados",
     "signOut": "Sair",
+    "signingOut": "Saindo…",
     "signedInAs": "Conectado como {{email}}",
     "signInHint": "Entre com o seu e-mail para ver os ajustes.",
     "signIn": "Entrar",
@@ -138,7 +141,8 @@
     "approveWithNotes_one": "Ainda há {{count}} comentário em aberto na mídia. Aprovar mesmo assim?",
     "approveWithNotes_other": "Ainda há {{count}} comentários em aberto na mídia. Aprovar mesmo assim?",
     "approved": "Post aprovado.",
-    "sentBack": "Ajuste enviado."
+    "sentBack": "Ajuste enviado.",
+    "suggestionPending": "Sua sugestão de edição está com a equipe. Aguarde a revisão para decidir."
   },
   "ajuste": {
     "title": "Pedir ajuste",
@@ -175,7 +179,18 @@
     "loadFailed": "Não foi possível carregar o post.",
     "retry": "Tentar novamente",
     "approvedScheduled": "Post aprovado e agendado para publicação.",
-    "discardAndContinue": "Descartar e continuar"
+    "discardAndContinue": "Descartar e continuar",
+    "suggestionTitle": "Sugerir edição",
+    "suggestionUnsavedDiff": "As alterações aparecem aqui depois de salvar.",
+    "seeChanges": "Ver alterações",
+    "materialRequest": "Pedido de material",
+    "postText": "Texto do post",
+    "uploading": "Enviando...",
+    "discardDraftTitle": "Descartar a edição não salva?",
+    "discardDraftMessage": "A sugestão de edição que você começou ainda não foi salva.",
+    "discardDraft": "Descartar",
+    "unsavedEdit": "Edição não salva",
+    "unsavedEditContinue": "Continuar"
   },
   "linha": {
     "actions": "Ações do post",
@@ -187,7 +202,11 @@
   },
   "material": {
     "send": "Enviar material",
-    "view": "Ver pedido"
+    "view": "Ver pedido",
+    "screenTitle": "Pedido de material",
+    "loading": "Carregando pedido de material...",
+    "loadError": "Não foi possível carregar o pedido de material.",
+    "retry": "Tentar novamente"
   },
   "posts": {
     "filters": "Filtros",
@@ -212,5 +231,107 @@
     "send": "Enviar",
     "sendFailed": "Não foi possível enviar a mensagem. Tente de novo.",
     "retry": "Tentar novamente"
+  },
+  "agenda": {
+    "event": "Evento",
+    "more": "Mais opções",
+    "addToCalendar": "Adicionar ao calendário",
+    "openGoogle": "Abrir no Google Agenda",
+    "when": "Quando",
+    "where": "Local",
+    "description": "Descrição",
+    "backToList": "Ver a agenda",
+    "send": "Enviar pedido"
+  },
+  "brand": {
+    "copied": "Copiado.",
+    "copyFailed": "Não foi possível copiar.",
+    "openLogo": "Ampliar logo",
+    "retry": "Tentar novamente",
+    "loadError": "Não foi possível carregar a marca."
+  },
+  "pages": {
+    "loadError": "Não foi possível carregar.",
+    "retry": "Tentar novamente",
+    "back": "Ver as páginas"
+  },
+  "viewer": {
+    "close": "Fechar",
+    "notes": "Comentários ({{count}})",
+    "prev": "Anterior",
+    "next": "Próxima",
+    "discard": "Descartar"
+  },
+  "briefing": {
+    "pick": "Briefing",
+    "pickTitle": "Escolher briefing",
+    "sections": "Seções",
+    "removeAudioTitle": "Remover o áudio?",
+    "removeAudioBody": "A gravação desta resposta será apagada.",
+    "removeAudioConfirm": "Remover",
+    "loadError": "Não foi possível carregar o briefing.",
+    "retry": "Tentar novamente"
+  },
+  "reports": {
+    "pdfFailed": "Não foi possível baixar o PDF. Tente de novo.",
+    "downloadPdf": "Baixar PDF",
+    "preparing": "Em preparação",
+    "retry": "Tentar novamente",
+    "back": "Ver os relatórios",
+    "unavailable": "Relatório indisponível.",
+    "loading": "Carregando relatório..."
+  },
+  "ideias": {
+    "unavailable": "Esta ideia não está mais disponível.",
+    "backToList": "Ver as ideias",
+    "imagesCount_one": "{{count}} imagem",
+    "imagesCount_other": "{{count}} imagens",
+    "reactions": "Reações",
+    "openImage": "Abrir imagem {{n}}",
+    "deleteTitle": "Excluir esta ideia?",
+    "cannotUndo": "Não é possível desfazer.",
+    "deleted": "Ideia excluída.",
+    "deleteError": "Não foi possível excluir a ideia.",
+    "removeImageTitle": "Remover esta imagem?",
+    "removeAudioTitle": "Remover o áudio?",
+    "send": "Enviar",
+    "save": "Salvar",
+    "created": "Ideia enviada.",
+    "saved": "Alterações salvas.",
+    "addLink": "Adicionar link",
+    "discardTitle": "Descartar o que você escreveu?",
+    "discardConfirm": "Descartar",
+    "audioCreateFailed": "Ideia enviada, mas o áudio falhou. Tente de novo na ideia.",
+    "audioCreateFailedNoContent": "Ideia enviada sem conteúdo: o áudio falhou e não há descrição. Grave de novo ou escreva uma descrição na ideia."
+  },
+  "references": {
+    "title": "Referências",
+    "add": "Adicionar",
+    "photos": "Fotos e vídeos",
+    "files": "Arquivos",
+    "link": "Link",
+    "leaveAndCancel": "Sair e cancelar"
+  },
+  "dashboard": {
+    "period": "Período",
+    "periodDays": "{{count}} dias",
+    "followers": "Seguidores"
+  },
+  "push": {
+    "promptTitle": "Receber avisos no celular?",
+    "promptBody": "Avisamos quando houver algo para aprovar, uma mensagem nova ou um compromisso chegando.",
+    "promptAllow": "Ativar avisos",
+    "promptLater": "Agora não",
+    "offTitle": "Avisos desligados neste aparelho",
+    "offEnable": "Ativar",
+    "offSettings": "Abrir Ajustes"
+  },
+  "save": {
+    "preparing": "Preparando…",
+    "failed": "Não foi possível baixar agora. Tente de novo."
+  },
+  "calendar": {
+    "denied": "Permita o acesso ao Calendário nos Ajustes do aparelho.",
+    "failed": "Não foi possível adicionar ao calendário."
   }
 }

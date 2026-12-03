@@ -16,6 +16,7 @@ const SRC = path.join(HUB, 'src');
 const FORBIDDEN_PREFIXES = [
   path.join(SRC, 'app/ui') + path.sep,
   path.join(SRC, 'app/pages') + path.sep,
+  path.join(SRC, 'app/native') + path.sep,
   path.join(ROOT, 'packages/ios-kit') + path.sep,
 ];
 
@@ -79,6 +80,52 @@ function staticImportsOf(file: string, source: string): string[] {
   return out;
 }
 
+/**
+ * Value imports and re-exports of `@capacitor/*`: the entry reads `window.Capacitor` instead, so
+ * a normal Hub link never loads Capacitor. `import type` and `export type ... from` pass; a
+ * side-effect `import '@capacitor/x'` is a value import.
+ */
+function capacitorValueImportsOf(file: string, source: string): string[] {
+  const sf = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const out: string[] = [];
+  for (const st of sf.statements) {
+    if (
+      !(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) ||
+      !st.moduleSpecifier ||
+      !ts.isStringLiteral(st.moduleSpecifier)
+    ) {
+      continue;
+    }
+    const spec = st.moduleSpecifier.text;
+    if (spec !== '@capacitor' && !spec.startsWith('@capacitor/')) continue;
+    const typeOnly = ts.isImportDeclaration(st)
+      ? st.importClause?.isTypeOnly === true
+      : st.isTypeOnly;
+    if (!typeOnly) out.push(spec);
+  }
+  return out;
+}
+
+function capacitorViolations(
+  parent: Map<string, string>,
+  read: (file: string) => string,
+): string[] {
+  const out: string[] = [];
+  for (const file of parent.keys()) {
+    if (!isScript(file)) continue;
+    for (const spec of capacitorValueImportsOf(file, read(file))) {
+      out.push(`${chainTo(file, parent)} imports ${spec}`);
+    }
+  }
+  return out;
+}
+
 /** BFS from `entry`. `read` and `exists` are injectable so a fixture graph can be walked. */
 function reachedFrom(
   entry: string,
@@ -126,6 +173,28 @@ describe('Hub entry chunk boundary', () => {
     expect(bad).toEqual([]);
   });
 
+  it('main.tsx reaches no value import of @capacitor/*', () => {
+    const aliases = readAliases();
+    const read = (f: string) => readFileSync(f, 'utf8');
+    const parent = reachedFrom(
+      path.join(SRC, 'main.tsx'),
+      (spec, from) => resolveImport(spec, from, aliases),
+      read,
+    );
+    expect(capacitorViolations(parent, read)).toEqual([]);
+  });
+
+  it('main.tsx reaches the import-free bridge app/hubNative.ts (through the app session)', () => {
+    const aliases = readAliases();
+    const parent = reachedFrom(
+      path.join(SRC, 'main.tsx'),
+      (spec, from) => resolveImport(spec, from, aliases),
+      (f) => readFileSync(f, 'utf8'),
+    );
+    expect(parent.has(path.join(SRC, 'app/hubNative.ts'))).toBe(true);
+    expect(parent.has(path.join(SRC, 'app/keychainStore.ts'))).toBe(true);
+  });
+
   it('walks the aliases the Hub declares, ios-kit included', () => {
     const aliases = readAliases();
     expect(aliases.map(([a]) => a)).toEqual(expect.arrayContaining(['@', '@mesaas/ios-kit']));
@@ -148,6 +217,47 @@ describe('Hub entry chunk boundary', () => {
     const bad = violations(parent).map((f) => chainTo(f, parent));
     expect(bad).toEqual([
       'apps/hub/src/fixture-entry.ts -> apps/hub/src/mid.ts -> apps/hub/src/app/ui/Screen.ts',
+    ]);
+  });
+
+  it('flags a value import of @capacitor/* but not import type (fixture graph)', () => {
+    const entry = path.join(SRC, 'fixture-entry.ts');
+    const files: Record<string, string> = {
+      [entry]: `import './typed'; import './valued'; import './sideEffect'; import './reexported';`,
+      [path.join(SRC, 'typed.ts')]:
+        `import type { PluginListenerHandle } from '@capacitor/core'; export type { PermissionState } from '@capacitor/core'; export const a = 1;`,
+      [path.join(SRC, 'valued.ts')]:
+        `import { Capacitor } from '@capacitor/core'; export const b = Capacitor;`,
+      [path.join(SRC, 'sideEffect.ts')]: `import '@capacitor/push-notifications';`,
+      [path.join(SRC, 'reexported.ts')]: `export { registerPlugin } from '@capacitor/core';`,
+    };
+    const resolve = (spec: string, from: string) => {
+      const base = path.resolve(path.dirname(from), spec);
+      return [base, base + '.ts'].find((f) => f in files) ?? null;
+    };
+    const read = (f: string) => files[f];
+    const parent = reachedFrom(entry, resolve, read);
+    expect(capacitorViolations(parent, read)).toEqual([
+      'apps/hub/src/fixture-entry.ts -> apps/hub/src/valued.ts imports @capacitor/core',
+      'apps/hub/src/fixture-entry.ts -> apps/hub/src/sideEffect.ts imports @capacitor/push-notifications',
+      'apps/hub/src/fixture-entry.ts -> apps/hub/src/reexported.ts imports @capacitor/core',
+    ]);
+  });
+
+  it('reports a static import into app/native (fixture graph)', () => {
+    const entry = path.join(SRC, 'fixture-entry.ts');
+    const files: Record<string, string> = {
+      [entry]: `import './app/native/push'; const lazy = () => import('./app/native/nativeBoot');`,
+      [path.join(SRC, 'app/native/push.ts')]: `export const p = 1;`,
+      [path.join(SRC, 'app/native/nativeBoot.ts')]: `export const n = 1;`,
+    };
+    const resolve = (spec: string, from: string) => {
+      const base = path.resolve(path.dirname(from), spec);
+      return [base, base + '.ts'].find((f) => f in files) ?? null;
+    };
+    const parent = reachedFrom(entry, resolve, (f) => files[f]);
+    expect(violations(parent).map((f) => chainTo(f, parent))).toEqual([
+      'apps/hub/src/fixture-entry.ts -> apps/hub/src/app/native/push.ts',
     ]);
   });
 });

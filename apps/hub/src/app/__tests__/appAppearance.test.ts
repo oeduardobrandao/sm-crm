@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installAppAppearance, isAppDark } from '../appAppearance';
 
 type Listener = (e: { matches: boolean }) => void;
@@ -68,5 +68,67 @@ describe('installAppAppearance', () => {
     expect(isAppDark()).toBe(false);
     uninstall();
     expect(document.documentElement.hasAttribute('data-hub-app')).toBe(false);
+  });
+});
+
+describe('installAppAppearance viewport', () => {
+  const ORIGINAL = 'width=device-width, initial-scale=1.0';
+  let meta: HTMLMetaElement;
+  const uninstalls: (() => void)[] = [];
+
+  const install = () => {
+    const u = installAppAppearance();
+    uninstalls.push(u);
+    return u;
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', undefined);
+    meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = ORIGINAL;
+    document.head.appendChild(meta);
+  });
+
+  afterEach(() => {
+    while (uninstalls.length) uninstalls.pop()?.();
+    meta.remove();
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute('data-hub-app');
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('appends viewport-fit=cover and keeps the other parts', () => {
+    install();
+    expect(meta.content).toBe(`${ORIGINAL}, viewport-fit=cover`);
+  });
+
+  it('adds it once across repeated installs', () => {
+    install();
+    install();
+    expect(meta.content.match(/viewport-fit=cover/g)).toHaveLength(1);
+    expect(meta.content).toBe(`${ORIGINAL}, viewport-fit=cover`);
+  });
+
+  it('leaves a meta that already has viewport-fit=cover alone', () => {
+    meta.content = 'width=device-width, viewport-fit=cover';
+    install();
+    expect(meta.content).toBe('width=device-width, viewport-fit=cover');
+  });
+
+  it('the cleanup restores the original content, even after repeated installs', () => {
+    const first = install();
+    const second = install();
+    second();
+    first();
+    uninstalls.length = 0;
+    expect(meta.content).toBe(ORIGINAL);
+  });
+
+  it('does nothing without a viewport meta', () => {
+    meta.remove();
+    expect(() => install()()).not.toThrow();
+    uninstalls.length = 0;
+    expect(document.head.querySelector('meta[name="viewport"]')).toBeNull();
   });
 });

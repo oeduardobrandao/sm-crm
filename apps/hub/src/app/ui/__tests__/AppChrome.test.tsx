@@ -140,4 +140,39 @@ describe('app chrome', () => {
     expect(screen.queryByText('Custom title')).toBeNull();
     expect(screen.getByRole('navigation', { name: ptHubApp.tabs.label })).toBeInTheDocument();
   });
+
+  it('backTo overrides the nav bar link; unset falls back to the route model', () => {
+    function WithBack({ to }: { to?: string }) {
+      useAppChrome({ title: 'T', backTo: to });
+      return <p>body</p>;
+    }
+    const { unmount } = mount('aprovacoes/5', <WithBack to={`${BASE}/agenda`} />);
+    expect(screen.getByRole('link', { name: /voltar|back/i })).toHaveAttribute(
+      'href',
+      `${BASE}/agenda`,
+    );
+    unmount();
+    mount('aprovacoes/5', <WithBack />);
+    expect(screen.getByRole('link', { name: /voltar|back/i })).toHaveAttribute(
+      'href',
+      `${BASE}/aprovacoes`,
+    );
+  });
+  it('onBack turns the nav bar back into a button that gets the back target; unset keeps the link', () => {
+    const onBack = vi.fn();
+    function WithOnBack({ handler }: { handler?: (to: string) => void }) {
+      useAppChrome({ title: 'T', onBack: handler });
+      return <p>body</p>;
+    }
+    const { unmount } = mount('aprovacoes/5', <WithOnBack handler={onBack} />);
+    expect(screen.queryByRole('link', { name: /voltar|back/i })).toBeNull();
+    act(() => screen.getByRole('button', { name: /voltar|back/i }).click());
+    expect(onBack).toHaveBeenCalledWith(`${BASE}/aprovacoes`);
+    unmount();
+    mount('aprovacoes/5', <WithOnBack />);
+    expect(screen.getByRole('link', { name: /voltar|back/i })).toHaveAttribute(
+      'href',
+      `${BASE}/aprovacoes`,
+    );
+  });
 });

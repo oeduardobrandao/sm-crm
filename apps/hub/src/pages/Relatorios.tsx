@@ -5,17 +5,10 @@ import { FileText, Download, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHub } from '../HubContext';
 import { compactHubToken } from '../lib/hubLinks';
-import { fetchReportList, fetchReportPdfUrl, type HubReportListItem } from '../api';
+import { fetchReportList, type HubReportListItem } from '../api';
+import { formatMonth } from '../lib/reportMonth';
+import { useReportPdf } from '../hooks/useReportPdf';
 import { CardGridSkeleton } from '../components/Skeleton';
-
-function formatMonth(month: string, lang: string = 'pt-BR'): string {
-  // month is in format "YYYY-MM"
-  const [year, mm] = month.split('-');
-  const date = new Date(parseInt(year, 10), parseInt(mm, 10) - 1, 1);
-  const label = date.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
-  // Capitalize first letter
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
 
 type LegacyReport = Extract<HubReportListItem, { kind: 'legacy' }>;
 type DocReport = Extract<HubReportListItem, { kind: 'doc' }>;
@@ -57,21 +50,12 @@ function ReportCard({ report, base }: { report: LegacyReport; base: string }) {
   const { t, i18n } = useTranslation('hubReports');
   const dateLocale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
 
-  async function handleDownloadPdf(e: React.MouseEvent) {
+  const { download } = useReportPdf(token);
+
+  function handleDownloadPdf(e: React.MouseEvent) {
     e.stopPropagation();
-    try {
-      const { url } = await fetchReportPdfUrl(token, report.month);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `relatorio-${report.month}.pdf`;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch {
-      // Silently fail — user can retry
-    }
+    // Silently fail — user can retry
+    download(report.month).catch(() => {});
   }
 
   const isReady = report.status === 'ready';

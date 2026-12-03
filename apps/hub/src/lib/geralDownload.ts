@@ -1,4 +1,7 @@
 import type { HubPost, HubPostMedia } from '../types';
+import { hasHubNativeMethod } from '../app/hubNative';
+import { isHubAppNative } from '../app/mode';
+import { saveFiles } from '../app/saveFile';
 import { pad2 } from './pad2';
 import { postDestinations } from './postView';
 
@@ -295,6 +298,15 @@ export async function downloadGeralContent(
 ): Promise<GeralDownloadOutcome> {
   const media = downloadableMedia(post);
   if (media.length === 0) return 'saved';
+  // Mesaas Hub shell: the native share sheet downloads every file itself, one item each (no
+  // zip, no caption file), with no byte progress. A failure rejects for the caller to toast.
+  // A shell binary without shareFiles keeps the web path below (zip, legenda.txt), never one
+  // anchor click per file.
+  if (isHubAppNative() && hasHubNativeMethod('shareFiles')) {
+    return saveFiles(
+      media.map((m, i) => ({ url: m.url!, filename: downloadFileName(post, media, i) })),
+    );
+  }
   const tracker = progressTracker(media.length, onProgress);
   if (prefersShareSheet()) {
     const shared = await shareGeralFiles(post, media, tracker);

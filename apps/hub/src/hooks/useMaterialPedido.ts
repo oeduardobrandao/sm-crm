@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { parsePedido } from '../lib/pedidoParam';
 import type { HubMaterialRequest } from '../services/materialRequests';
 import { useStickyMaterialRequest } from './useOpenMaterialRequest';
 
@@ -16,10 +17,10 @@ export function useMaterialPedido(data: HubMaterialRequest[] | undefined): {
 } {
   const [searchParams, setSearchParams] = useSearchParams();
   const pedidoParam = searchParams.get('pedido');
-  const pedidoId = pedidoParam === null ? NaN : parseInt(pedidoParam, 10);
-  const hasPedido = !isNaN(pedidoId);
+  const pedidoId = parsePedido(searchParams.toString());
+  const hasPedido = pedidoId !== null;
   const live = hasPedido ? (data?.find((r) => r.post_id === pedidoId) ?? null) : null;
-  const { entry, closed } = useStickyMaterialRequest(live, hasPedido ? pedidoId : null, hasPedido);
+  const { entry, closed } = useStickyMaterialRequest(live, pedidoId, hasPedido);
   const drop = useCallback(
     () =>
       setSearchParams(
