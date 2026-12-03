@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import { HubApiError, requestAccountCode } from '../../../api';
 import { isLoginRequiredError, hubAccountHubsQuery } from '../../../queries';
+import { AppLoader } from '../../AppLoader';
 import { clearAppSession, getAppSession, setAppSession } from '../../appSession';
 import { signOutApp } from '../../signOut';
 import { AppProviders } from '../../ui/AppProviders';
@@ -105,13 +106,8 @@ export function AppEntryPage() {
     } else if (hubs.data) {
       body = <SeusHubs data={hubs.data} onSignOut={signOut} signingOut={leaving} />;
     } else {
-      body = (
-        <p
-          style={{ textAlign: 'center', color: 'var(--phone-label-secondary)', padding: '24px 0' }}
-        >
-          {t('hubs.loading')}
-        </p>
-      );
+      // Full screen on the splash colour: opening the app goes splash, loader, Hubs.
+      body = <AppLoader label={t('hubs.loading')} />;
     }
   } else if (step === 'code') {
     body = (

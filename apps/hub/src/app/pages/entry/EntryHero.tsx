@@ -10,9 +10,40 @@ function HubAppMark() {
       aria-label="Mesaas Hub"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <rect width="64" height="64" rx="15" fill="#12151a" />
-      <path d="M17 20h8v9h14v-9h8v25h-8v-9H25v9h-8z" fill="#fff" />
-      <circle cx="50.5" cy="14.5" r="4.5" fill="#4fc3a1" />
+      <defs>
+        <clipPath id="hub-app-mark-clip">
+          <rect width="64" height="64" rx="15" />
+        </clipPath>
+        <linearGradient
+          id="hub-app-mark-warm"
+          x1="512"
+          y1="513.5"
+          x2="1097"
+          y2="767.4"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop stopColor="#c6229b" />
+          <stop offset="0.284" stopColor="#ea0e78" />
+          <stop offset="0.582" stopColor="#fe3452" />
+          <stop offset="0.757" stopColor="#fe7340" />
+          <stop offset="1" stopColor="#ffc32e" />
+        </linearGradient>
+      </defs>
+      {/* Drawn on the icon's own 1024 grid, scaled down to the 64 viewBox. */}
+      <g clipPath="url(#hub-app-mark-clip)">
+        <g transform="scale(0.0625)">
+          <rect width="512" height="512" fill="#3984ff" />
+          <rect x="512" width="512" height="512" fill="#6ac9d0" />
+          <rect y="512" width="512" height="512" fill="#ff3f3f" />
+          <rect x="512" y="512" width="512" height="512" fill="url(#hub-app-mark-warm)" />
+          <g fill="#fdfdfe">
+            <path d="M903 501.5A383.5 383.5 0 0 0 519.5 118v383.5z" />
+            <path d="M119 501.5A383.5 383.5 0 0 1 502.5 118v383.5z" />
+            <path d="M519.5 907A383.5 383.5 0 0 0 903 523.5H519.5z" />
+            <path d="M502.5 907A383.5 383.5 0 0 1 119 523.5h383.5z" />
+          </g>
+        </g>
+      </g>
     </svg>
   );
 }

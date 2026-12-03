@@ -128,7 +128,9 @@ describe('Seus Hubs auto-skip vs a cold-start push tap', () => {
     const list = deferred<HubAccountHubs>();
     mockedHubs.mockReturnValue(list.promise);
     const { router, routeTap, lazyTarget } = setup();
-    expect(await screen.findByText('Carregando seus Hubs...')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('status', { name: 'Carregando seus Hubs...' }),
+    ).toBeInTheDocument();
 
     const routed = routeTap({ clienteId: 1, path: 'aprovacoes/12', at: Date.now() });
     await act(async () => {
@@ -149,7 +151,9 @@ describe('Seus Hubs auto-skip vs a cold-start push tap', () => {
     const list = deferred<HubAccountHubs>();
     mockedHubs.mockReturnValue(list.promise);
     const { router, routeTap } = setup(true);
-    expect(await screen.findByText('Carregando seus Hubs...')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('status', { name: 'Carregando seus Hubs...' }),
+    ).toBeInTheDocument();
 
     const routed = routeTap({ clienteId: 1, path: 'aprovacoes/12', at: Date.now() });
     await act(async () => {
@@ -166,7 +170,9 @@ describe('Seus Hubs auto-skip vs a cold-start push tap', () => {
     const list = deferred<HubAccountHubs>();
     mockedHubs.mockReturnValue(list.promise);
     const { router, lazyTarget } = setup();
-    expect(await screen.findByText('Carregando seus Hubs...')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('status', { name: 'Carregando seus Hubs...' }),
+    ).toBeInTheDocument();
 
     // No hold: only the router's own navigation state guards this window.
     let nav!: Promise<void>;
