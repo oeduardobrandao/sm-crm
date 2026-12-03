@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
-import { HubApiError, logoutHub, requestAccountCode } from '../../../api';
+import { HubApiError, requestAccountCode } from '../../../api';
 import { isLoginRequiredError, hubAccountHubsQuery } from '../../../queries';
 import { clearAppSession, getAppSession, setAppSession } from '../../appSession';
+import { signOutApp } from '../../signOut';
 import { AppProviders } from '../../ui/AppProviders';
 import { applyAppTint, useAppDark } from '../../ui/appearance';
 import { CodigoStep } from './CodigoStep';
@@ -23,6 +24,8 @@ export function AppEntryPage() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const signingOut = useRef(false);
 
   // The entry screens are neutral: no agency tint until a Hub is opened.
   useEffect(() => {
@@ -73,20 +76,19 @@ export function AppEntryPage() {
   }
 
   function signOut() {
-    const ending = session;
-    if (ending) {
-      // Local sign-out never waits on the network.
-      try {
-        void Promise.resolve(logoutHub(ending)).catch(() => undefined);
-      } catch {
-        // The local copy goes either way.
-      }
-    }
-    clearAppSession();
-    queryClient.removeQueries();
-    setSession(null);
-    setEmail('');
-    setStep('email');
+    // In the shell signOutApp calls back at most 4 s after the tap: meanwhile "Sair" reads
+    // "Saindo…" and ignores taps, as in Ajustes. In the browser the callback is immediate.
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setLeaving(true);
+    signOutApp(session, () => {
+      signingOut.current = false;
+      setLeaving(false);
+      queryClient.removeQueries();
+      setSession(null);
+      setEmail('');
+      setStep('email');
+    });
   }
 
   let body;
@@ -101,7 +103,7 @@ export function AppEntryPage() {
         </div>
       );
     } else if (hubs.data) {
-      body = <SeusHubs data={hubs.data} onSignOut={signOut} />;
+      body = <SeusHubs data={hubs.data} onSignOut={signOut} signingOut={leaving} />;
     } else {
       body = (
         <p

@@ -229,7 +229,7 @@ describe('IdeiaAppPage', () => {
     expect(vi.mocked(scrollToY)).toHaveBeenCalledWith(0);
 
     fireEvent.click(screen.getByRole('button', { name: /example\.com\/ref/ }));
-    expect(open).toHaveBeenCalledWith('https://example.com/ref', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('https://example.com/ref', '_blank', 'noopener,noreferrer');
 
     const bad = screen.getByRole('button', { name: /javascript:alert/ });
     expect(bad).toBeDisabled();

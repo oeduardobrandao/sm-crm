@@ -17,8 +17,10 @@ import {
   fetchPosts,
   hubHeaders,
   logoutHub,
+  registerPushDevice,
   setLoginRequiredListener,
   submitApproval,
+  unregisterPushDevice,
   verifyAccountCode,
 } from '../api';
 import { fetchPostReferences } from '../services/postReferences';
@@ -179,6 +181,33 @@ describe('app mode: session and header', () => {
     await pending;
     expect((seen[0] as { sentFrom?: unknown }).sentFrom).toBe('app');
     expect((seen[0] as { staleSession?: unknown }).staleSession).toBe(true);
+  });
+
+  it('registerPushDevice and unregisterPushDevice send the given session and the wire body', async () => {
+    enterApp();
+    setAppSession('current');
+    await registerPushDevice('checked', {
+      token: 'T',
+      platform: 'ios',
+      environment: 'sandbox',
+      appVersion: '1.2.0',
+    });
+    await unregisterPushDevice('checked', 'OLD');
+    expect(String(fetchHarness.calls[0].input)).toContain('/functions/v1/hub-auth');
+    expect(headersOf(0)['x-hub-session']).toBe('checked');
+    expect(headersOf(0)['x-hub-app']).toBeUndefined();
+    expect(JSON.parse(String(fetchHarness.calls[0].init?.body))).toEqual({
+      action: 'register_device',
+      token: 'T',
+      platform: 'ios',
+      environment: 'sandbox',
+      app_version: '1.2.0',
+    });
+    expect(headersOf(1)['x-hub-session']).toBe('checked');
+    expect(JSON.parse(String(fetchHarness.calls[1].init?.body))).toEqual({
+      action: 'unregister_device',
+      token: 'OLD',
+    });
   });
 
   describe('outside app mode', () => {

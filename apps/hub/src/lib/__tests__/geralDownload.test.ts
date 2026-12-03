@@ -21,6 +21,7 @@ import {
   geralZipName,
   downloadFileName,
 } from '../geralDownload';
+import { installHubShell, removeHubShell } from '../../app/__tests__/nativeTestShell';
 
 function media(over: Partial<HubPostMedia> = {}): HubPostMedia {
   return {
@@ -358,5 +359,110 @@ describe('downloadGeralContent on an iPhone', () => {
   it('fails on another share error', async () => {
     share.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'DataError' }));
     await expect(downloadGeralContent(post({ media: [video] }))).rejects.toThrow();
+  });
+});
+
+describe('downloadGeralContent in the Mesaas Hub shell', () => {
+  const fetchMock = vi.fn(async () => new Response(new Blob(['x'])));
+  const shareFiles = vi.fn();
+
+  beforeEach(() => {
+    zipFiles.clear();
+    shareFiles.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    installHubShell({ shareFiles });
+  });
+  afterEach(() => {
+    removeHubShell();
+    vi.unstubAllGlobals();
+    fetchMock.mockClear();
+  });
+
+  const several = () =>
+    post({
+      media: [
+        media({ id: 1 }),
+        media({ id: 2, url: null, media_lost_at: '2026-08-01T00:00:00Z' }),
+        media({ id: 3, kind: 'video', mime_type: 'video/mp4', url: 'https://cdn/b.mp4' }),
+      ],
+      geral_caption: 'Legenda',
+    });
+
+  it('hands every downloadable media to one shareFiles call, named like the browser', async () => {
+    shareFiles.mockResolvedValue({ completed: true });
+    const onProgress = vi.fn();
+    await expect(downloadGeralContent(several(), onProgress)).resolves.toBe('shared');
+    expect(shareFiles).toHaveBeenCalledTimes(1);
+    expect(shareFiles).toHaveBeenCalledWith({
+      files: [
+        { url: 'https://cdn/a.jpg', filename: '01.jpg' },
+        { url: 'https://cdn/b.mp4', filename: '02.mp4' },
+      ],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(zipFiles.size).toBe(0);
+    expect(onProgress).not.toHaveBeenCalled();
+  });
+
+  it('names a lone file after the post', async () => {
+    shareFiles.mockResolvedValue({ completed: true });
+    await downloadGeralContent(post());
+    expect(shareFiles).toHaveBeenCalledWith({
+      files: [{ url: 'https://cdn/a.jpg', filename: 'video-institucional-versao-final.jpg' }],
+    });
+  });
+
+  it('a closed sheet is cancelled', async () => {
+    shareFiles.mockResolvedValue({ completed: false });
+    await expect(downloadGeralContent(several())).resolves.toBe('cancelled');
+  });
+
+  it('a native failure rejects for the caller to toast', async () => {
+    shareFiles.mockRejectedValue(new Error('HTTP 403'));
+    await expect(downloadGeralContent(several())).rejects.toThrow('HTTP 403');
+  });
+
+  it('a post with nothing downloadable calls nothing', async () => {
+    await expect(downloadGeralContent(post({ media: [] }))).resolves.toBe('saved');
+    expect(shareFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('downloadGeralContent in a Mesaas Hub shell without shareFiles', () => {
+  const fetchMock = vi.fn(async () => new Response(new Blob(['x'])));
+
+  beforeEach(() => {
+    zipFiles.clear();
+    vi.stubGlobal('fetch', fetchMock);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    // An older binary: the plugin is there, but Swift never registered shareFiles.
+    installHubShell({ openUrl: vi.fn() });
+  });
+  afterEach(() => {
+    removeHubShell();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fetchMock.mockClear();
+  });
+
+  it('keeps the web path: one zip with legenda.txt, not one anchor per file', async () => {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    const p = post({
+      media: [
+        media({ id: 1 }),
+        media({ id: 3, kind: 'video', mime_type: 'video/mp4', url: 'https://cdn/b.mp4' }),
+      ],
+      geral_caption: 'Legenda',
+    });
+    await expect(downloadGeralContent(p)).resolves.toBe('saved');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect([...zipFiles.keys()]).toEqual(['01.jpg', '02.mp4', 'legenda.txt']);
+    expect(names).toEqual([geralZipName(p)]);
   });
 });

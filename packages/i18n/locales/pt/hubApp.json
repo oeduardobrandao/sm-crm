@@ -98,6 +98,7 @@
     "privacyPolicy": "Política de privacidade",
     "deleteData": "Excluir meus dados",
     "signOut": "Sair",
+    "signingOut": "Saindo…",
     "signedInAs": "Conectado como {{email}}",
     "signInHint": "Entre com o seu e-mail para ver os ajustes.",
     "signIn": "Entrar",
@@ -315,5 +316,22 @@
     "period": "Período",
     "periodDays": "{{count}} dias",
     "followers": "Seguidores"
+  },
+  "push": {
+    "promptTitle": "Receber avisos no celular?",
+    "promptBody": "Avisamos quando houver algo para aprovar, uma mensagem nova ou um compromisso chegando.",
+    "promptAllow": "Ativar avisos",
+    "promptLater": "Agora não",
+    "offTitle": "Avisos desligados neste aparelho",
+    "offEnable": "Ativar",
+    "offSettings": "Abrir Ajustes"
+  },
+  "save": {
+    "preparing": "Preparando…",
+    "failed": "Não foi possível baixar agora. Tente de novo."
+  },
+  "calendar": {
+    "denied": "Permita o acesso ao Calendário nos Ajustes do aparelho.",
+    "failed": "Não foi possível adicionar ao calendário."
   }
 }

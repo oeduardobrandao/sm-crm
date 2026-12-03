@@ -414,7 +414,7 @@ describe('EventoAppPage', () => {
     expect(String(url)).toMatch(/^https:\/\/calendar\.google\.com\/calendar\/render\?/);
     expect(String(url)).toContain('Grava%C3%A7%C3%A3o+de+reels');
     expect(target).toBe('_blank');
-    expect(features).toBe('noopener');
+    expect(features).toBe('noopener,noreferrer');
   });
 
   it('"Entrar na reunião" only with a link that survives sanitizeExternalUrl', async () => {
@@ -425,7 +425,7 @@ describe('EventoAppPage', () => {
     });
     renderEvento(10);
     fireEvent.click(await screen.findByRole('button', { name: 'Entrar na reunião' }));
-    expect(open).toHaveBeenCalledWith('https://meet.test/abc', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('https://meet.test/abc', '_blank', 'noopener,noreferrer');
   });
 
   it('a hostile meeting link is not shown', async () => {

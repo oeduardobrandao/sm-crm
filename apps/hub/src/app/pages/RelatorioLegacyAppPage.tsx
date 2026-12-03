@@ -10,6 +10,7 @@ import { compactHubToken } from '../../lib/hubLinks';
 import { fetchReportHtml } from '../../api';
 import { formatMonth } from '../../lib/reportMonth';
 import { useReportPdf } from '../../hooks/useReportPdf';
+import { saveFiles } from '../saveFile';
 import { useAppChrome } from '../ui/AppChromeContext';
 import {
   ReportFallback,
@@ -18,6 +19,9 @@ import {
 } from './relatorios/ReportStates';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** The app's PDF save: the share sheet in the Mesaas Hub shell, the anchor download outside. */
+const savePdf = (url: string, filename: string) => saveFiles([{ url, filename }]);
 
 /** The legacy monthly report: its HTML in a sandboxed iframe on a white sheet. */
 export function RelatorioLegacyAppPage() {
@@ -44,7 +48,7 @@ export function RelatorioLegacyAppPage() {
     enabled: !!month,
   });
 
-  const { download, pendingMonth } = useReportPdf(token);
+  const { download, pendingMonth } = useReportPdf(token, savePdf);
 
   const trailing = useMemo(
     () =>

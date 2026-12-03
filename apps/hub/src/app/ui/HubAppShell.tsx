@@ -13,6 +13,7 @@ import { HubTabBar } from './HubTabBar';
 import { AppStaffBanner } from './AppStaffBanner';
 import { AppChromeProvider, useAppChromeState } from './AppChromeContext';
 import { scrollToY } from './scroller';
+import { PushPrePrompt } from './PushPrePrompt';
 
 /** The part of the path after /:workspace/hub/:token, without slashes at the ends. */
 function subpathOf(pathname: string): string {
@@ -86,6 +87,7 @@ function HubAppShellInner() {
           <Outlet />
         </main>
         {!chrome.hideTabBar && <HubTabBar active={info.tab} />}
+        <PushPrePrompt viewer={viewer} />
         <Toaster
           position="bottom-center"
           theme={dark ? 'dark' : 'light'}

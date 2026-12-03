@@ -3,14 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock('../../ui/openExternal', () => ({ downloadFile: vi.fn(), openInNewTab: vi.fn() }));
+vi.mock('../../saveFile', async () => {
+  const actual = await vi.importActual<typeof import('../../saveFile')>('../../saveFile');
+  return { ...actual, saveFiles: vi.fn().mockResolvedValue('saved') };
+});
 vi.mock('../../../api', async () => {
   const actual = await vi.importActual<typeof import('../../../api')>('../../../api');
   return { ...actual, fetchBrand: vi.fn() };
 });
 import { toast } from 'sonner';
 import { fetchBrand } from '../../../api';
-import { downloadFile } from '../../ui/openExternal';
+import { saveFiles } from '../../saveFile';
 import { MarcaAppPage } from '../MarcaAppPage';
 import { HubContext } from '../../../HubContext';
 import { AppChromeProvider, useAppChromeState } from '../../ui/AppChromeContext';
@@ -75,6 +78,7 @@ const show = () => renderAt('marca', 'marca', <MarcaAppPage />);
 describe('MarcaAppPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(saveFiles).mockResolvedValue('saved');
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
@@ -118,7 +122,9 @@ describe('MarcaAppPage', () => {
     mBrand.mockResolvedValue({ brand: null, files: [file] } as never);
     show();
     fireEvent.click(await screen.findByRole('button', { name: /Manual/ }));
-    expect(downloadFile).toHaveBeenCalledWith('https://cdn.example.com/m.pdf');
+    expect(saveFiles).toHaveBeenCalledWith([
+      { url: 'https://cdn.example.com/m.pdf', filename: 'Manual.pdf' },
+    ]);
   });
 
   it('never passes a javascript: url on to the download or an img', async () => {
@@ -128,8 +134,8 @@ describe('MarcaAppPage', () => {
     } as never);
     const { container } = show();
     fireEvent.click(await screen.findByRole('button', { name: /Manual/ }));
-    for (const call of vi.mocked(downloadFile).mock.calls) {
-      expect(String(call[0])).not.toContain('javascript:');
+    for (const call of vi.mocked(saveFiles).mock.calls) {
+      expect(JSON.stringify(call[0])).not.toContain('javascript:');
     }
     for (const img of Array.from(container.querySelectorAll('img'))) {
       expect(img.getAttribute('src') ?? '').not.toContain('javascript:');

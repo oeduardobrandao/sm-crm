@@ -8,6 +8,7 @@ import { compactHubToken } from '../../lib/hubLinks';
 import { fetchReportList, type HubReportListItem } from '../../api';
 import { formatMonth, reportYear } from '../../lib/reportMonth';
 import { useReportPdf } from '../../hooks/useReportPdf';
+import { saveFiles } from '../saveFile';
 import type { LegacyReportLinkState } from './relatorios/ReportStates';
 
 type LegacyReport = Extract<HubReportListItem, { kind: 'legacy' }>;
@@ -29,6 +30,9 @@ function groupByYear(items: HubReportListItem[]): YearGroup[] {
   return groups;
 }
 
+/** The app's PDF save: the share sheet in the Mesaas Hub shell, the anchor download outside. */
+const savePdf = (url: string, filename: string) => saveFiles([{ url, filename }]);
+
 /** The native Relatórios list: one group per year, block and legacy reports as cells. */
 export function RelatoriosAppPage() {
   const { token, workspace } = useHub();
@@ -36,7 +40,7 @@ export function RelatoriosAppPage() {
   const { t: tr } = useTranslation('hubReports');
   const locale = i18n.language === 'en' ? 'en-US' : 'pt-BR';
   const base = `/${workspace}/hub/${compactHubToken(token)}`;
-  const { download, pendingMonth } = useReportPdf(token);
+  const { download, pendingMonth } = useReportPdf(token, savePdf);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hub-report-list', token],

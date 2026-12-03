@@ -2084,3 +2084,12 @@ html[data-hub-app] .hub-app-desempenho__topempty {
 html[data-hub-app] .hub-app-accounts .phone-cell__value {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- Push pre-prompt (PushPrePrompt.tsx) ---- */
+html[data-hub-app] .hub-app-push-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 24px;
+}

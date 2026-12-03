@@ -30,7 +30,6 @@ import { postFacts, publishedLinks, type Fact } from '../../lib/postFacts';
 import { firstOpenNoteIndex } from '../../lib/mediaNotes';
 import { rejectedSuggestionWarningText } from '../../lib/suggestionText';
 import { canDownloadGeral, downloadGeralContent } from '../../lib/geralDownload';
-import { sanitizeExternalUrl } from '../../lib/security';
 import { usePostReferences } from '../../hooks/usePostReferences';
 import { usePostApproval } from '../../hooks/usePostApproval';
 import { useMediaNotes } from '../../hooks/useMediaNotes';
@@ -43,6 +42,8 @@ import { usePlatformNames } from '../../components/posts/PlatformCaptions';
 import type { CorrectionReason, HubPost, HubPostsResponse } from '../../types';
 import type { ReferenceItem } from '../../types/postReferences';
 import { useAppChrome, type AppChrome } from '../ui/AppChromeContext';
+import { openExternal } from '../externalLink';
+import { isHubAppNative } from '../mode';
 import { HubMediaViewer } from '../ui/HubMediaViewer';
 import {
   viewerItemFromReference,
@@ -710,9 +711,12 @@ function PostBody({
           <Cell
             label={t('post.download')}
             value={
-              download.busy && download.progress !== null
-                ? `${Math.round(download.progress * 100)}%`
-                : undefined
+              // The shell's share sheet downloads natively with no byte progress (ruling 10).
+              download.busy && isHubAppNative()
+                ? t('save.preparing')
+                : download.busy && download.progress !== null
+                  ? `${Math.round(download.progress * 100)}%`
+                  : undefined
             }
             disabled={download.busy}
             onClick={() => void runDownload()}
@@ -727,10 +731,7 @@ function PostBody({
                 : tp('shared.viewOnTikTok', 'Ver no TikTok')
             }
             chevron
-            onClick={() => {
-              const href = sanitizeExternalUrl(link.url);
-              if (href !== '#') window.open(href, '_blank', 'noopener,noreferrer');
-            }}
+            onClick={() => openExternal(link.url)}
           />
         ))}
       </GroupedList>

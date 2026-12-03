@@ -66,3 +66,91 @@ export function setAppNavigator(fn: ((to: string, state?: unknown) => void) | nu
 export function appNavigate(to: string, state?: unknown): void {
   registeredNavigator?.(to, state);
 }
+
+// A push tap being routed (native shell only). Set synchronously when a tap is received or a
+// parked tap is consumed, before any await, and released when its navigation settles, or
+// PUSH_TAP_HOLD_MS after it was created (a Hub lookup that never resolves, offline, never holds
+// forever), a bound that restarts when the navigate is issued. A navigate issued after the bound
+// still navigates; it just no longer holds. While it is held, Seus Hubs does not auto-skip:
+// on a cold start the skip's later replace would interrupt the tap's PUSH to a lazy route.
+// Subscribable so Seus Hubs re-evaluates the skip when the hold ends without a navigation.
+
+export const PUSH_TAP_HOLD_MS = 8_000;
+
+let tapHolds = 0;
+// Sticky for the page load once a tap issued its navigate: the router commits its state in a
+// transition, so a release on the navigate promise can come before React shows the new route.
+let tapNavigated = false;
+const tapListeners = new Set<() => void>();
+
+function emitTapHold(): void {
+  for (const fn of [...tapListeners]) {
+    try {
+      fn();
+    } catch {
+      // A listener never breaks the release.
+    }
+  }
+}
+
+export interface PushTapHold {
+  /** Restarts the bound from now: call once the navigate is issued. */
+  issued(): void;
+  /** Idempotent. */
+  release(): void;
+}
+
+export function holdPushTap(): PushTapHold {
+  let released = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let navigated = false;
+  tapHolds += 1;
+  emitTapHold();
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (timer !== null) clearTimeout(timer);
+    tapHolds -= 1;
+    emitTapHold();
+  };
+  timer = setTimeout(release, PUSH_TAP_HOLD_MS);
+  return {
+    issued() {
+      if (navigated) return;
+      navigated = true;
+      // After the bound the navigate still goes out and still counts as navigated; only the hold
+      // is not taken again.
+      if (!released) {
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(release, PUSH_TAP_HOLD_MS);
+      }
+      if (!tapNavigated) {
+        tapNavigated = true;
+        emitTapHold();
+      }
+    },
+    release,
+  };
+}
+
+export function isPushTapInProgress(): boolean {
+  return tapHolds > 0;
+}
+
+/** Seus Hubs' auto-skip stands down: a tap is being routed, or one already navigated this run. */
+export function pushTapBlocksAutoSkip(): boolean {
+  return tapHolds > 0 || tapNavigated;
+}
+
+export function subscribePushTap(fn: () => void): () => void {
+  tapListeners.add(fn);
+  return () => {
+    tapListeners.delete(fn);
+  };
+}
+
+export function resetPushTapForTests(): void {
+  tapHolds = 0;
+  tapNavigated = false;
+  emitTapHold();
+}

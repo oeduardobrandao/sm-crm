@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { fetchBrand } from '../../api';
 import { sanitizeExternalUrl } from '../../lib/security';
 import { useAppChrome } from '../ui/AppChromeContext';
 import { HubImageViewer } from '../ui/HubImageViewer';
-import { downloadFile } from '../ui/openExternal';
+import { fileNameFor, saveFiles } from '../saveFile';
 
 /** Marca in app mode: logo, colours (tap copies the hex), typography and downloadable files. */
 export function MarcaAppPage() {
@@ -18,6 +18,11 @@ export function MarcaAppPage() {
   const { t: tm } = useTranslation('hubMessages');
   const { token } = useHub();
   const [viewerOpen, setViewerOpen] = useState(false);
+  // The file whose save is in flight: no byte progress in the shell, so "Preparando…" until the
+  // share sheet closes; a second tap meanwhile is ignored.
+  const [savingId, setSavingId] = useState<string | null>(null);
+  // The guard itself: a ref, so two taps in the same tick (before a render) start one share.
+  const saving = useRef(false);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hub-brand', token],
     queryFn: () => fetchBrand(token),
@@ -33,6 +38,19 @@ export function MarcaAppPage() {
     } catch {
       toast.error(ta('brand.copyFailed'));
     }
+  };
+
+  const save = (file: { id: string; name: string; file_url: string }) => {
+    const url = sanitizeExternalUrl(file.file_url);
+    if (url === '#' || saving.current) return;
+    saving.current = true;
+    setSavingId(file.id);
+    saveFiles([{ url, filename: fileNameFor(file.name, url) }])
+      .catch(() => toast.error(ta('save.failed')))
+      .finally(() => {
+        saving.current = false;
+        setSavingId(null);
+      });
   };
 
   if (isLoading) {
@@ -113,7 +131,9 @@ export function MarcaAppPage() {
               key={f.id}
               label={f.name}
               icon={<Download size={18} />}
-              onClick={() => downloadFile(sanitizeExternalUrl(f.file_url))}
+              value={savingId === f.id ? ta('save.preparing') : undefined}
+              aria-busy={savingId === f.id || undefined}
+              onClick={() => save(f)}
             />
           ))}
         </GroupedList>
