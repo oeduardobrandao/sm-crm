@@ -95,7 +95,9 @@ declare
     -- login do cliente no Hub: só service role; o CRM passa pelas RPCs hub_people_*, que aplicam o escopo
     'hub_client_people', 'hub_client_settings', 'hub_login_codes',
     -- eventos de push do app do cliente: só service role, escritos por gatilhos
-    'hub_client_events'
+    'hub_client_events',
+    -- Mesaas Rewind: só service role; as edges rewind e hub-rewind aplicam o escopo (_shared/client-scope.ts)
+    'rewinds'
   ];
 
   -- Outras isenções, cada uma com o motivo.

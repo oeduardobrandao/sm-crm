@@ -311,3 +311,9 @@ verify_jwt = false
 
 [functions.openai-capi-cron]
 verify_jwt = false
+
+[functions.rewind]
+verify_jwt = false
+
+[functions.hub-rewind]
+verify_jwt = false

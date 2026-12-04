@@ -1933,6 +1933,7 @@ const CLIENTE_CASCADE_CHILDREN: Array<{ table: string; column: string; scope: st
   { table: "hub_client_settings", column: "cliente_id", scope: "conta_id" },
   { table: "hub_login_codes", column: "cliente_id", scope: null },
   { table: "hub_client_events", column: "cliente_id", scope: "conta_id" },
+  { table: "rewinds", column: "cliente_id", scope: "conta_id" },
 ];
 
 for (const child of CLIENTE_CASCADE_CHILDREN) {

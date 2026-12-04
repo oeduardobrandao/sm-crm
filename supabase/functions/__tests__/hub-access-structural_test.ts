@@ -116,6 +116,7 @@ const SHAPES: Record<string, Shape> = {
   "hub-post-history": { kind: "get-only" },
   "hub-reports": { kind: "get-only" },
   "hub-report-docs": { kind: "get-only" },
+  "hub-rewind": { kind: "get-only" },
   "hub-approve": { kind: "post-only" },
   "hub-edit-suggestion": { kind: "post-only" },
   "hub-media-notes": { kind: "post-only" },
