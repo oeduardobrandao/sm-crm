@@ -1,9 +1,12 @@
 // The dark Rewind promo card (CRM dashboard banner, Hub Início web and app), from the approved
 // mockups. Inline styles only, so it needs neither the player's CSS nor the display font: any
-// page can show it without loading the Rewind chunk. React-free hosts import `promoTheme` from
-// `@mesaas/rewind/data` instead.
+// page can show it without loading the Rewind chunk. This entry is the light one: it never
+// reaches the copy catalogs, the player, its CSS or the display font (rewindEntries.test.ts).
 import type { CSSProperties, ReactNode } from 'react';
 import type { PromoTheme } from './src/theme';
+
+export { promoTheme, type PromoTheme } from './src/theme';
+export { normalizeRewindLang, type RewindLang } from './src/lang';
 
 const RINGS =
   'repeating-radial-gradient(circle, #ffbf30 0 22px, #ff5c9a 22px 44px, transparent 44px 70px, #42c8f5 70px 88px, transparent 88px 110px)';

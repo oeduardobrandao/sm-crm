@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/data';
+import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/card';
 import { useAuth } from '@/context/AuthContext';
 import { isClientScoped } from '@/lib/permissions';
-import { listRewinds } from '@/store/rewind';
+import { listRewinds, rewindSwitchYear } from '@/store/rewind';
 import { getCurrentWorkspace } from '@/store/workspace';
 
 export const REWIND_LIST_KEY = ['rewind', 'list'] as const;
@@ -44,7 +44,10 @@ export function useAgencyRewindViewer(): 'owner' | 'admin' | null | 'unknown' {
 }
 
 /** The current year in São Paulo (the rewind's calendar). */
+/** The rewind year: the switch year the function reported, else the São Paulo calendar year. */
 export function rewindYearNow(): number {
+  const known = rewindSwitchYear();
+  if (known !== null) return known;
   const y = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',

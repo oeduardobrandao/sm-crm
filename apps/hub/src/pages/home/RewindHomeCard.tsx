@@ -2,8 +2,7 @@
 // the dark Rewind card with "Ver meu ano". Nothing otherwise, and nothing on any failure.
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { promoTheme } from '@mesaas/rewind/data';
-import { RewindPromoCard } from '@mesaas/rewind/card';
+import { RewindPromoCard, promoTheme } from '@mesaas/rewind/card';
 import { useHub } from '../../HubContext';
 import { useHubRewind } from '../../hooks/useHubRewind';
 

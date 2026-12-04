@@ -6,6 +6,6 @@ export { buildHeader, buildSlides, slideOrder } from './src/slides';
 export type { RewindViewer, Slide, SlideId } from './src/slides';
 export { normalizeRewindLang, rt as rewindText } from './src/i18n';
 export type { RewindLang } from './src/i18n';
-export { shareFilename } from './src/shareCard';
+export { shareFilename } from './src/filename';
 export { promoTheme } from './src/theme';
 export type { PromoTheme } from './src/theme';

@@ -4,18 +4,12 @@
 import pt from '../../i18n/locales/pt/rewind.json';
 import en from '../../i18n/locales/en/rewind.json';
 
-export type RewindLang = 'pt' | 'en';
+import { type RewindLang } from './lang';
+
+export { intlLocale, normalizeRewindLang, type RewindLang } from './lang';
 
 type Tree = { [k: string]: string | string[] | Tree };
 const CATALOGS: Record<RewindLang, Tree> = { pt: pt as Tree, en: en as Tree };
-
-export function normalizeRewindLang(value: unknown): RewindLang {
-  return value === 'en' ? 'en' : 'pt';
-}
-
-export function intlLocale(lang: RewindLang): string {
-  return lang === 'en' ? 'en-US' : 'pt-BR';
-}
 
 function lookup(lang: RewindLang, key: string): string | string[] | Tree | undefined {
   let node: string | string[] | Tree | undefined = CATALOGS[lang];

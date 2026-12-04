@@ -339,9 +339,11 @@ function Review({ clienteId }: { clienteId: number }) {
                   {sendLabel}
                 </Button>
               ) : null}
-              <Button variant="outline" className="mb-0" onClick={() => void copyLink()}>
-                {t('crm.copyLink')}
-              </Button>
+              {portalData ? (
+                <Button variant="outline" className="mb-0" onClick={() => void copyLink()}>
+                  {t('crm.copyLink')}
+                </Button>
+              ) : null}
               {generateButton}
               {published ? (
                 <Button

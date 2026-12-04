@@ -23,18 +23,7 @@ export interface ShareCardInput {
   ownerName: string;
 }
 
-/** "rewind-2026-clinica-vila-verde.png". */
-export function shareFilename(snapshot: RewindSnapshot, lang: RewindLang): string {
-  const slug = snapshot.subject.name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-  const base = rt(lang, 'share.filename', { year: snapshot.year });
-  return `${slug ? `${base}-${slug}` : base}.png`;
-}
+export { shareFilename } from './filename';
 
 function withAlpha(hex: string, alpha: number): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);

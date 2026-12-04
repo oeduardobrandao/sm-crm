@@ -6,8 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { promoTheme } from '@mesaas/rewind/data';
-import { RewindPromoCard } from '@mesaas/rewind/card';
+import { RewindPromoCard, promoTheme } from '@mesaas/rewind/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { getRewind } from '@/store/rewind';
@@ -48,7 +47,10 @@ export function RewindDashboardCard() {
   const item = list.data?.find((r) => r.scope === 'workspace');
   const year = item?.year ?? rewindYearNow();
   const key = rewindCardDismissKey(user?.id, profile?.conta_id, year);
-  const [dismissed, setDismissed] = useState(() => readDismissed(key));
+  // Read for the current key on every render: the user, workspace or year can arrive after the
+  // first render, and a latched value would have read the wrong key.
+  const [justDismissed, setJustDismissed] = useState<string | null>(null);
+  const dismissed = justDismissed === key || readDismissed(key);
   const ws = useQuery({ queryKey: ['currentWorkspace'], queryFn: getCurrentWorkspace });
   // The numbers in the body come from the generated rewind, when there is one.
   const row = useQuery({
@@ -66,7 +68,7 @@ export function RewindDashboardCard() {
     } catch {
       // Storage blocked: hidden for this visit only.
     }
-    setDismissed(true);
+    setJustDismissed(key);
   }
 
   const snap = row.data?.snapshot;

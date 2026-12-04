@@ -116,9 +116,24 @@ function rowOf(res: unknown): RewindRow | null {
   return r && typeof r === 'object' ? toRow(r) : null;
 }
 
+let switchYear: number | null = null;
+
+/**
+ * The year the function's switch is set to, from the last list answer (`year`), or null before
+ * one arrived. In January the switch can still be on last year: never assume the calendar year.
+ */
+export function rewindSwitchYear(): number | null {
+  return switchYear;
+}
+
 export async function listRewinds(): Promise<RewindListItem[]> {
-  if (fixtureMode()) return (await fixtures()).list();
-  const res = await call<{ rewinds?: Json[] }>('GET', '');
+  if (fixtureMode()) {
+    const items = (await fixtures()).list();
+    switchYear = items[0]?.year ?? switchYear;
+    return items;
+  }
+  const res = await call<{ year?: unknown; rewinds?: Json[] }>('GET', '');
+  if (typeof res.year === 'number' && Number.isInteger(res.year)) switchYear = res.year;
   return (res.rewinds ?? []).map(toListItem);
 }
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/data';
+import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/card';
 import { useHub } from '../HubContext';
 import { devRewindLang } from '../lib/rewindDevFixture';
 import { hubRewindQuery } from '../queries';
