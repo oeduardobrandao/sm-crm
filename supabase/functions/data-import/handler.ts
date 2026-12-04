@@ -593,6 +593,8 @@ const CLIENTE_CASCADE_CHILDREN: Array<{ table: string; column: string; scopeCol:
   { table: "hub_login_codes", column: "cliente_id", scopeCol: null },
   // Outbox de push do app do cliente: escrita só por gatilhos, nunca pelo import.
   { table: "hub_client_events", column: "cliente_id", scopeCol: "conta_id" },
+  // Mesaas Rewind do cliente (20261219000001): escrito só pela edge rewind, nunca pelo import.
+  { table: "rewinds", column: "cliente_id", scopeCol: "conta_id" },
 ];
 
 /**
