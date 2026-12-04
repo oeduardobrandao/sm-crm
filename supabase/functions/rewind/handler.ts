@@ -2,8 +2,10 @@
 //
 // Auth: service role + auth.getUser(token) (verify_jwt = false). Workspace = the caller's
 // profiles.active_workspace_id, with a workspace_members row there (role and client scope come
-// from that row, never from profiles). Every route answers 404 rewind_disabled while
-// platform_settings.rewind_enabled is off.
+// from that row, never from profiles). Every route answers 404 rewind_disabled while the
+// rewind is off for the caller's workspace (`_shared/rewind/gate.ts`: released with
+// `enabled: true`, or the workspace is in `pilot_contas`). While it is not released, any auth or
+// membership failure also answers rewind_disabled, so a non-pilot caller cannot tell a pilot exists.
 //
 // Two copies per row: the working copy (data_snapshot, hidden_slides) that generate and PATCH
 // write, and the published copy (published_snapshot, published_hidden_slides, published_at) that
@@ -30,6 +32,7 @@ import { computeClienteSnapshot } from "../_shared/rewind/compute-cliente.ts";
 import { computeWorkspaceSnapshot } from "../_shared/rewind/compute-workspace.ts";
 import { dataThroughFor, generationOpen } from "../_shared/rewind/common.ts";
 import { MIN_POSTS } from "../_shared/rewind/constants.ts";
+import { readRewindGate, rewindMayBeOn, rewindYearFor } from "../_shared/rewind/gate.ts";
 import type { ClienteInput, WorkspaceInput } from "../_shared/rewind/inputs.ts";
 import type { RewindScope, RewindSnapshot } from "../_shared/rewind/types.ts";
 import { stripForViewer, validHiddenSlides, type ViewerRole } from "../_shared/rewind/visibility.ts";
@@ -79,23 +82,6 @@ class HttpError extends Error {
   }
 }
 
-/** The switch: `{enabled, year}`. Off, malformed or unreadable = off (fail closed). */
-async function readSwitch(db: Db): Promise<number | null> {
-  try {
-    const { data, error } = await db.from("platform_settings").select("value").eq("key", "rewind_enabled")
-      .maybeSingle();
-    if (error) {
-      console.error("[rewind] switch read failed:", error.message ?? error);
-      return null;
-    }
-    const v = data?.value as { enabled?: unknown; year?: unknown } | undefined;
-    return v?.enabled === true && Number.isInteger(v.year) ? Number(v.year) : null;
-  } catch (err) {
-    console.error("[rewind] switch read failed:", err);
-    return null;
-  }
-}
-
 function asRole(role: unknown): ViewerRole {
   return role === "owner" || role === "admin" ? role : "agent";
 }
@@ -131,21 +117,26 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
     const db = deps.createDb();
-    const year = await readSwitch(db);
-    if (year == null) return fail(404, "rewind_disabled");
+    const gate = await readRewindGate(db, "rewind");
+    if (!rewindMayBeOn(gate)) return fail(404, "rewind_disabled");
+    // Not released: only a pilot workspace gets past here, and every refusal before the gate
+    // check looks like the switch being off.
+    const deny = (status: number, code: string) => gate.enabled ? fail(status, code) : fail(404, "rewind_disabled");
 
     try {
       const authHeader = req.headers.get("Authorization");
-      if (!authHeader) return fail(401, "unauthorized");
+      if (!authHeader) return deny(401, "unauthorized");
       const { data: { user }, error: authErr } = await db.auth.getUser(authHeader.replace("Bearer ", ""));
-      if (authErr || !user) return fail(401, "unauthorized");
+      if (authErr || !user) return deny(401, "unauthorized");
 
       const { data: profile } = await db.from("profiles").select("active_workspace_id").eq("id", user.id).maybeSingle();
       const contaId = profile?.active_workspace_id as string | null | undefined;
-      if (!contaId) return fail(403, "forbidden");
+      if (!contaId) return deny(403, "forbidden");
       const { data: member } = await db.from("workspace_members").select("role")
         .eq("user_id", user.id).eq("workspace_id", contaId).maybeSingle();
-      if (!member) return fail(403, "forbidden");
+      if (!member) return deny(403, "forbidden");
+      const year = rewindYearFor(gate, contaId);
+      if (year == null) return fail(404, "rewind_disabled");
       const role = asRole(member.role);
 
       let scope: ClientScope;

@@ -1,10 +1,12 @@
 // Mesaas Rewind, Hub side (spec docs/superpowers/specs/2026-12-04-rewind-design.md, PR A).
-// GET only: the published copy of the token's client rewind for the switch year, with the data of
+// GET only: the published copy of the token's client rewind for the switch year (on when released
+// or when the token's workspace is in the pilot list, `_shared/rewind/gate.ts`), with the data of
 // its hidden slides removed server-side. The working copy is never served. Staff ("Ver como cliente") can view: GET is read only.
 
 import { createJsonResponder } from "../_shared/http.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
 import type { RewindSnapshot } from "../_shared/rewind/types.ts";
+import { readRewindGate, rewindYearFor } from "../_shared/rewind/gate.ts";
 import { removeHiddenSlides } from "../_shared/rewind/visibility.ts";
 
 type DbClient = {
@@ -18,17 +20,6 @@ export interface HubRewindHandlerDeps {
   createDb: () => DbClient;
   now: () => string;
   rateLimit: (db: DbClient, key: string, max: number, windowSeconds: number) => Promise<boolean>;
-}
-
-/** Switch year, or null when off, malformed or unreadable (fail closed). */
-async function switchYear(db: DbClient): Promise<number | null> {
-  const { data, error } = await db.from("platform_settings").select("value").eq("key", "rewind_enabled").maybeSingle();
-  if (error) {
-    console.error("[hub-rewind] switch read failed:", error.message ?? error);
-    return null;
-  }
-  const v = data?.value as { enabled?: unknown; year?: unknown } | undefined;
-  return v?.enabled === true && Number.isInteger(v.year) ? Number(v.year) : null;
 }
 
 export function createHubRewindHandler(deps: HubRewindHandlerDeps) {
@@ -51,7 +42,8 @@ export function createHubRewindHandler(deps: HubRewindHandlerDeps) {
       const okRead = await deps.rateLimit(db, `hub-read:${hubToken.conta_id}:${hubToken.cliente_id}`, 300, 300);
       if (!okRead) return json({ error: "Muitas tentativas. Aguarde alguns minutos." }, 429);
 
-      const year = await switchYear(db);
+      // Same gate as the CRM side (released, or the token's workspace is a pilot).
+      const year = rewindYearFor(await readRewindGate(db, "hub-rewind"), hubToken.conta_id);
       if (year == null) return json({ error: "rewind_disabled" }, 404);
 
       // Only the published copy: the working copy (regenerated, screens toggled) is the agency's draft.

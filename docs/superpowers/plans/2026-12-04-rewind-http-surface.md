@@ -6,7 +6,7 @@ This note covers what the contract does not: routes, envelopes, status codes, pe
 ## `rewind` (CRM, `Authorization: Bearer <user JWT>`)
 
 Base: `${SUPABASE_URL}/functions/v1/rewind`. Workspace = `profiles.active_workspace_id` (must have a `workspace_members` row).
-Every route, first thing after OPTIONS: switch off -> `404 {"error":"rewind_disabled"}`.
+Every route: rewind off for the caller's workspace -> `404 {"error":"rewind_disabled"}`. On = released (`enabled: true`) or the workspace is in `pilot_contas`. While not released, a missing JWT or a non-member also gets `rewind_disabled` (not 401/403). The CRM decides whether to show entry points from `GET /` (200 = on for this workspace).
 
 | Route | Body | 200 response |
 |---|---|---|
@@ -53,7 +53,7 @@ client (any role) may generate, hide, publish and unpublish a client rewind (dec
 ## `hub-rewind` (Hub, same headers as every hub-* call via `hubHeaders()`)
 
 `GET ${SUPABASE_URL}/functions/v1/hub-rewind?token=<hub token>`
-- switch off: `404 {"error":"rewind_disabled"}`
+- off for the token's workspace (not released and not a pilot): `404 {"error":"rewind_disabled"}`
 - nothing published for this client in the switch year: `200 {"rewind": null}`
 - published: `200 {"rewind": {"id","year","published_at","hidden_slides":[...],"snapshot":RewindSnapshot}}`, all from the published
   copy; the data blocks of its hidden slides are removed server-side, and `hidden_slides` is returned too so the player can skip a
