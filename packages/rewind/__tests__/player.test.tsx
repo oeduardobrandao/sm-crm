@@ -12,7 +12,9 @@ vi.mock('../src/shareCard', async (orig) => ({
   })),
 }));
 
-import { RewindPlayer } from '../src/RewindPlayer';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { RewindPlayer, pinScroll } from '../src/RewindPlayer';
 
 const cl = cliente as RewindSnapshot;
 const ws = workspace as RewindSnapshot;
@@ -94,6 +96,78 @@ describe('RewindPlayer', () => {
     expect(screen.queryByRole('button', { name: 'Salvar na galeria' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ver de novo' }));
     expect(slideId()).toBe('intro');
+  });
+
+  // Regression (prod, desktop Chrome): opening the share sheet focused its first button while
+  // the sheet was still sliding in from below the root, the browser scrolled the overflow-hidden
+  // root to reveal it, and every slide stayed shifted with the art blown up behind it.
+  it('never scrolls the root when the share sheet takes focus', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    render(
+      <RewindPlayer
+        snapshot={cl}
+        viewer="client"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+        initialIndex={99}
+      />,
+    );
+    focus.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Compartilhar' }));
+    const sheetButton = screen.getByRole('button', { name: /Compartilhar imagem|Preparando/ });
+    const call = focus.mock.instances.findIndex((el) => el === sheetButton);
+    expect(call).toBeGreaterThanOrEqual(0);
+    expect(focus.mock.calls[call][0]).toEqual({ preventScroll: true });
+    // Every focus the player makes inside itself skips scrolling.
+    const root = document.querySelector('.rw-root')!;
+    focus.mock.instances.forEach((el, k) => {
+      if (root.contains(el as unknown as Node)) {
+        expect(focus.mock.calls[k][0]).toEqual({ preventScroll: true });
+      }
+    });
+    focus.mockRestore();
+  });
+
+  it('snaps any scroll of the root back to the top (browsers without overflow: clip)', () => {
+    const el = document.createElement('div');
+    let top = 519;
+    let left = 12;
+    Object.defineProperty(el, 'scrollTop', { get: () => top, set: (v: number) => (top = v) });
+    Object.defineProperty(el, 'scrollLeft', { get: () => left, set: (v: number) => (left = v) });
+    pinScroll({ currentTarget: el });
+    expect([top, left]).toEqual([0, 0]);
+  });
+
+  it('clips the root so script cannot scroll it', () => {
+    const css = readFileSync(resolve(__dirname, '../src/rewind.css'), 'utf8');
+    const rootRule = /\.rw-root \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rootRule).toMatch(/overflow:\s*clip;/);
+  });
+
+  it('shows the subject logo in the header, CORS-safe, and the initials if it fails', async () => {
+    const logo = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const snap = { ...ws, subject: { ...ws.subject, logo_url: logo } } as RewindSnapshot;
+    const { renderShareCard } = await import('../src/shareCard');
+    render(
+      <RewindPlayer
+        snapshot={snap}
+        viewer="owner"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+        initialIndex={99}
+      />,
+    );
+    const img = document.querySelector<HTMLImageElement>('.rw-avatar img')!;
+    expect(img.getAttribute('src')).toBe(logo);
+    expect(img.getAttribute('crossorigin')).toBe('anonymous');
+    // The share card is asked to draw the same logo.
+    await act(async () => {});
+    expect(vi.mocked(renderShareCard).mock.calls.at(-1)?.[0].logoUrl).toBe(logo);
+    fireEvent.error(img);
+    expect(document.querySelector('.rw-avatar img')).toBeNull();
+    expect(document.querySelector('.rw-avatar')?.textContent).toBe('EA');
   });
 
   it('inline mode renders in place, without a close button or a scroll lock', () => {

@@ -1,6 +1,7 @@
 // Turns a RewindSnapshot into the ordered list of slides to play, every string already translated
 // and formatted. Pure: no DOM, no React. The skip rules are the spec's ("Skip rules"), with the
 // thresholds in constants.ts.
+import { safeLogoUrl } from './logo';
 import { NAME_MAX_CHARS, REWIND_THRESHOLDS as T } from './constants';
 import {
   capitalize,
@@ -924,7 +925,7 @@ export function buildSlides(snapshot: RewindSnapshot, opts: BuildOptions): Slide
 export function buildHeader(
   snapshot: RewindSnapshot,
   lang: RewindLang,
-): { owner: string; byline: string; initials: string } {
+): { owner: string; byline: string; initials: string; logo: string | null } {
   const agency = snapshot.subject.agency_name;
   const byline =
     snapshot.scope === 'workspace'
@@ -936,7 +937,12 @@ export function buildHeader(
     .slice(0, 2)
     .join('')
     .toLocaleUpperCase();
-  return { owner: clip(snapshot.subject.name, 36), byline, initials };
+  return {
+    owner: clip(snapshot.subject.name, 36),
+    byline,
+    initials,
+    logo: safeLogoUrl(snapshot.subject.logo_url),
+  };
 }
 
 /** Every slide id this scope can show, in order (the CRM review screen lists them). */

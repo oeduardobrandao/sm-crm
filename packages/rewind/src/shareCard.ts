@@ -5,6 +5,7 @@
 import { DISPLAY_STACK } from './fonts';
 import { rt, type RewindLang } from './i18n';
 import type { Stat, SummarySlide } from './slides';
+import { loadLogoImage } from './logo';
 import { HOLO_STOPS, INK, type Theme } from './theme';
 
 export const SHARE_W = 1080;
@@ -20,6 +21,8 @@ export interface ShareCardInput {
   lang: RewindLang;
   year: number;
   ownerName: string;
+  /** The subject's logo (https, from safeLogoUrl). Drawn only when it loads CORS-safe. */
+  logoUrl?: string | null;
 }
 
 export { shareFilename } from './filename';
@@ -182,6 +185,58 @@ function drawStats(
 export async function renderShareCard(
   input: ShareCardInput,
 ): Promise<{ blob: Blob; dataUrl: string }> {
+  const logo = input.logoUrl ? await loadLogoImage(input.logoUrl) : null;
+  try {
+    return await drawShareCard(input, logo);
+  } catch (err) {
+    // A logo that loaded but still tainted the canvas (export refused): the card without it.
+    if (logo) return drawShareCard(input, null);
+    throw err;
+  }
+}
+
+/** The logo in a ring, as in the player's header: a circle of `d` px at (x, y), top left. */
+function drawLogo(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  d: number,
+  t: Theme,
+) {
+  const r = d / 2;
+  const cx = x + r;
+  const cy = y + r;
+  ctx.save();
+  const ringGrad = ctx.createLinearGradient(x, y, x + d, y + d);
+  ringGrad.addColorStop(0, t.g1);
+  ringGrad.addColorStop(0.5, t.g2);
+  ringGrad.addColorStop(1, t.g3);
+  ctx.shadowColor = t.g2;
+  ctx.shadowBlur = 18 * K;
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const inner = r - 3 * K;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, inner, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.clip();
+  // object-fit: cover
+  const s = Math.max((inner * 2) / img.naturalWidth, (inner * 2) / img.naturalHeight);
+  const w = img.naturalWidth * s;
+  const h = img.naturalHeight * s;
+  ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
+
+async function drawShareCard(
+  input: ShareCardInput,
+  logo: HTMLImageElement | null,
+): Promise<{ blob: Blob; dataUrl: string }> {
   const { slide, theme: t, lang, year, ownerName } = input;
   const canvas = document.createElement('canvas');
   canvas.width = SHARE_W;
@@ -202,9 +257,16 @@ export async function renderShareCard(
   ctx.textAlign = 'left';
 
   // Header: who, and the year in display type with a soft glow.
+  // With a logo, a 36px ring (the player's header avatar) before the name.
+  let nameX = MARGIN;
+  if (logo) {
+    const d = 36 * K;
+    drawLogo(ctx, logo, MARGIN, 120 * K - 5 * K - d / 2, d, t);
+    nameX = MARGIN + d + 10 * K;
+  }
   ctx.fillStyle = t.fg;
   ctx.font = `700 ${15 * K}px ${BODY_STACK}`;
-  ctx.fillText(ownerName, MARGIN, 120 * K, SHARE_W - MARGIN * 2);
+  ctx.fillText(ownerName, nameX, 120 * K, SHARE_W - MARGIN - nameX);
   ctx.save();
   ctx.shadowColor = t.g2;
   ctx.shadowBlur = 40 * K;

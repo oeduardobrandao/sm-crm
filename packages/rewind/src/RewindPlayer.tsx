@@ -126,6 +126,30 @@ export function RewindPlayer(props: RewindPlayerProps) {
   return createPortal(<PlayerBody {...props} />, document.body);
 }
 
+/** The subject's logo in the header ring, or the initials when there is none or it fails. */
+function HeaderAvatar({ logo, initials }: { logo: string | null; initials: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logo && failed !== logo) {
+    return (
+      <span className="rw-avatar-logo">
+        <img src={logo} alt="" crossOrigin="anonymous" onError={() => setFailed(logo)} />
+      </span>
+    );
+  }
+  return <span className="rw-d">{initials}</span>;
+}
+
+/**
+ * The root and the frame never scroll: the art reaches far past the stage, so any scroll offset
+ * (a focus pulling an element into view, a keyboard scroll) shows it blown up and pushes the slide
+ * off screen. `overflow: clip` forbids it where supported; this snaps it back elsewhere.
+ */
+export function pinScroll(e: { currentTarget: HTMLElement }) {
+  const el = e.currentTarget;
+  if (el.scrollTop !== 0) el.scrollTop = 0;
+  if (el.scrollLeft !== 0) el.scrollLeft = 0;
+}
+
 function PlayerBody({
   snapshot,
   hiddenSlides,
@@ -179,7 +203,7 @@ function PlayerBody({
   useEffect(() => {
     if (inline) return;
     const opener = document.activeElement as HTMLElement | null;
-    rootRef.current?.focus();
+    rootRef.current?.focus({ preventScroll: true });
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -192,7 +216,11 @@ function PlayerBody({
   const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => setSheetOpen(false), [i]);
   useEffect(() => {
-    if (sheetOpen) sheetRef.current?.querySelector<HTMLElement>('button')?.focus();
+    // preventScroll: the sheet is still sliding in from below the root's box, and a plain focus
+    // scrolls the root (overflow hidden is still scrollable by script) to bring the button into
+    // view, leaving every slide shifted and the art blown up behind it.
+    if (sheetOpen)
+      sheetRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }, [sheetOpen]);
 
   const next = useCallback(() => setIndex((k) => Math.min(Math.min(k, n - 1) + 1, n - 1)), [n]);
@@ -242,6 +270,7 @@ function PlayerBody({
           lang,
           year: snapshot.year,
           ownerName: header.owner,
+          logoUrl: header.logo,
         });
         if (alive) {
           setShare({
@@ -310,6 +339,7 @@ function PlayerBody({
       tabIndex={-1}
       lang={lang === 'en' ? 'en' : 'pt-BR'}
       data-rewind-slide={slide.id}
+      onScroll={pinScroll}
     >
       <div ref={frameRef} className="rw-frame">
         <div
@@ -348,7 +378,7 @@ function PlayerBody({
 
           <div className="rw-header">
             <div className="rw-avatar" aria-hidden="true">
-              <span className="rw-d">{header.initials}</span>
+              <HeaderAvatar logo={header.logo} initials={header.initials} />
             </div>
             <div className="rw-who">
               <span>{header.owner}</span>

@@ -7,7 +7,10 @@
   position: fixed;
   inset: 0;
   z-index: 9500;
+  /* clip, not just hidden: a hidden box can still be scrolled by script (a focus pulling the
+     share sheet's button into view did it), which shows the art far past the stage. */
   overflow: hidden;
+  overflow: clip;
   background: var(--rw-bg);
   color: var(--rw-fg);
   font-family:
@@ -207,6 +210,18 @@
   justify-content: center;
   font-size: 10px;
   text-shadow: none;
+}
+
+.rw-avatar > .rw-avatar-logo {
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.rw-avatar-logo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .rw-who {
