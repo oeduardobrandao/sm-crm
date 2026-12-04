@@ -22,6 +22,7 @@ export interface RewindSnapshot {
     agency_name?: string;        // cliente scope only
     brand_color?: string | null; // workspaces.brand_color, hex
     logo_url?: string | null;
+    agency_logo_url?: string | null; // cliente scope only: workspaces.logo_url
   };
   posts: {                               // always present; total < 12 never produces a rewind
     total: number;

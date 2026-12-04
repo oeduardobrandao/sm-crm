@@ -6,6 +6,7 @@ import { DISPLAY_STACK } from './fonts';
 import { rt, type RewindLang } from './i18n';
 import type { Stat, SummarySlide } from './slides';
 import { loadLogoImage } from './logo';
+import { MESAAS_LOGO } from './mesaasLogoGeometry';
 import { HOLO_STOPS, INK, type Theme } from './theme';
 
 export const SHARE_W = 1080;
@@ -185,14 +186,50 @@ function drawStats(
 export async function renderShareCard(
   input: ShareCardInput,
 ): Promise<{ blob: Blob; dataUrl: string }> {
-  const logo = input.logoUrl ? await loadLogoImage(input.logoUrl) : null;
+  const [logo, agencyLogo] = await Promise.all([
+    input.logoUrl ? loadLogoImage(input.logoUrl) : null,
+    input.slide.agencyLogo ? loadLogoImage(input.slide.agencyLogo) : null,
+  ]);
   try {
-    return await drawShareCard(input, logo);
+    return await drawShareCard(input, logo, agencyLogo);
   } catch (err) {
-    // A logo that loaded but still tainted the canvas (export refused): the card without it.
-    if (logo) return drawShareCard(input, null);
+    // A logo that loaded but still tainted the canvas (export refused): the card without logos.
+    if (logo || agencyLogo) return drawShareCard(input, null, null);
     throw err;
   }
+}
+
+/** The Mesaas logo in the current fill style, `h` px tall, its top left at (x, y). */
+function drawMesaasLogo(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
+  const s = h / MESAAS_LOGO.height;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  for (const d of MESAAS_LOGO.paths) ctx.fill(new Path2D(d));
+  for (const r of MESAAS_LOGO.rects) ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+/** A plain round logo of `d` px at (x, y), top left, on white (the agency credit's mark). */
+function drawRoundLogo(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  d: number,
+) {
+  const r = d / 2;
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.clip();
+  const s = Math.max(d / img.naturalWidth, d / img.naturalHeight);
+  const w = img.naturalWidth * s;
+  const h = img.naturalHeight * s;
+  ctx.drawImage(img, x + r - w / 2, y + r - h / 2, w, h);
+  ctx.restore();
 }
 
 /** The logo in a ring, as in the player's header: a circle of `d` px at (x, y), top left. */
@@ -236,6 +273,7 @@ function drawLogo(
 async function drawShareCard(
   input: ShareCardInput,
   logo: HTMLImageElement | null,
+  agencyLogo: HTMLImageElement | null,
 ): Promise<{ blob: Blob; dataUrl: string }> {
   const { slide, theme: t, lang, year, ownerName } = input;
   const canvas = document.createElement('canvas');
@@ -317,7 +355,13 @@ async function drawShareCard(
     ctx.lineTo(cardX + cardW - pad, y + 6 * K);
     ctx.stroke();
     ctx.font = `600 ${11 * K}px ${BODY_STACK}`;
-    ctx.fillText(slide.foot, cardX + pad, y + 28 * K, innerW);
+    let footX = cardX + pad;
+    if (agencyLogo) {
+      const d = 14 * K;
+      drawRoundLogo(ctx, agencyLogo, footX, y + 28 * K - 11 * K, d);
+      footX += d + 5 * K;
+    }
+    ctx.fillText(slide.foot, footX, y + 28 * K, innerW - (footX - cardX - pad));
   }
 
   // The vertical year mark on the card's edge.
@@ -328,15 +372,23 @@ async function drawShareCard(
   ctx.fillText(`REWIND ${year}`, 0, 0);
   ctx.restore();
 
-  // One watermark, bottom centre.
+  // One watermark, bottom centre: the lead in text and the Mesaas logo, all white, quiet.
   ctx.save();
   ctx.globalAlpha = 0.55;
-  ctx.fillStyle = t.fg;
-  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
   ctx.font = `600 ${11 * K}px ${BODY_STACK}`;
   if ('letterSpacing' in ctx)
     (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * 11 * K}px`;
-  ctx.fillText(rt(lang, 'player.watermark'), SHARE_W / 2, SHARE_H - 64 * K);
+  const lead = rt(lang, 'player.watermarkLead');
+  const leadW = ctx.measureText(lead).width;
+  const logoH = 10 * K;
+  const logoW = (logoH * MESAAS_LOGO.width) / MESAAS_LOGO.height;
+  const gap = 5 * K;
+  const base = SHARE_H - 64 * K;
+  const x0 = (SHARE_W - (leadW + gap + logoW)) / 2;
+  ctx.fillText(lead, x0, base);
+  drawMesaasLogo(ctx, x0 + leadW + gap, base - logoH * 0.95, logoH);
   ctx.restore();
 
   // The data URL is taken now, synchronously, so a host can hand it to the Mesaas Hub shell inside

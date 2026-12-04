@@ -17,6 +17,7 @@ import type {
   MemberRow,
   PostRow,
   StatusEventRow,
+  StepOwnerRow,
   TaskRow,
   TikTokVideoRow,
   WorkspaceInput,
@@ -66,7 +67,7 @@ async function loadPosts(db: Db, s: Subject, w: LoadWindow): Promise<PostRow[]> 
   const from = yearFromIso(w.year);
   return await drain<PostRow>(() => {
     let q = db.from("workflow_posts")
-      .select("id, tipo, status, published_at, scheduled_at, cliente_id, responsavel_id")
+      .select("id, tipo, status, published_at, scheduled_at, cliente_id, responsavel_id, workflow_id")
       .eq("conta_id", s.contaId)
       .eq("status", "postado")
       .gte("published_at", from);
@@ -273,17 +274,35 @@ export async function loadClienteInput(db: Db, contaId: string, clienteId: numbe
       .maybeSingle(),
   );
   if (!cliente) throw new Error("rewind load: cliente not found");
-  const ws = await single<{ name: string; brand_color: string | null }>(
-    db.from("workspaces").select("name, brand_color").eq("id", contaId).maybeSingle(),
+  const ws = await single<{ name: string; brand_color: string | null; logo_url: string | null }>(
+    db.from("workspaces").select("name, brand_color, logo_url").eq("id", contaId).maybeSingle(),
   );
   const s = { contaId, clienteId };
   const [common, gbp] = await Promise.all([loadCommon(db, s, w, cliente.created_at), loadGbp(db, contaId, clienteId, w)]);
   return {
     ...common,
     cliente: { nome: cliente.nome, sigla: cliente.sigla, foto_url: cliente.foto_url },
-    agency: { name: ws?.name ?? "", brand_color: ws?.brand_color ?? null },
+    agency: { name: ws?.name ?? "", brand_color: ws?.brand_color ?? null, logo_url: ws?.logo_url ?? null },
     gbp,
   };
+}
+
+/** The step owners of the workflows the year's posts belong to (team screen: posts worked on).
+ * workflow_etapas has no conta_id, so the tenant filter goes through workflows. */
+async function loadStepOwners(db: Db, contaId: string, posts: PostRow[]): Promise<StepOwnerRow[]> {
+  const ids = [...new Set(posts.map((p) => p.workflow_id).filter((id): id is number => id != null))].sort(
+    (a, b) => a - b,
+  );
+  return await perChunk(ids, (part) =>
+    drain<StepOwnerRow>(() =>
+      db.from("workflow_etapas")
+        .select("id, workflow_id, responsavel_id, workflows!inner(conta_id)")
+        .eq("workflows.conta_id", contaId)
+        .in("workflow_id", part)
+        .not("responsavel_id", "is", null)
+        .order("id", { ascending: true })
+    )
+  );
 }
 
 export async function loadWorkspaceInput(db: Db, contaId: string, w: LoadWindow): Promise<WorkspaceInput> {
@@ -302,11 +321,13 @@ export async function loadWorkspaceInput(db: Db, contaId: string, w: LoadWindow)
         .gte("concluida_em", yearFromIso(w.year)).order("id", { ascending: true })
     ),
   ]);
+  const stepOwners = await loadStepOwners(db, contaId, common.posts);
   return {
     ...common,
     workspace: { name: ws.name, brand_color: ws.brand_color, logo_url: ws.logo_url },
     clientes,
     members,
     tasks,
+    stepOwners,
   };
 }

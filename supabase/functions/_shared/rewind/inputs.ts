@@ -10,6 +10,14 @@ export interface PostRow {
   scheduled_at: string | null;
   cliente_id: number;
   responsavel_id: number | null;
+  /** null for a post outside any workflow (post avulso). */
+  workflow_id?: number | null;
+}
+
+/** A step owner of a workflow (`workflow_etapas.responsavel_id`): credited on the team screen. */
+export interface StepOwnerRow {
+  workflow_id: number;
+  responsavel_id: number;
 }
 
 export interface IgMediaRow {
@@ -129,7 +137,7 @@ export interface CommonInput {
 
 export interface ClienteInput extends CommonInput {
   cliente: { nome: string; sigla: string | null; foto_url: string | null };
-  agency: { name: string; brand_color: string | null };
+  agency: { name: string; brand_color: string | null; logo_url: string | null };
   gbp: { metrics: GbpMetricRow[]; ratings: GbpRatingRow[]; reviews: GbpReviewRow[] };
 }
 
@@ -138,4 +146,6 @@ export interface WorkspaceInput extends CommonInput {
   clientes: ClienteRow[];
   members: MemberRow[];
   tasks: TaskRow[];
+  /** Step owners of the workflows of the counted posts (workspace scope only). */
+  stepOwners: StepOwnerRow[];
 }

@@ -48,11 +48,15 @@ describe('RewindPlayer', () => {
   it('shows exactly one watermark on every screen', () => {
     render(<RewindPlayer snapshot={ws} viewer="owner" lang="en" onClose={() => {}} />);
     for (let k = 0; k < 13; k++) {
-      const marks = [...document.querySelectorAll('.rw-root *')].filter(
+      const marks = document.querySelectorAll('.rw-watermark');
+      expect(marks).toHaveLength(1);
+      expect(marks[0].textContent).toBe('made with');
+      expect(marks[0].querySelectorAll('svg.rw-watermark-logo')).toHaveLength(1);
+      // The name is the logo's wordmark, never repeated as text anywhere on the screen.
+      const named = [...document.querySelectorAll('.rw-root *')].filter(
         (el) => el.children.length === 0 && /mesaas/i.test(el.textContent ?? ''),
       );
-      expect(marks).toHaveLength(1);
-      expect(marks[0].textContent).toBe('made with mesaas');
+      expect(named).toHaveLength(0);
       fireEvent.keyDown(document, { key: 'ArrowRight' });
     }
     expect(slideId()).toBe('summary');
@@ -168,6 +172,48 @@ describe('RewindPlayer', () => {
     fireEvent.error(img);
     expect(document.querySelector('.rw-avatar img')).toBeNull();
     expect(document.querySelector('.rw-avatar')?.textContent).toBe('EA');
+  });
+
+  it('puts the agency logo next to every agency credit of a client rewind', () => {
+    const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const snap = { ...cl, subject: { ...cl.subject, agency_logo_url: url } } as RewindSnapshot;
+    render(<RewindPlayer snapshot={snap} viewer="client" lang="pt" onClose={() => {}} />);
+    // Header byline and the intro's "Preparado por" line; the client keeps its own avatar.
+    const marks = () => [...document.querySelectorAll<HTMLImageElement>('.rw-agency-logo')];
+    expect(marks().map((m) => m.closest('.rw-who, .rw-body')?.className)).toEqual([
+      'rw-who',
+      'rw-body',
+    ]);
+    for (const m of marks()) {
+      expect(m.getAttribute('src')).toBe(url);
+      expect(m.getAttribute('crossorigin')).toBe('anonymous');
+    }
+    expect(document.querySelector('.rw-avatar img')).toBeNull();
+    fireEvent.error(marks()[0]);
+    expect(document.querySelector('.rw-who .rw-agency-logo')).toBeNull();
+    expect(document.querySelector('.rw-who')?.textContent).toContain('por Estúdio Aurora');
+    // Only one watermark.
+    expect(document.querySelectorAll('.rw-watermark')).toHaveLength(1);
+  });
+
+  it('puts the agency logo in the summary footer and hands it to the share card', async () => {
+    const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const snap = { ...cl, subject: { ...cl.subject, agency_logo_url: url } } as RewindSnapshot;
+    const { renderShareCard } = await import('../src/shareCard');
+    render(
+      <RewindPlayer
+        snapshot={snap}
+        viewer="client"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+        initialIndex={99}
+      />,
+    );
+    await act(async () => {});
+    const foot = document.querySelector('.rw-summary-foot')!;
+    expect(foot.querySelector('.rw-agency-logo')?.getAttribute('src')).toBe(url);
+    expect(vi.mocked(renderShareCard).mock.calls.at(-1)?.[0].slide.agencyLogo).toBe(url);
   });
 
   it('inline mode renders in place, without a close button or a scroll lock', () => {

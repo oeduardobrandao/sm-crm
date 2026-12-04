@@ -12,6 +12,7 @@ import type {
   Horizons,
   IgMediaRow,
   MemberRow,
+  StepOwnerRow,
   PostRow,
   StatusEventRow,
   TaskRow,
@@ -471,17 +472,34 @@ export function approvalsBlock(
 
 // ---- workspace only ------------------------------------------------------------------------
 
+/** Posts worked on: a counted post credits its own responsavel and every member who owns a step
+ * of its workflow, each at most once per post (totals overlap across members by design). A post
+ * outside any workflow credits its responsavel only. Only members of the workspace count. */
 export function teamBlock(
   counted: CountedPost[],
   members: MemberRow[],
   tasks: TaskRow[],
   w: Window,
+  stepOwners: StepOwnerRow[] = [],
 ): NonNullable<RewindSnapshot["team"]> | null {
   const names = new Map(members.map((m) => [Number(m.id), m.nome]));
+  const ownersByWorkflow = new Map<number, Set<number>>();
+  for (const s of stepOwners) {
+    if (s.responsavel_id == null || s.workflow_id == null) continue;
+    const set = ownersByWorkflow.get(Number(s.workflow_id)) ?? new Set<number>();
+    set.add(Number(s.responsavel_id));
+    ownersByWorkflow.set(Number(s.workflow_id), set);
+  }
   const posts = new Map<number, number>();
   for (const p of counted) {
-    const id = p.row.responsavel_id;
-    if (id != null && names.has(Number(id))) posts.set(Number(id), (posts.get(Number(id)) ?? 0) + 1);
+    const credited = new Set<number>();
+    if (p.row.responsavel_id != null) credited.add(Number(p.row.responsavel_id));
+    if (p.row.workflow_id != null) {
+      for (const id of ownersByWorkflow.get(Number(p.row.workflow_id)) ?? []) credited.add(id);
+    }
+    for (const id of credited) {
+      if (names.has(id)) posts.set(id, (posts.get(id) ?? 0) + 1);
+    }
   }
   const onTime = new Map<number, { ok: number; n: number }>();
   for (const t of tasks) {

@@ -50,7 +50,7 @@ export function computeWorkspaceSnapshot(input: WorkspaceInput): RewindSnapshot 
     top_post: topPostBlock(ig, views?.avg_per_post, (id) => names.get(Number(id))),
     approvals,
     clients_growth: clientsGrowthBlock(input.followers, input.clientes, w),
-    team: teamBlock(counted, input.members, input.tasks, w),
+    team: teamBlock(counted, input.members, input.tasks, w, input.stepOwners),
     portfolio: portfolioBlock(input.clientes, w),
     persona: workspacePersona({
       total: posts.total,

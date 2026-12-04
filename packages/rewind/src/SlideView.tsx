@@ -1,3 +1,4 @@
+import { AgencyLogo } from './AgencyLogo';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { bigFontSize } from './sizing';
 import type { Slide } from './slides';
@@ -11,18 +12,26 @@ function YearMark({ year }: { year: number }) {
   );
 }
 
+/**
+ * The post's media, whole: the image keeps its own aspect ratio (Instagram's 1.91:1 to 9:16, or
+ * anything else) inside the card's width and the height the slide can spare, never cropped. Until
+ * it loads (and with no image or a broken one) a placeholder box holds the space.
+ */
 function Thumb({ url, tipo }: { url?: string; tipo: string }) {
-  const [broken, setBroken] = useState(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'broken'>('loading');
+  const showImg = Boolean(url) && state !== 'broken';
+  const ready = showImg && state === 'ready';
   return (
-    <div className="rw-thumb">
-      {url && !broken ? (
+    <div className={ready ? 'rw-thumb rw-thumb--media' : 'rw-thumb rw-thumb--empty'}>
+      {showImg ? (
         <img
           src={url}
           alt=""
           referrerPolicy="no-referrer"
           loading="eager"
           decoding="async"
-          onError={() => setBroken(true)}
+          onLoad={() => setState('ready')}
+          onError={() => setState('broken')}
         />
       ) : null}
       <span className="rw-chip">{tipo}</span>
@@ -49,7 +58,10 @@ export function SlideView({
             {slide.big}
           </h1>
           <p className="rw-d rw-intro-title">{slide.title}</p>
-          <p className="rw-body">{slide.body}</p>
+          <p className="rw-body">
+            {slide.agencyLogo ? <AgencyLogo src={slide.agencyLogo} /> : null}
+            {slide.body}
+          </p>
         </div>
       );
     case 'number':
@@ -153,7 +165,12 @@ export function SlideView({
                 </div>
               ))}
             </div>
-            {slide.foot ? <div className="rw-summary-foot">{slide.foot}</div> : null}
+            {slide.foot ? (
+              <div className="rw-summary-foot">
+                {slide.agencyLogo ? <AgencyLogo src={slide.agencyLogo} /> : null}
+                {slide.foot}
+              </div>
+            ) : null}
           </div>
           {actions}
         </div>

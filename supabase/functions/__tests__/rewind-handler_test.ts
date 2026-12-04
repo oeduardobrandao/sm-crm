@@ -45,7 +45,7 @@ function common(n: number) {
 const clienteInput = (n = 20): ClienteInput => ({
   ...common(n),
   cliente: { nome: "Clínica", sigla: "CL", foto_url: null },
-  agency: { name: "Aurora", brand_color: null },
+  agency: { name: "Aurora", brand_color: null, logo_url: null },
   gbp: { metrics: [], ratings: [], reviews: [] },
 });
 const workspaceInput = (n = 20): WorkspaceInput => ({
@@ -54,6 +54,7 @@ const workspaceInput = (n = 20): WorkspaceInput => ({
   clientes: [{ id: 5, nome: "Clínica", status: "ativo", created_at: "2025-01-01T12:00:00Z" }],
   members: [{ id: 1, nome: "Marina" }, { id: 2, nome: "Rafa" }],
   tasks: [],
+  stepOwners: [],
 });
 
 const workspaceSnapshot = {

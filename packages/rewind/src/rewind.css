@@ -224,6 +224,17 @@
   display: block;
 }
 
+.rw-agency-logo {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ffffff;
+  vertical-align: -3px;
+}
+
 .rw-who {
   display: flex;
   flex-direction: column;
@@ -314,12 +325,25 @@
   left: 28px;
   right: 28px;
   bottom: 20px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #ffffff;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
+  line-height: 1;
   opacity: 0.55;
   z-index: 4;
+}
+
+/* The logo is one tone (white), about the height of the lead's capitals. */
+.rw-watermark-logo {
+  display: block;
+  height: 9px;
+  width: auto;
+  flex: none;
 }
 
 .rw-sr {
@@ -339,6 +363,9 @@
   bottom: 76px;
   left: 28px;
   right: 28px;
+  /* Its size never depends on the content (absolutely placed), so it can be a size container:
+     the top post's media reads its height in cqh. */
+  container-type: size;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -543,6 +570,11 @@
 }
 
 .rw-top-card {
+  /* The tallest the media may be: what the content box (container units) leaves after the title,
+     caption, numbers and the line below, so the slide fits at every player size. 250px where
+     container units are missing (enough room at the smallest stage). */
+  --rw-thumb-max: 250px;
+  --rw-thumb-max: clamp(140px, calc(100cqh - 300px), 460px);
   /* Inset so the -2deg rotation keeps its corners inside the side margins. */
   margin: 0 8px;
   border-radius: 14px;
@@ -556,21 +588,43 @@
 
 .rw-thumb {
   position: relative;
-  height: 200px;
   border-radius: 8px;
   overflow: hidden;
   background: radial-gradient(circle at 28% 30%, var(--rw-g1), var(--rw-g2) 46%, #12151a 100%);
-  display: flex;
-  align-items: flex-end;
-  padding: 12px;
 }
 
-.rw-thumb > img {
+/* No image yet (loading), none at all, or a broken one: the gradient box of the prototype. */
+.rw-thumb--empty {
+  height: 200px;
+  max-height: var(--rw-thumb-max);
+}
+
+.rw-thumb--empty > img {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  opacity: 0;
+}
+
+/* The loaded image, whole: in normal flow it keeps its own aspect ratio inside both limits, and
+   the box (centred in the card) shrink-wraps it. No object-fit cover anywhere: nothing is cut. */
+.rw-thumb--media {
+  align-self: center;
+  max-width: 100%;
+  background: #12151a;
+}
+
+.rw-thumb--media > img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: var(--rw-thumb-max);
+}
+
+.rw-thumb > .rw-chip {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
 }
 
 .rw-chip {

@@ -1,6 +1,7 @@
 {
   "player": {
     "watermark": "made with mesaas",
+    "watermarkLead": "made with",
     "previous": "Previous",
     "next": "Next",
     "close": "Close",
@@ -97,7 +98,7 @@
       "title": "Who made it happen.",
       "posts": "{{count}} posts",
       "posts_one": "1 post",
-      "body": "Posts published per owner.",
+      "body": "Posts each person worked on.",
       "onTime": "{{name}} also closed {{pct}}% of tasks on time."
     },
     "portfolio": {
