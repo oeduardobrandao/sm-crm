@@ -1,7 +1,8 @@
 // /rewind/cliente/:id: the agency generates a client's rewind, watches it as the client will,
 // turns screens off, then sends it to the client's Hub ("Enviar ao cliente") or takes it back.
+// With no rewind for the client yet, opening the page generates it, once per visit.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -62,7 +63,6 @@ function Review({ clienteId }: { clienteId: number }) {
     enabled: Boolean(current),
     retry: false,
   });
-  const data = row.data;
 
   const hubToken = useQuery({
     queryKey: ['hub-token', clienteId],
@@ -99,6 +99,19 @@ function Review({ clienteId }: { clienteId: number }) {
       void queryClient.invalidateQueries({ queryKey: REWIND_LIST_KEY });
     },
   });
+  // Until the refreshed list names the new row, the generated one is what there is.
+  const data = row.data ?? (generate.data?.cliente_id === clienteId ? generate.data : undefined);
+
+  // No rewind for this client yet: generate it by itself, once per visit, and only for someone
+  // who can open the client (its row loaded). The ref survives the StrictMode double effect and
+  // keeps a failure from firing again (only "Tentar de novo" does).
+  const autoStarted = useRef(false);
+  const missing = list.isSuccess && cliente.isSuccess && Boolean(cliente.data) && !current;
+  useEffect(() => {
+    if (!missing || autoStarted.current) return;
+    autoStarted.current = true;
+    generate.mutate();
+  }, [missing, generate]);
 
   const hide = useMutation({
     mutationFn: (hidden: string[]) => setRewindHiddenSlides(data!.id, hidden),
@@ -238,15 +251,26 @@ function Review({ clienteId }: { clienteId: number }) {
       onBack={back}
     >
       {!data ? (
-        <>
+        generate.isError ? (
+          <>
+            <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
+            {genError === 'not_enough_data' || genError === 'rewind_not_open' ? null : (
+              <Button className="self-start" onClick={() => generate.mutate()}>
+                {t('crm.retry')}
+              </Button>
+            )}
+          </>
+        ) : generate.isIdle && !missing ? (
+          // Not generating for someone who cannot open the client: today's text, no button.
           <RewindPanelMessage>
             {t('crm.notGenerated', { year: current?.year ?? rewindYearNow() })}
           </RewindPanelMessage>
-          {generate.isError ? (
-            <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
-          ) : null}
-          {genError === 'not_enough_data' ? null : <div>{generateButton}</div>}
-        </>
+        ) : (
+          <div className="flex flex-col items-center gap-3 py-10" role="status" aria-live="polite">
+            <Spinner />
+            <span className="text-sm text-muted-foreground">{t('crm.generating')}</span>
+          </div>
+        )
       ) : (
         <div className="flex flex-col gap-7 md:flex-row md:items-start">
           <div className="flex flex-col items-center gap-2.5 md:sticky md:top-4">
