@@ -6,6 +6,7 @@ import { DISPLAY_STACK } from './fonts';
 import { rt, type RewindLang } from './i18n';
 import type { Stat, SummarySlide } from './slides';
 import { loadLogoImage } from './logo';
+import { MESAAS_LOGO } from './mesaasLogoGeometry';
 import { HOLO_STOPS, INK, type Theme } from './theme';
 
 export const SHARE_W = 1080;
@@ -198,6 +199,17 @@ export async function renderShareCard(
   }
 }
 
+/** The Mesaas logo in the current fill style, `h` px tall, its top left at (x, y). */
+function drawMesaasLogo(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
+  const s = h / MESAAS_LOGO.height;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  for (const d of MESAAS_LOGO.paths) ctx.fill(new Path2D(d));
+  for (const r of MESAAS_LOGO.rects) ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
 /** A plain round logo of `d` px at (x, y), top left, on white (the agency credit's mark). */
 function drawRoundLogo(
   ctx: CanvasRenderingContext2D,
@@ -360,15 +372,23 @@ async function drawShareCard(
   ctx.fillText(`REWIND ${year}`, 0, 0);
   ctx.restore();
 
-  // One watermark, bottom centre.
+  // One watermark, bottom centre: the lead in text and the Mesaas logo, all white, quiet.
   ctx.save();
   ctx.globalAlpha = 0.55;
-  ctx.fillStyle = t.fg;
-  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
   ctx.font = `600 ${11 * K}px ${BODY_STACK}`;
   if ('letterSpacing' in ctx)
     (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * 11 * K}px`;
-  ctx.fillText(rt(lang, 'player.watermark'), SHARE_W / 2, SHARE_H - 64 * K);
+  const lead = rt(lang, 'player.watermarkLead');
+  const leadW = ctx.measureText(lead).width;
+  const logoH = 10 * K;
+  const logoW = (logoH * MESAAS_LOGO.width) / MESAAS_LOGO.height;
+  const gap = 5 * K;
+  const base = SHARE_H - 64 * K;
+  const x0 = (SHARE_W - (leadW + gap + logoW)) / 2;
+  ctx.fillText(lead, x0, base);
+  drawMesaasLogo(ctx, x0 + leadW + gap, base - logoH * 0.95, logoH);
   ctx.restore();
 
   // The data URL is taken now, synchronously, so a host can hand it to the Mesaas Hub shell inside

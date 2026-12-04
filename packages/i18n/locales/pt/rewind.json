@@ -1,6 +1,7 @@
 {
   "player": {
     "watermark": "feito com mesaas",
+    "watermarkLead": "feito com",
     "previous": "Anterior",
     "next": "Próximo",
     "close": "Fechar",

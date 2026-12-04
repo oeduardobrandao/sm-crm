@@ -12,18 +12,26 @@ function YearMark({ year }: { year: number }) {
   );
 }
 
+/**
+ * The post's media, whole: the image keeps its own aspect ratio (Instagram's 1.91:1 to 9:16, or
+ * anything else) inside the card's width and the height the slide can spare, never cropped. Until
+ * it loads (and with no image or a broken one) a placeholder box holds the space.
+ */
 function Thumb({ url, tipo }: { url?: string; tipo: string }) {
-  const [broken, setBroken] = useState(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'broken'>('loading');
+  const showImg = Boolean(url) && state !== 'broken';
+  const ready = showImg && state === 'ready';
   return (
-    <div className="rw-thumb">
-      {url && !broken ? (
+    <div className={ready ? 'rw-thumb rw-thumb--media' : 'rw-thumb rw-thumb--empty'}>
+      {showImg ? (
         <img
           src={url}
           alt=""
           referrerPolicy="no-referrer"
           loading="eager"
           decoding="async"
-          onError={() => setBroken(true)}
+          onLoad={() => setState('ready')}
+          onError={() => setState('broken')}
         />
       ) : null}
       <span className="rw-chip">{tipo}</span>

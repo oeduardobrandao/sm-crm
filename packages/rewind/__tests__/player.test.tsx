@@ -48,11 +48,15 @@ describe('RewindPlayer', () => {
   it('shows exactly one watermark on every screen', () => {
     render(<RewindPlayer snapshot={ws} viewer="owner" lang="en" onClose={() => {}} />);
     for (let k = 0; k < 13; k++) {
-      const marks = [...document.querySelectorAll('.rw-root *')].filter(
+      const marks = document.querySelectorAll('.rw-watermark');
+      expect(marks).toHaveLength(1);
+      expect(marks[0].textContent).toBe('made with');
+      expect(marks[0].querySelectorAll('svg.rw-watermark-logo')).toHaveLength(1);
+      // The name is the logo's wordmark, never repeated as text anywhere on the screen.
+      const named = [...document.querySelectorAll('.rw-root *')].filter(
         (el) => el.children.length === 0 && /mesaas/i.test(el.textContent ?? ''),
       );
-      expect(marks).toHaveLength(1);
-      expect(marks[0].textContent).toBe('made with mesaas');
+      expect(named).toHaveLength(0);
       fireEvent.keyDown(document, { key: 'ArrowRight' });
     }
     expect(slideId()).toBe('summary');

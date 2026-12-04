@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 import { ensureDisplayFont } from './fonts';
 import { rt, type RewindLang } from './i18n';
 import { AgencyLogo } from './AgencyLogo';
+import { MesaasLogo } from './MesaasLogo';
 import { renderShareCard, shareFilename } from './shareCard';
 import { SlideView } from './SlideView';
 import { buildHeader, buildSlides, type RewindViewer, type SummarySlide } from './slides';
@@ -406,7 +407,8 @@ function PlayerBody({
           </div>
 
           <div className="rw-watermark" aria-hidden="true">
-            {rt(lang, 'player.watermark')}
+            <span>{rt(lang, 'player.watermarkLead')}</span>
+            <MesaasLogo className="rw-watermark-logo" />
           </div>
 
           <button
