@@ -59,6 +59,13 @@ describe('redirects', () => {
     expect(res.headers.get('location')).toBe('https://www.mesaas.com.br/precos?a=1');
   });
 
+  test('apex redirect carries HSTS (preload needs it on the apex)', async () => {
+    const res = await get('https://mesaas.com.br/');
+    expect(res.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000; includeSubDomains; preload',
+    );
+  });
+
   test('/en/ -> 308 /en, query kept', async () => {
     const res = await get(`${WWW}/en/?x=1`);
     expect(res.status).toBe(308);
@@ -104,6 +111,12 @@ describe('filesystem and rewrites', () => {
       expect(res.status, p).toBe(200);
       expect(await title(res), p).toBe('admin');
     }
+  });
+
+  test('a revalidating revisit of a 404 still gets the 404 page body', async () => {
+    const res = await get(`${WWW}/nao-existe`, { 'if-none-match': '"etag-1"' });
+    expect(res.status).toBe(404);
+    expect(await title(res)).toBe('404');
   });
 
   test('unknown path -> 404 status with the 404.html body', async () => {
@@ -174,6 +187,7 @@ describe('external proxy', () => {
     expect(res.headers.get('set-cookie')).toBe('g=1; Path=/; HttpOnly');
     expect(res.headers.get('strict-transport-security')).toContain('preload');
     // Filesystem first, as on Vercel: only misses reached ASSETS, never the rewrite target.
+    expect(assetCalls.length).toBeGreaterThan(0);
     expect(assetCalls.every((r) => new URL(r.url).pathname.startsWith('/oauth/'))).toBe(true);
   });
 });

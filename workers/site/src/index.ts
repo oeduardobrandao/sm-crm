@@ -94,7 +94,12 @@ async function route(request: Request, env: Env, url: URL): Promise<Routed> {
     if (served(res)) return { res: new Response(res.body, res), proxied: false };
   }
 
-  const notFound = await env.ASSETS.fetch(assetRequest(request, '/404.html'));
+  // No conditional or range headers: a 304 here would turn the 404 page into an empty body.
+  const notFound = await env.ASSETS.fetch(
+    new Request(new URL('/404.html', request.url), {
+      method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+    }),
+  );
   const res = new Response(notFound.body, { status: 404, headers: notFound.headers });
   return { res, proxied: false };
 }
@@ -103,10 +108,10 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.hostname === env.APEX_HOST) {
-      return new Response(null, {
-        status: 308,
-        headers: { location: `https://${env.CANONICAL_HOST}${url.pathname}${url.search}` },
-      });
+      // Rule headers too: HSTS preload is only honored when the apex itself sends it.
+      const headers = resolveHeaders(cfg, url.pathname);
+      headers.set('location', `https://${env.CANONICAL_HOST}${url.pathname}${url.search}`);
+      return new Response(null, { status: 308, headers });
     }
 
     const { res, proxied } = await route(request, env, url);
