@@ -17,7 +17,10 @@
     "shareBody": "Uma imagem no formato de Stories, pronta para postar.",
     "shareImage": "Compartilhar imagem",
     "saveImage": "Salvar na galeria",
-    "closeSheet": "Fechar"
+    "closeSheet": "Fechar",
+    "pause": "Pausar",
+    "play": "Continuar",
+    "more": "Mais opções"
   },
   "header": {
     "bylineWorkspace": "Rewind {{year}} da agência",
@@ -263,15 +266,7 @@
   },
   "summaryEyebrow": "{{name}} · Rewind {{year}}",
   "topBody": "Publicado {{weekday}} de {{month}}, às {{hour}}.",
-  "weekday": [
-    "domingo",
-    "segunda",
-    "terça",
-    "quarta",
-    "quinta",
-    "sexta",
-    "sábado"
-  ],
+  "weekday": ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"],
   "weekdayIn": [
     "num domingo",
     "numa segunda",
@@ -304,20 +299,7 @@
     "novembro",
     "dezembro"
   ],
-  "monthInitial": [
-    "J",
-    "F",
-    "M",
-    "A",
-    "M",
-    "J",
-    "J",
-    "A",
-    "S",
-    "O",
-    "N",
-    "D"
-  ],
+  "monthInitial": ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
   "share": {
     "filename": "rewind-{{year}}",
     "credit": "Preparado por {{agency}}"

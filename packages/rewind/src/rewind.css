@@ -171,8 +171,36 @@
   transition: background-color 0.3s;
 }
 
+.rw-progress > span {
+  position: relative;
+  overflow: hidden;
+}
+
 .rw-progress > span[data-on='true'] {
   background: var(--rw-fg);
+}
+
+/* The current screen's bar: full when nothing runs (inline, last screen, reduced motion), and
+   filling over the story time when the clock runs (paused with it). */
+.rw-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--rw-fg);
+  transform-origin: left;
+}
+
+.rw-progress > span[data-running='true'] > .rw-fill {
+  animation: rwFill var(--rw-story, 7s) linear both;
+}
+
+@keyframes rwFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 .rw-header {
@@ -257,8 +285,15 @@
   font-size: 11px;
 }
 
-.rw-tag {
+.rw-controls {
   margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rw-tag {
   flex: none;
   font-size: 11px;
   font-weight: 600;
@@ -268,9 +303,8 @@
   background: rgba(0, 0, 0, 0.45);
 }
 
-.rw-close {
+.rw-icon-btn {
   flex: none;
-  margin-left: auto;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -284,11 +318,7 @@
   padding: 0;
 }
 
-.rw-tag + .rw-close {
-  margin-left: 0;
-}
-
-.rw-close:focus-visible,
+.rw-icon-btn:focus-visible,
 .rw-tap:focus-visible,
 .rw-btn:focus-visible {
   outline: 2px solid var(--rw-fg);

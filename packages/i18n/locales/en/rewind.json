@@ -17,7 +17,10 @@
     "shareBody": "A Stories-sized image, ready to post.",
     "shareImage": "Share image",
     "saveImage": "Save to photos",
-    "closeSheet": "Close"
+    "closeSheet": "Close",
+    "pause": "Pause",
+    "play": "Play",
+    "more": "More options"
   },
   "header": {
     "bylineWorkspace": "The agency's Rewind {{year}}",
@@ -263,15 +266,7 @@
   },
   "summaryEyebrow": "{{name}} · Rewind {{year}}",
   "topBody": "Published {{weekday}} in {{month}}, at {{hour}}.",
-  "weekday": [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday"
-  ],
+  "weekday": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   "weekdayIn": [
     "on a Sunday",
     "on a Monday",
@@ -304,20 +299,7 @@
     "November",
     "December"
   ],
-  "monthInitial": [
-    "J",
-    "F",
-    "M",
-    "A",
-    "M",
-    "J",
-    "J",
-    "A",
-    "S",
-    "O",
-    "N",
-    "D"
-  ],
+  "monthInitial": ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
   "share": {
     "filename": "rewind-{{year}}",
     "credit": "Prepared by {{agency}}"

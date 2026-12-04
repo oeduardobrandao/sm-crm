@@ -24,6 +24,7 @@ import { renderShareCard, shareFilename } from './shareCard';
 import { SlideView } from './SlideView';
 import { buildHeader, buildSlides, type RewindViewer, type SummarySlide } from './slides';
 import { ART_LAYOUTS, HOLO, resolveThemes } from './theme';
+import { HOLD_MS, STORY_MS } from './constants';
 import type { RewindSnapshot } from './types';
 
 /** What the person chose on the last screen's share sheet. */
@@ -112,6 +113,82 @@ function CloseIcon() {
       />
     </svg>
   );
+}
+
+function PauseIcon({ paused }: { paused: boolean }) {
+  return paused ? (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" />
+    </svg>
+  ) : (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <rect x="6" y="4" width="4.2" height="16" rx="1.2" />
+      <rect x="13.8" y="4" width="4.2" height="16" rx="1.2" />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <circle cx="5" cy="12" r="2.1" />
+      <circle cx="12" cy="12" r="2.1" />
+      <circle cx="19" cy="12" r="2.1" />
+    </svg>
+  );
+}
+
+/**
+ * The story clock: calls `onDone` after `ms` of running time. Pausing banks what is left, and a
+ * new `resetKey` (another screen) starts the count again. One clock in JS: the progress bar's
+ * fill is only its picture (reduced motion turns every CSS animation off).
+ */
+function useStoryClock(run: boolean, resetKey: unknown, ms: number, onDone: () => void) {
+  const remaining = useRef(ms);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    remaining.current = ms;
+  }, [resetKey, ms]);
+  useEffect(() => {
+    if (!run) return;
+    const start = Date.now();
+    const t = setTimeout(
+      () => {
+        remaining.current = ms;
+        done.current();
+      },
+      Math.max(0, remaining.current),
+    );
+    return () => {
+      clearTimeout(t);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - start));
+    };
+  }, [run, resetKey, ms]);
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return reduced;
+}
+
+function useDocumentHidden(): boolean {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const on = () => setHidden(document.visibilityState === 'hidden');
+    on();
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return hidden;
 }
 
 type ShareState =
@@ -227,6 +304,51 @@ function PlayerBody({
 
   const next = useCallback(() => setIndex((k) => Math.min(Math.min(k, n - 1) + 1, n - 1)), [n]);
   const prev = useCallback(() => setIndex((k) => Math.max(Math.min(k, n - 1) - 1, 0)), [n]);
+
+  // Auto-advance, as in Instagram stories: full screen only (the review screen picks screens by
+  // hand), never past the last screen, and off under reduced motion (tap through as before).
+  // Paused while held, while the share sheet is open, while the tab is hidden, or by the button.
+  const reducedMotion = usePrefersReducedMotion();
+  const hidden = useDocumentHidden();
+  const [held, setHeld] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const autoplay = !inline && !reducedMotion && i < n - 1;
+  const paused = held || sheetOpen || hidden || userPaused;
+  useStoryClock(autoplay && !paused, i, STORY_MS, next);
+
+  // Hold to pause: a press on the tap zones pauses until it ends anywhere; a long one is not a tap.
+  const pressStart = useRef<number | null>(null);
+  const longPress = useRef(false);
+  const onPressStart = useCallback((e: { button?: number }) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    pressStart.current = Date.now();
+    longPress.current = false;
+    setHeld(true);
+  }, []);
+  useEffect(() => {
+    if (!held) return;
+    const end = () => {
+      longPress.current = pressStart.current !== null && Date.now() - pressStart.current > HOLD_MS;
+      pressStart.current = null;
+      setHeld(false);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('blur', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('blur', end);
+    };
+  }, [held]);
+  const tap = (go: () => void) => () => {
+    // Keyboard clicks have no press, so they always go.
+    if (longPress.current) {
+      longPress.current = false;
+      return;
+    }
+    go();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -374,7 +496,23 @@ function PlayerBody({
 
           <div className="rw-progress" aria-hidden="true">
             {slides.map((s, k) => (
-              <span key={s.id} data-on={k <= i ? 'true' : 'false'} />
+              <span
+                key={s.id}
+                data-on={k < i ? 'true' : k === i ? 'current' : 'false'}
+                data-running={k === i && autoplay ? 'true' : undefined}
+              >
+                {k === i ? (
+                  <i
+                    className="rw-fill"
+                    style={
+                      {
+                        '--rw-story': `${STORY_MS}ms`,
+                        animationPlayState: paused ? 'paused' : 'running',
+                      } as CSSProperties
+                    }
+                  />
+                ) : null}
+              </span>
             ))}
           </div>
 
@@ -389,17 +527,42 @@ function PlayerBody({
                 {header.byline}
               </span>
             </div>
-            {tag ? <span className="rw-tag">{tag}</span> : null}
-            {onClose ? (
-              <button
-                type="button"
-                className="rw-close"
-                aria-label={rt(lang, 'player.close')}
-                onClick={onClose}
-              >
-                <CloseIcon />
-              </button>
-            ) : null}
+            <div className="rw-controls">
+              {tag ? <span className="rw-tag">{tag}</span> : null}
+              {autoplay ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn"
+                  aria-label={rt(lang, userPaused ? 'player.play' : 'player.pause')}
+                  aria-pressed={userPaused}
+                  onClick={() => setUserPaused((p) => !p)}
+                >
+                  <PauseIcon paused={userPaused} />
+                </button>
+              ) : null}
+              {onShare ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn"
+                  aria-label={rt(lang, 'player.more')}
+                  aria-haspopup="dialog"
+                  aria-expanded={sheetOpen}
+                  onClick={() => setSheetOpen(true)}
+                >
+                  <MoreIcon />
+                </button>
+              ) : null}
+              {onClose ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn rw-close"
+                  aria-label={rt(lang, 'player.close')}
+                  onClick={onClose}
+                >
+                  <CloseIcon />
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div key={slide.id} className="rw-content">
@@ -411,19 +574,23 @@ function PlayerBody({
             <MesaasLogo className="rw-watermark-logo" />
           </div>
 
+          {/* aria-disabled, not disabled: a disabled button gets no pointer events, and holding the
+              left half of the first screen still has to pause it. */}
           <button
             type="button"
             className="rw-tap rw-tap--prev"
             aria-label={rt(lang, 'player.previous')}
-            onClick={prev}
-            disabled={i === 0}
+            onPointerDown={onPressStart}
+            onClick={tap(prev)}
+            aria-disabled={i === 0 || undefined}
           />
           <button
             type="button"
             className="rw-tap rw-tap--next"
             aria-label={rt(lang, 'player.next')}
-            onClick={next}
-            disabled={i === n - 1}
+            onPointerDown={onPressStart}
+            onClick={tap(next)}
+            aria-disabled={i === n - 1 || undefined}
           />
           {sheetOpen && onShare ? (
             <>
