@@ -54,6 +54,7 @@ const workspaceInput = (n = 20): WorkspaceInput => ({
   clientes: [{ id: 5, nome: "Clínica", status: "ativo", created_at: "2025-01-01T12:00:00Z" }],
   members: [{ id: 1, nome: "Marina" }, { id: 2, nome: "Rafa" }],
   tasks: [],
+  stepOwners: [],
 });
 
 const workspaceSnapshot = {

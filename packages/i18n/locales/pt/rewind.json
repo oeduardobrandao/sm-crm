@@ -97,7 +97,7 @@
       "title": "Quem fez acontecer.",
       "posts": "{{count}} posts",
       "posts_one": "1 post",
-      "body": "Posts publicados por responsável.",
+      "body": "Posts em que cada pessoa trabalhou.",
       "onTime": "{{name}} também fechou {{pct}}% das tarefas no prazo."
     },
     "portfolio": {

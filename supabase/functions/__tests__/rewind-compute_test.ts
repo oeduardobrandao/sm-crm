@@ -387,6 +387,44 @@ Deno.test("rewind team: posts per responsible member, on-time only with enough t
   assertEquals(teamBlock(countedPosts(weekly(0, 3), W), [], [], W), null);
 });
 
+Deno.test("rewind team: posts worked on (step owners + direct responsavel, once per post)", () => {
+  const members = [{ id: 1, nome: "Marina" }, { id: 2, nome: "Rafa" }, { id: 3, nome: "Lu" }];
+  const counted = countedPosts([
+    // workflow 10: Rafa owns two steps, Lu one; the post is assigned to Marina
+    ...weekly(0, 4, { workflow_id: 10, responsavel_id: 1 }),
+    // workflow 11: no direct responsavel, Rafa owns a step, a member of another workspace too
+    ...weekly(0, 2, { workflow_id: 11 }),
+    // post avulso (no workflow): its responsavel only
+    ...weekly(0, 1, { workflow_id: null, responsavel_id: 3 }),
+    // a workflow whose steps nobody owns, no responsavel: credits no one
+    ...weekly(0, 3, { workflow_id: 12 }),
+  ], W);
+  const stepOwners = [
+    { workflow_id: 10, responsavel_id: 2 },
+    { workflow_id: 10, responsavel_id: 2 }, // a second step of the same member counts once
+    { workflow_id: 10, responsavel_id: 3 },
+    { workflow_id: 10, responsavel_id: 1 }, // the direct responsavel also owns a step: still once
+    { workflow_id: 11, responsavel_id: 2 },
+    { workflow_id: 11, responsavel_id: 77 }, // not a member of this workspace: ignored
+  ];
+  const b = teamBlock(counted, members, [], W, stepOwners)!;
+  assertEquals(b, [
+    { name: "Rafa", posts: 6 },
+    { name: "Lu", posts: 5 },
+    { name: "Marina", posts: 4 },
+  ]);
+  // Without step owners it is the direct responsavel alone (posts avulsos and old behaviour).
+  assertEquals(teamBlock(counted, members, [], W), [{ name: "Marina", posts: 4 }, { name: "Lu", posts: 1 }]);
+});
+
+Deno.test("rewind workspace snapshot: the team counts step owners from the input", () => {
+  const s = computeWorkspaceSnapshot(workspaceInput({
+    posts: weekly(0, 20, { tipo: "reels", workflow_id: 5 }),
+    stepOwners: [{ workflow_id: 5, responsavel_id: 1 }, { workflow_id: 5, responsavel_id: 2 }],
+  }));
+  assertEquals(s.team, [{ name: "Marina", posts: 20 }, { name: "Rafa", posts: 20 }]);
+});
+
 Deno.test("rewind portfolio: active, new in the year, over six months", () => {
   const b = portfolioBlock([
     { id: 1, nome: "a", status: "ativo", created_at: "2024-01-01T12:00:00Z" },
@@ -481,6 +519,7 @@ function workspaceInput(over: Partial<WorkspaceInput> = {}): WorkspaceInput {
     ],
     members: [{ id: 1, nome: "Marina" }, { id: 2, nome: "Rafa" }],
     tasks: [],
+    stepOwners: [],
     ...over,
   };
 }
