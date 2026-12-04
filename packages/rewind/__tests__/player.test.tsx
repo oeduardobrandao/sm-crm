@@ -145,6 +145,31 @@ describe('RewindPlayer', () => {
     expect(rootRule).toMatch(/overflow:\s*clip;/);
   });
 
+  it('shows the subject logo in the header, CORS-safe, and the initials if it fails', async () => {
+    const logo = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const snap = { ...ws, subject: { ...ws.subject, logo_url: logo } } as RewindSnapshot;
+    const { renderShareCard } = await import('../src/shareCard');
+    render(
+      <RewindPlayer
+        snapshot={snap}
+        viewer="owner"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+        initialIndex={99}
+      />,
+    );
+    const img = document.querySelector<HTMLImageElement>('.rw-avatar img')!;
+    expect(img.getAttribute('src')).toBe(logo);
+    expect(img.getAttribute('crossorigin')).toBe('anonymous');
+    // The share card is asked to draw the same logo.
+    await act(async () => {});
+    expect(vi.mocked(renderShareCard).mock.calls.at(-1)?.[0].logoUrl).toBe(logo);
+    fireEvent.error(img);
+    expect(document.querySelector('.rw-avatar img')).toBeNull();
+    expect(document.querySelector('.rw-avatar')?.textContent).toBe('EA');
+  });
+
   it('inline mode renders in place, without a close button or a scroll lock', () => {
     const { container } = render(
       <div>

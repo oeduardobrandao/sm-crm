@@ -126,6 +126,19 @@ export function RewindPlayer(props: RewindPlayerProps) {
   return createPortal(<PlayerBody {...props} />, document.body);
 }
 
+/** The subject's logo in the header ring, or the initials when there is none or it fails. */
+function HeaderAvatar({ logo, initials }: { logo: string | null; initials: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logo && failed !== logo) {
+    return (
+      <span className="rw-avatar-logo">
+        <img src={logo} alt="" crossOrigin="anonymous" onError={() => setFailed(logo)} />
+      </span>
+    );
+  }
+  return <span className="rw-d">{initials}</span>;
+}
+
 /**
  * The root and the frame never scroll: the art reaches far past the stage, so any scroll offset
  * (a focus pulling an element into view, a keyboard scroll) shows it blown up and pushes the slide
@@ -257,6 +270,7 @@ function PlayerBody({
           lang,
           year: snapshot.year,
           ownerName: header.owner,
+          logoUrl: header.logo,
         });
         if (alive) {
           setShare({
@@ -364,7 +378,7 @@ function PlayerBody({
 
           <div className="rw-header">
             <div className="rw-avatar" aria-hidden="true">
-              <span className="rw-d">{header.initials}</span>
+              <HeaderAvatar logo={header.logo} initials={header.initials} />
             </div>
             <div className="rw-who">
               <span>{header.owner}</span>

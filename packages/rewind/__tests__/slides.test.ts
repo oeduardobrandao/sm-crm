@@ -222,7 +222,20 @@ describe('buildHeader', () => {
       owner: 'Clínica Vila Verde',
       byline: 'Rewind 2026 · por Estúdio Aurora',
       initials: 'VV',
+      logo: null,
     });
+  });
+
+  it('uses the subject logo only when it is an https URL', () => {
+    const withLogo = (url: string | null) =>
+      buildHeader({ ...ws, subject: { ...ws.subject, logo_url: url } }, 'pt').logo;
+    expect(withLogo('https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png?t=1')).toBe(
+      'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png?t=1',
+    );
+    expect(withLogo('http://example.com/logo.png')).toBeNull();
+    expect(withLogo('javascript:alert(1)')).toBeNull();
+    expect(withLogo('not a url')).toBeNull();
+    expect(withLogo(null)).toBeNull();
   });
 });
 
