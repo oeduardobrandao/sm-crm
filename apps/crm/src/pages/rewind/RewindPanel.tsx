@@ -35,7 +35,9 @@ export function RewindPanelMessage({ children, tone }: { children: ReactNode; to
   return (
     <p
       role={tone === 'warn' ? 'alert' : undefined}
-      className={tone === 'warn' ? 'text-sm text-[var(--danger-text)]' : 'text-sm text-muted-foreground'}
+      className={
+        tone === 'warn' ? 'text-sm text-[var(--danger-text)]' : 'text-sm text-muted-foreground'
+      }
     >
       {children}
     </p>

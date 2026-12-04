@@ -77,7 +77,8 @@ export function ClienteSectionsIndex({
 
   const menuActions: ActionSheetAction[] = [];
   if (onEdit) menuActions.push({ label: t('detail.nav.editar'), onSelect: onEdit });
-  if (rewindAction) menuActions.push({ label: rewindAction.label, onSelect: () => navigate(rewindAction.to) });
+  if (rewindAction)
+    menuActions.push({ label: rewindAction.label, onSelect: () => navigate(rewindAction.to) });
   // `immediate`: the file picker only opens inside the tap on iOS Safari.
   menuActions.push({ label: tc('photo.change'), onSelect: foto.pick, immediate: true });
   if (cliente.foto_url)

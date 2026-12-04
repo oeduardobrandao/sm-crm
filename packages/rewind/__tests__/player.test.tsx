@@ -57,7 +57,9 @@ describe('RewindPlayer', () => {
   });
 
   it('has no share button without onShare', () => {
-    render(<RewindPlayer snapshot={cl} viewer="client" lang="pt" onClose={() => {}} initialIndex={99} />);
+    render(
+      <RewindPlayer snapshot={cl} viewer="client" lang="pt" onClose={() => {}} initialIndex={99} />,
+    );
     expect(slideId()).toBe('summary');
     expect(screen.queryByRole('button', { name: /compartilhar|preparando/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Ver de novo' })).toBeInTheDocument();
@@ -66,7 +68,14 @@ describe('RewindPlayer', () => {
   it('prepares the image on the summary and hands it over inside the click', async () => {
     const onShare = vi.fn();
     render(
-      <RewindPlayer snapshot={cl} viewer="client" lang="pt" onClose={() => {}} onShare={onShare} initialIndex={99} />,
+      <RewindPlayer
+        snapshot={cl}
+        viewer="client"
+        lang="pt"
+        onClose={() => {}}
+        onShare={onShare}
+        initialIndex={99}
+      />,
     );
     const button = await screen.findByRole('button', { name: 'Compartilhar' });
     await act(async () => {

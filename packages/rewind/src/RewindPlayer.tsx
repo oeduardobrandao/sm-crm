@@ -66,7 +66,10 @@ function styleObject(css: string): CSSProperties {
   for (const decl of css.split(';')) {
     const i = decl.indexOf(':');
     if (i < 0) continue;
-    const key = decl.slice(0, i).trim().replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+    const key = decl
+      .slice(0, i)
+      .trim()
+      .replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
     out[key] = decl.slice(i + 1).trim();
   }
   return out as CSSProperties;
@@ -89,7 +92,12 @@ function DefaultButton({ variant, onClick, disabled, busy, children }: RewindBut
 function CloseIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
-      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M6 6l12 12M18 6L6 18"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -191,7 +199,8 @@ function PlayerBody({
   // The share image is drawn as soon as the summary is on screen, so the tap can share at once.
   const summary = slide?.kind === 'summary' ? (slide as SummarySlide) : null;
   const [share, setShare] = useState<ShareState>({ status: 'idle' });
-  const shareKey = summary && onShare ? `${snapshot.generated_at}|${lang}|${summary.exportStats.length}` : '';
+  const shareKey =
+    summary && onShare ? `${snapshot.generated_at}|${lang}|${summary.exportStats.length}` : '';
   useEffect(() => {
     if (!shareKey || !summary) return;
     let alive = true;
@@ -207,7 +216,10 @@ function PlayerBody({
           ownerName: header.owner,
         });
         if (alive) {
-          setShare({ status: 'ready', file: { blob, dataUrl, filename: shareFilename(snapshot, lang) } });
+          setShare({
+            status: 'ready',
+            file: { blob, dataUrl, filename: shareFilename(snapshot, lang) },
+          });
         }
       } catch {
         if (alive) setShare({ status: 'error' });
@@ -290,7 +302,12 @@ function PlayerBody({
             <div className="rw-speckle" />
             <svg className="rw-grain" aria-hidden="true">
               <filter id={grainId}>
-                <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" />
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency="0.85"
+                  numOctaves="2"
+                  stitchTiles="stitch"
+                />
                 <feColorMatrix type="saturate" values="0" />
               </filter>
               <rect width="100%" height="100%" filter={`url(#${grainId})`} />

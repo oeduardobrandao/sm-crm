@@ -60,9 +60,7 @@ export function SlideView({
             {slide.big}
           </h2>
           <div className="rw-d rw-unit">{slide.unit}</div>
-          {slide.bars ? (
-            <BarsView bars={slide.bars} />
-          ) : null}
+          {slide.bars ? <BarsView bars={slide.bars} /> : null}
           {slide.body ? <p className="rw-body">{slide.body}</p> : null}
           {slide.note ? <p className="rw-note">{slide.note}</p> : null}
         </div>
@@ -92,7 +90,11 @@ export function SlideView({
               </li>
             ))}
           </ol>
-          {slide.body ? <p className="rw-body" style={{ marginTop: 0, fontSize: 15 }}>{slide.body}</p> : null}
+          {slide.body ? (
+            <p className="rw-body" style={{ marginTop: 0, fontSize: 15 }}>
+              {slide.body}
+            </p>
+          ) : null}
           {slide.note ? <p className="rw-note">{slide.note}</p> : null}
         </div>
       );

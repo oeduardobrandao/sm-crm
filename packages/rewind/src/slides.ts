@@ -19,12 +19,7 @@ import {
   zonedParts,
 } from './format';
 import { rt, rtList, type RewindLang } from './i18n';
-import {
-  CLIENTE_SLIDES,
-  WORKSPACE_SLIDES,
-  type PostTipo,
-  type RewindSnapshot,
-} from './types';
+import { CLIENTE_SLIDES, WORKSPACE_SLIDES, type PostTipo, type RewindSnapshot } from './types';
 
 export type SlideId = (typeof WORKSPACE_SLIDES)[number] | (typeof CLIENTE_SLIDES)[number];
 export type ThemeName = 'ink' | 'yellow' | 'pink' | 'teal' | 'green' | 'paper';
@@ -369,7 +364,11 @@ const watch: Builder = (ctx) => {
       theme: WS_THEME.watch,
       eyebrow: rt(
         lang,
-        both ? 'ws.watch.eyebrowBoth' : onlyYoutube ? 'ws.watch.eyebrowYoutube' : 'ws.watch.eyebrowReels',
+        both
+          ? 'ws.watch.eyebrowBoth'
+          : onlyYoutube
+            ? 'ws.watch.eyebrowYoutube'
+            : 'ws.watch.eyebrowReels',
       ),
       big: `${formatInt(lang, hours)} h`,
       unit: rt(lang, 'ws.watch.unit'),
@@ -386,7 +385,10 @@ const watch: Builder = (ctx) => {
     theme: CL_THEME.watch,
     eyebrow: rt(lang, 'cl.watch.eyebrow'),
     big: formatInt(lang, w.minutes),
-    unit: rt(lang, both ? 'cl.watch.unitBoth' : onlyYoutube ? 'cl.watch.unitYoutube' : 'cl.watch.unitReels'),
+    unit: rt(
+      lang,
+      both ? 'cl.watch.unitBoth' : onlyYoutube ? 'cl.watch.unitYoutube' : 'cl.watch.unitReels',
+    ),
     body: join(
       days >= 1
         ? rt(lang, 'cl.watch.days', { n: formatInt(lang, days), count: days })
@@ -528,7 +530,8 @@ const topPost: Builder = (ctx) => {
     { value: formatShort(lang, p.likes), label: rt(lang, 'stat.likes') },
     { value: formatShort(lang, p.saves), label: rt(lang, 'stat.saves') },
   ];
-  const thumb = p.thumbnail_url && /^https:\/\//i.test(p.thumbnail_url) ? p.thumbnail_url : undefined;
+  const thumb =
+    p.thumbnail_url && /^https:\/\//i.test(p.thumbnail_url) ? p.thumbnail_url : undefined;
   if (s.scope === 'workspace') {
     const when = zonedParts(p.posted_at);
     return {
@@ -726,7 +729,9 @@ function traitText(ctx: Ctx, key: string, value: number | string): string | null
         : null;
     case 'video_share_pct':
     case 'carrossel_share_pct':
-      return typeof value === 'number' ? rt(lang, `trait.${key}`, { n: formatInt(lang, value) }) : null;
+      return typeof value === 'number'
+        ? rt(lang, `trait.${key}`, { n: formatInt(lang, value) })
+        : null;
     case 'approval_median_minutes':
       return typeof value === 'number' && value > 0
         ? rt(lang, 'trait.approval_median_minutes', { duration: formatDuration(lang, value) })
@@ -779,7 +784,10 @@ function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: 
       out.push({ value: formatCompact(lang, s.views.total), label: rt(lang, 'stat.views') });
     }
     if (has('followers') && s.followers) {
-      out.push({ value: formatSigned(lang, s.followers.gained), label: rt(lang, 'stat.followersGained') });
+      out.push({
+        value: formatSigned(lang, s.followers.gained),
+        label: rt(lang, 'stat.followersGained'),
+      });
     }
     if (has('watch') && s.watch) {
       out.push({
@@ -788,14 +796,21 @@ function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: 
       });
     }
     if (has('portfolio') && s.portfolio) {
-      out.push({ value: formatInt(lang, s.portfolio.active), label: rt(lang, 'stat.clients'), restricted: true });
+      out.push({
+        value: formatInt(lang, s.portfolio.active),
+        label: rt(lang, 'stat.clients'),
+        restricted: true,
+      });
     }
     if (has('formats') && s.posts) {
       const [first] = topTipo(s.posts.by_tipo);
       if (first) out.push({ value: tipoLabel(lang, first.tipo), label: rt(lang, 'stat.format') });
     }
     if (has('approvals') && s.approvals && typeof s.approvals.first_pass_pct === 'number') {
-      out.push({ value: `${formatInt(lang, s.approvals.first_pass_pct)}%`, label: rt(lang, 'stat.firstPass') });
+      out.push({
+        value: `${formatInt(lang, s.approvals.first_pass_pct)}%`,
+        label: rt(lang, 'stat.firstPass'),
+      });
     }
   } else {
     if (has('followers') && s.followers) {
@@ -815,7 +830,10 @@ function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: 
       });
     }
     if (has('persona') && s.persona) {
-      out.push({ value: rt(lang, `cl.persona.${s.persona.id}.title`), label: rt(lang, 'stat.persona') });
+      out.push({
+        value: rt(lang, `cl.persona.${s.persona.id}.title`),
+        label: rt(lang, 'stat.persona'),
+      });
     }
     if (has('best_time') && s.best_time) {
       out.push({

@@ -10,7 +10,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { useAuth } from '@/context/AuthContext';
 import { compactHubToken } from '@/lib/hubLinks';
 import { getCliente } from '@/store/clients';
 import { getHubToken, getWorkspaceSlug } from '@/store/hub';
@@ -26,7 +25,14 @@ import {
 import { useHubPortalDataEnabled } from '../cliente-detalhe/hub/HubRoleGate';
 import { renderRewindButton } from './rewindButton';
 import { RewindPanel, RewindPanelMessage } from './RewindPanel';
-import { REWIND_LIST_KEY, rewindKey, rewindYearNow, useRewindLang, useRewindList } from './useRewind';
+import {
+  REWIND_LIST_KEY,
+  rewindKey,
+  rewindYearNow,
+  useRewindLang,
+  generateErrorKey,
+  useRewindList,
+} from './useRewind';
 
 export default function RewindClientReviewPage() {
   const { id } = useParams();
@@ -39,12 +45,13 @@ function Review({ clienteId }: { clienteId: number }) {
   const { t } = useTranslation('rewind');
   const navigate = useNavigate();
   const lang = useRewindLang();
-  const { can } = useAuth();
   const queryClient = useQueryClient();
-  const canPublish = can('entregas', 'editar') === true;
   const portalData = useHubPortalDataEnabled();
 
-  const cliente = useQuery({ queryKey: ['cliente', clienteId], queryFn: () => getCliente(clienteId) });
+  const cliente = useQuery({
+    queryKey: ['cliente', clienteId],
+    queryFn: () => getCliente(clienteId),
+  });
   const list = useRewindList();
   const current = list.data
     ?.filter((r) => r.scope === 'cliente' && r.cliente_id === clienteId)
@@ -62,11 +69,19 @@ function Review({ clienteId }: { clienteId: number }) {
     queryFn: () => getHubToken(clienteId),
     enabled: portalData,
   });
-  const slug = useQuery({ queryKey: ['workspace-slug'], queryFn: getWorkspaceSlug, enabled: portalData });
+  const slug = useQuery({
+    queryKey: ['workspace-slug'],
+    queryFn: getWorkspaceSlug,
+    enabled: portalData,
+  });
   const tok = hubToken.data;
-  const hubLinkActive = Boolean(tok && tok.is_active && new Date(tok.expires_at).getTime() > Date.now());
+  const hubLinkActive = Boolean(
+    tok && tok.is_active && new Date(tok.expires_at).getTime() > Date.now(),
+  );
   const hubUrl =
-    tok && slug.data ? `${window.location.origin}/${slug.data}/hub/${compactHubToken(tok.token)}/rewind` : '';
+    tok && slug.data
+      ? `${window.location.origin}/${slug.data}/hub/${compactHubToken(tok.token)}/rewind`
+      : '';
 
   const [playing, setPlaying] = useState(false);
   const back = () => navigate(`/clientes/${clienteId}`);
@@ -96,18 +111,27 @@ function Review({ clienteId }: { clienteId: number }) {
       if (ctx?.prev) setRow(ctx.prev);
       toast.error(t('crm.saveError'));
     },
+    onSuccess: (fresh) => {
+      if (fresh) setRow(fresh);
+    },
     onSettled: refresh,
   });
 
+  // `on` publishes (or sends the pending changes of a published rewind); false takes it back.
   const publish = useMutation({
     mutationFn: (on: boolean) => (on ? publishRewind(data!.id) : unpublishRewind(data!.id)),
-    onSuccess: (_r, on) => {
-      if (data) setRow({ ...data, status: on ? 'published' : 'draft' });
-      toast.success(on ? t('crm.published') : t('crm.unpublished'));
+    onSuccess: (fresh, on) => {
+      const wasPublished = data?.status === 'published';
+      if (fresh) setRow(fresh);
+      else if (data)
+        setRow({ ...data, status: on ? 'published' : 'draft', has_unpublished_changes: false });
+      toast.success(
+        on ? (wasPublished ? t('crm.changesSent') : t('crm.published')) : t('crm.unpublished'),
+      );
     },
     onError: (err) => {
       const code = rewindErrorCode(err);
-      toast.error(code === 'feature_disabled' ? t('crm.noHubFeature') : t('crm.saveError'));
+      toast.error(code === 'hub_required' ? t('crm.noHubFeature') : t('crm.saveError'));
     },
     onSettled: refresh,
   });
@@ -116,11 +140,16 @@ function Review({ clienteId }: { clienteId: number }) {
   // toggled on.
   const available = useMemo(() => {
     if (!data) return new Set<SlideId>();
-    return new Set(buildSlides(data.snapshot, { viewer: 'client', lang, hiddenSlides: [] }).map((s) => s.id));
+    return new Set(
+      buildSlides(data.snapshot, { viewer: 'client', lang, hiddenSlides: [] }).map((s) => s.id),
+    );
   }, [data, lang]);
 
   const name = cliente.data?.nome ?? '';
-  const title = t('crm.clientTitle', { year: data?.year ?? current?.year ?? rewindYearNow(), name });
+  const title = t('crm.clientTitle', {
+    year: data?.year ?? current?.year ?? rewindYearNow(),
+    name,
+  });
 
   if (list.isLoading || cliente.isLoading || (current && row.isLoading)) {
     return (
@@ -170,9 +199,9 @@ function Review({ clienteId }: { clienteId: number }) {
       subtitle={
         data
           ? t('crm.generatedAt', {
-              date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', { dateStyle: 'long' }).format(
-                new Date(`${data.snapshot.data_through}T12:00:00`),
-              ),
+              date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', {
+                dateStyle: 'long',
+              }).format(new Date(`${data.snapshot.data_through}T12:00:00`)),
             })
           : undefined
       }
@@ -187,10 +216,11 @@ function Review({ clienteId }: { clienteId: number }) {
       ) : (
         <RewindPanelMessage>{t('crm.notGenerated', { year: rewindYearNow() })}</RewindPanelMessage>
       )}
-      {genError === 'not_enough_data' ? (
-        <RewindPanelMessage tone="warn">{t('crm.notEnoughData')}</RewindPanelMessage>
-      ) : generate.isError ? (
-        <RewindPanelMessage tone="warn">{t('crm.loadError')}</RewindPanelMessage>
+      {data && published && data.has_unpublished_changes ? (
+        <RewindPanelMessage tone="warn">{t('crm.pendingChanges')}</RewindPanelMessage>
+      ) : null}
+      {generate.isError ? (
+        <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -201,9 +231,22 @@ function Review({ clienteId }: { clienteId: number }) {
           disabled={generate.isPending}
           aria-busy={generate.isPending || undefined}
         >
-          {generate.isPending ? t('crm.generating') : data ? t('crm.regenerate') : t('crm.generate')}
+          {generate.isPending
+            ? t('crm.generating')
+            : data
+              ? t('crm.regenerate')
+              : t('crm.generate')}
         </Button>
-        {data && canPublish ? (
+        {data && published && data.has_unpublished_changes ? (
+          <Button
+            onClick={() => publish.mutate(true)}
+            disabled={publish.isPending}
+            aria-busy={publish.isPending || undefined}
+          >
+            {t('crm.sendChanges')}
+          </Button>
+        ) : null}
+        {data ? (
           <Button
             variant={published ? 'outline' : 'default'}
             onClick={() => publish.mutate(!published)}
@@ -237,7 +280,9 @@ function Review({ clienteId }: { clienteId: number }) {
                     <p id={labelId} className="text-sm font-medium">
                       {t(`crm.slide.${sid}`)}
                     </p>
-                    {!can ? <p className="text-xs text-muted-foreground">{t('crm.skipped')}</p> : null}
+                    {!can ? (
+                      <p className="text-xs text-muted-foreground">{t('crm.skipped')}</p>
+                    ) : null}
                   </div>
                   <Switch
                     aria-labelledby={labelId}
@@ -270,4 +315,3 @@ function Review({ clienteId }: { clienteId: number }) {
     </RewindPanel>
   );
 }
-

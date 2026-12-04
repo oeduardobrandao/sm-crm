@@ -6,9 +6,16 @@ import { downloadViaAnchor } from './webDownload';
 
 export type RewindSaveOutcome = 'shared' | 'cancelled' | 'downloaded';
 
-export async function shareOrDownloadRewind(file: { blob: Blob; filename: string }): Promise<RewindSaveOutcome> {
+export async function shareOrDownloadRewind(file: {
+  blob: Blob;
+  filename: string;
+}): Promise<RewindSaveOutcome> {
   const asFile = new File([file.blob], file.filename, { type: file.blob.type || 'image/png' });
-  if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [asFile] })) {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.share &&
+    navigator.canShare?.({ files: [asFile] })
+  ) {
     try {
       await navigator.share({ files: [asFile] });
       return 'shared';

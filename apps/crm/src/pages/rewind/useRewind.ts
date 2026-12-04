@@ -45,8 +45,17 @@ export function useAgencyRewindViewer(): 'owner' | 'admin' | null | 'unknown' {
 
 /** The current year in São Paulo (the rewind's calendar). */
 export function rewindYearNow(): number {
-  const y = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(
-    new Date(),
-  );
+  const y = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+  }).format(new Date());
   return Number(y);
+}
+
+/** The message key for a failed "Gerar" (the function's error code). */
+export function generateErrorKey(code: string | null): string {
+  if (code === 'not_enough_data') return 'crm.notEnoughData';
+  if (code === 'rewind_not_open') return 'crm.notOpen';
+  if (code === 'rate_limited') return 'crm.rateLimited';
+  return 'crm.loadError';
 }

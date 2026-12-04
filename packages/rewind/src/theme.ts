@@ -57,10 +57,30 @@ export const PALETTE: Record<ThemeName, Theme> = {
 
 /** Art positions per slide position (cycled), from the prototype: ring, ring, orb, band. */
 export const ART_LAYOUTS: string[][] = [
-  ['left:-58px;top:-425px', 'left:-58px;bottom:-425px', 'right:-300px;top:180px;opacity:.3', 'left:-150px;bottom:-240px;opacity:0'],
-  ['left:-330px;top:-340px', 'left:150px;bottom:-410px', 'right:-230px;bottom:-190px;opacity:.75', 'left:-150px;top:-260px;opacity:0'],
-  ['left:-58px;top:-480px', 'left:-390px;bottom:-320px', 'left:-260px;top:-240px;opacity:.5', 'left:-150px;bottom:-90px;transform:rotate(-14deg);opacity:.7'],
-  ['left:210px;top:-390px', 'left:-58px;bottom:-445px', 'left:-290px;bottom:20px;opacity:.35', 'left:-150px;top:-130px;transform:rotate(10deg);opacity:.55'],
+  [
+    'left:-58px;top:-425px',
+    'left:-58px;bottom:-425px',
+    'right:-300px;top:180px;opacity:.3',
+    'left:-150px;bottom:-240px;opacity:0',
+  ],
+  [
+    'left:-330px;top:-340px',
+    'left:150px;bottom:-410px',
+    'right:-230px;bottom:-190px;opacity:.75',
+    'left:-150px;top:-260px;opacity:0',
+  ],
+  [
+    'left:-58px;top:-480px',
+    'left:-390px;bottom:-320px',
+    'left:-260px;top:-240px;opacity:.5',
+    'left:-150px;bottom:-90px;transform:rotate(-14deg);opacity:.7',
+  ],
+  [
+    'left:210px;top:-390px',
+    'left:-58px;bottom:-445px',
+    'left:-290px;bottom:20px;opacity:.35',
+    'left:-150px;top:-130px;transform:rotate(10deg);opacity:.55',
+  ],
 ];
 
 // ------------------------------------------------------------------------------ colour maths
@@ -76,7 +96,13 @@ export function parseHex(hex: string | null | undefined): RGB | null {
 }
 
 const toHex = (rgb: RGB) =>
-  `#${rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
+  `#${rgb
+    .map((v) =>
+      Math.round(Math.min(255, Math.max(0, v)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 
 function mix(a: RGB, b: RGB, t: number): RGB {
   return [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as RGB;

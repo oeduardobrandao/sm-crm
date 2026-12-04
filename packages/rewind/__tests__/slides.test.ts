@@ -34,7 +34,10 @@ describe('buildSlides: workspace fixture', () => {
   it('computes the comparison lines from the data (361 days covered)', () => {
     const slides = buildSlides(ws, { viewer: 'owner', lang: 'pt' });
     expect(byId(slides, 'posts')).toMatchObject({ big: '1.284', body: 'São 3,6 por dia.' });
-    expect(byId(slides, 'views')).toMatchObject({ big: '18,4 mi', body: 'São 51 mil por dia, todos os dias do ano.' });
+    expect(byId(slides, 'views')).toMatchObject({
+      big: '18,4 mi',
+      body: 'São 51 mil por dia, todos os dias do ano.',
+    });
     expect(byId(slides, 'watch')).toMatchObject({
       big: '1.940 h',
       body: 'São 81 dias seguidos de vídeo, sem pausa para o café.',
@@ -77,8 +80,18 @@ describe('buildSlides: client fixtures', () => {
 
   it('thin fixture skips followers, watch, gbp and best_time', () => {
     const got = ids(buildSlides(th, { viewer: 'client', lang: 'pt' }));
-    for (const id of ['followers', 'watch', 'gbp', 'best_time'] as const) expect(got).not.toContain(id);
-    expect(got).toEqual(['intro', 'posts', 'views', 'top_post', 'engagement', 'approvals', 'persona', 'summary']);
+    for (const id of ['followers', 'watch', 'gbp', 'best_time'] as const)
+      expect(got).not.toContain(id);
+    expect(got).toEqual([
+      'intro',
+      'posts',
+      'views',
+      'top_post',
+      'engagement',
+      'approvals',
+      'persona',
+      'summary',
+    ]);
   });
 
   it('thin fixture: since line, rates from since, bars without null months', () => {
@@ -86,7 +99,9 @@ describe('buildSlides: client fixtures', () => {
     expect(posts?.kind).toBe('number');
     if (posts?.kind !== 'number') return;
     // 23 posts over 3 Sep..27 Dec = 116 days -> 1,4 per week
-    expect(posts.body).toBe('São 1,4 posts por semana, em média. A maior sequência foi de 6 semanas sem falhar.');
+    expect(posts.body).toBe(
+      'São 1,4 posts por semana, em média. A maior sequência foi de 6 semanas sem falhar.',
+    );
     expect(posts.note).toBe('Contado desde setembro.');
     expect(posts.bars?.map((b) => b.label)).toEqual(['S', 'O', 'N', 'D']);
     const en = byId(buildSlides(th, { viewer: 'client', lang: 'en' }), 'posts');
@@ -102,7 +117,10 @@ describe('buildSlides: client fixtures', () => {
 
   it('client summary credits the agency', () => {
     const summary = byId(buildSlides(cl, { viewer: 'client', lang: 'pt' }), 'summary');
-    expect(summary).toMatchObject({ foot: 'Preparado por Estúdio Aurora', title: 'Meu ano nas redes' });
+    expect(summary).toMatchObject({
+      foot: 'Preparado por Estúdio Aurora',
+      title: 'Meu ano nas redes',
+    });
   });
 
   it('best time and top post are worded from the data', () => {
@@ -126,7 +144,9 @@ describe('buildSlides: client fixtures', () => {
 
 describe('buildSlides: skip rules', () => {
   it('hidden_slides drops the listed screens and ignores unknown ids', () => {
-    const got = ids(buildSlides(cl, { viewer: 'client', lang: 'pt', hiddenSlides: ['summary', 'nope', 'gbp'] }));
+    const got = ids(
+      buildSlides(cl, { viewer: 'client', lang: 'pt', hiddenSlides: ['summary', 'nope', 'gbp'] }),
+    );
     expect(got).not.toContain('summary');
     expect(got).not.toContain('gbp');
     expect(got).toHaveLength(CLIENTE_SLIDES.length - 2);
@@ -183,7 +203,13 @@ describe('buildSlides: skip rules', () => {
   it('unknown persona traits are dropped', () => {
     const s: RewindSnapshot = {
       ...cl,
-      persona: { id: 'educador', traits: [{ key: 'mystery', value: 3 }, { key: 'week_streak', value: 31 }] },
+      persona: {
+        id: 'educador',
+        traits: [
+          { key: 'mystery', value: 3 },
+          { key: 'week_streak', value: 31 },
+        ],
+      },
     };
     const persona = byId(buildSlides(s, { viewer: 'client', lang: 'pt' }), 'persona');
     expect(persona).toMatchObject({ traits: ['31 semanas seguidas'] });

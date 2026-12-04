@@ -2,7 +2,10 @@
 // already drawn), so navigator.share keeps its user activation; without file sharing, a download.
 export type RewindSaveOutcome = 'shared' | 'cancelled' | 'downloaded';
 
-export async function shareOrDownloadImage(file: { blob: Blob; filename: string }): Promise<RewindSaveOutcome> {
+export async function shareOrDownloadImage(file: {
+  blob: Blob;
+  filename: string;
+}): Promise<RewindSaveOutcome> {
   const asFile = new File([file.blob], file.filename, { type: file.blob.type || 'image/png' });
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
   if (nav?.share && nav.canShare?.({ files: [asFile] })) {

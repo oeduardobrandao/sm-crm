@@ -39,6 +39,7 @@ describe('resolveThemes', () => {
     }
   });
   it('the palette itself clears 4.5:1', () => {
-    for (const t of Object.values(PALETTE)) expect(contrastRatio(t.fg, t.bg)).toBeGreaterThanOrEqual(4.5);
+    for (const t of Object.values(PALETTE))
+      expect(contrastRatio(t.fg, t.bg)).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -368,7 +368,12 @@
       "best_time": "Best time",
       "summary": "Summary"
     },
-    "skipped": "Not enough data"
+    "skipped": "Not enough data",
+    "notOpen": "Rewind opens on December 1.",
+    "rateLimited": "Too many tries in a row. Try again in a few minutes.",
+    "pendingChanges": "There are changes the client can't see yet.",
+    "sendChanges": "Send changes",
+    "changesSent": "Changes sent to the client."
   },
   "hub": {
     "title": "Rewind {{year}}",

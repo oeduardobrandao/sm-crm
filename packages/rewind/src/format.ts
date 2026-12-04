@@ -127,7 +127,12 @@ export function zonedParts(iso: string): { weekday: number; hour: number; month:
 /** Truncates a display name with an ellipsis. */
 export function clip(s: string, max: number): string {
   const chars = [...s];
-  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : s;
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd()}…`
+    : s;
 }
 
 export { rt };

@@ -3,7 +3,13 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 
 /** The player's summary buttons, drawn with the CRM's Button in the slide's own colours. */
-export function renderRewindButton({ variant, onClick, disabled, busy, children }: RewindButtonProps) {
+export function renderRewindButton({
+  variant,
+  onClick,
+  disabled,
+  busy,
+  children,
+}: RewindButtonProps) {
   return (
     <Button
       type="button"

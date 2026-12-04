@@ -23,9 +23,14 @@ export interface RewindListItem {
 export interface RewindRow extends RewindListItem {
   snapshot: RewindSnapshot;
   hidden_slides: string[];
+  /** Published, and the working copy (snapshot or hidden screens) differs from what the client sees. */
+  has_unpublished_changes: boolean;
 }
 
-/** An error the screens branch on: `rewind_disabled`, `not_enough_data`, `forbidden`, or other. */
+/**
+ * An error the screens branch on (the `error` code of the function's body): `rewind_disabled`,
+ * `not_enough_data`, `rewind_not_open`, `rate_limited`, `hub_required`, `forbidden`, or other.
+ */
 export class RewindError extends Error {
   constructor(
     readonly code: string,
@@ -60,7 +65,8 @@ function toListItem(raw: Json): RewindListItem {
     scope: raw.scope === 'cliente' ? 'cliente' : 'workspace',
     cliente_id: typeof raw.cliente_id === 'number' ? raw.cliente_id : null,
     year: Number(raw.year),
-    status: raw.status === 'published' ? 'published' : 'draft',
+    // The function answers `published: boolean`; `status` is accepted too.
+    status: raw.published === true || raw.status === 'published' ? 'published' : 'draft',
     generated_at: String(raw.generated_at ?? ''),
     published_at: typeof raw.published_at === 'string' ? raw.published_at : null,
   };
@@ -73,6 +79,7 @@ export function toRow(raw: Json): RewindRow {
     ...toListItem(raw),
     snapshot,
     hidden_slides: Array.isArray(raw.hidden_slides) ? raw.hidden_slides.map(String) : [],
+    has_unpublished_changes: raw.has_unpublished_changes === true,
   };
 }
 
@@ -92,7 +99,10 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: un
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: unknown };
-    throw new RewindError(typeof err.error === 'string' ? err.error : `http_${res.status}`, res.status);
+    throw new RewindError(
+      typeof err.error === 'string' ? err.error : `http_${res.status}`,
+      res.status,
+    );
   }
   return (await res.json()) as T;
 }
@@ -126,19 +136,24 @@ export async function generateRewind(input: {
   return row;
 }
 
-export async function setRewindHiddenSlides(id: string, hidden: string[]): Promise<void> {
+/** The updated row, or null when the response carried none. */
+export async function setRewindHiddenSlides(
+  id: string,
+  hidden: string[],
+): Promise<RewindRow | null> {
   if (fixtureMode()) return (await fixtures()).patch(id, { hidden_slides: hidden });
-  await call('PATCH', `/${encodeURIComponent(id)}`, { hidden_slides: hidden });
+  return rowOf(await call('PATCH', `/${encodeURIComponent(id)}`, { hidden_slides: hidden }));
 }
 
-export async function publishRewind(id: string): Promise<void> {
+/** Copies the working rewind to the client's Hub (also "send changes" on a published one). */
+export async function publishRewind(id: string): Promise<RewindRow | null> {
   if (fixtureMode()) return (await fixtures()).patch(id, { status: 'published' });
-  await call('POST', `/${encodeURIComponent(id)}/publish`);
+  return rowOf(await call('POST', `/${encodeURIComponent(id)}/publish`));
 }
 
-export async function unpublishRewind(id: string): Promise<void> {
+export async function unpublishRewind(id: string): Promise<RewindRow | null> {
   if (fixtureMode()) return (await fixtures()).patch(id, { status: 'draft' });
-  await call('POST', `/${encodeURIComponent(id)}/unpublish`);
+  return rowOf(await call('POST', `/${encodeURIComponent(id)}/unpublish`));
 }
 
 /** The current rewind of a subject in a list, if any. */
@@ -149,7 +164,8 @@ export function findRewind(
   clienteId?: number,
 ): RewindListItem | undefined {
   return list?.find(
-    (r) => r.scope === scope && r.year === year && (scope === 'workspace' || r.cliente_id === clienteId),
+    (r) =>
+      r.scope === scope && r.year === year && (scope === 'workspace' || r.cliente_id === clienteId),
   );
 }
 
@@ -159,7 +175,7 @@ type FixtureStore = {
   list: () => RewindListItem[];
   get: (id: string) => RewindRow;
   generate: (input: { scope: 'workspace' | 'cliente'; cliente_id?: number }) => RewindRow;
-  patch: (id: string, change: Partial<Pick<RewindRow, 'hidden_slides' | 'status'>>) => void;
+  patch: (id: string, change: Partial<Pick<RewindRow, 'hidden_slides' | 'status'>>) => RewindRow;
 };
 
 let fixtureStore: FixtureStore | null = null;
@@ -182,10 +198,14 @@ async function fixtures(): Promise<FixtureStore> {
     published_at: null,
     snapshot,
     hidden_slides: [],
+    has_unpublished_changes: false,
   });
   rows.set('ws', make('ws', ws.default as RewindSnapshot, null));
   fixtureStore = {
-    list: () => [...rows.values()].map(({ snapshot: _s, hidden_slides: _h, ...item }) => item),
+    list: () =>
+      [...rows.values()].map(
+        ({ snapshot: _s, hidden_slides: _h, has_unpublished_changes: _c, ...item }) => item,
+      ),
     get: (id) => {
       const row = rows.get(id);
       if (!row) throw new RewindError('not_found', 404);
@@ -197,7 +217,12 @@ async function fixtures(): Promise<FixtureStore> {
       const existing = rows.get(id);
       const snap = (fixtureMode() === 'thin' ? thin.default : cl.default) as RewindSnapshot;
       const row = existing
-        ? { ...existing, snapshot: snap, generated_at: new Date().toISOString() }
+        ? {
+            ...existing,
+            snapshot: snap,
+            generated_at: new Date().toISOString(),
+            has_unpublished_changes: existing.status === 'published',
+          }
         : make(id, snap, input.cliente_id ?? null);
       rows.set(id, row);
       return row;
@@ -205,12 +230,21 @@ async function fixtures(): Promise<FixtureStore> {
     patch: (id, change) => {
       const row = rows.get(id);
       if (!row) throw new RewindError('not_found', 404);
-      rows.set(id, {
+      const next: RewindRow = {
         ...row,
         ...change,
         published_at:
-          change.status === 'published' ? new Date().toISOString() : change.status === 'draft' ? null : row.published_at,
-      });
+          change.status === 'published'
+            ? new Date().toISOString()
+            : change.status === 'draft'
+              ? null
+              : row.published_at,
+        has_unpublished_changes: change.status
+          ? false
+          : row.status === 'published' && change.hidden_slides !== undefined,
+      };
+      rows.set(id, next);
+      return { ...next, hidden_slides: [...next.hidden_slides] };
     },
   };
   return fixtureStore;

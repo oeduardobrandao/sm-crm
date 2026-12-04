@@ -368,7 +368,12 @@
       "best_time": "Melhor horário",
       "summary": "Resumo"
     },
-    "skipped": "Sem dados suficientes"
+    "skipped": "Sem dados suficientes",
+    "notOpen": "O Rewind abre em 1º de dezembro.",
+    "rateLimited": "Muitas tentativas seguidas. Tente de novo em alguns minutos.",
+    "pendingChanges": "Há alterações que o cliente ainda não vê.",
+    "sendChanges": "Enviar alterações",
+    "changesSent": "Alterações enviadas ao cliente."
   },
   "hub": {
     "title": "Rewind {{year}}",

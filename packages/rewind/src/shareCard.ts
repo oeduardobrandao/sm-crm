@@ -43,7 +43,14 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
@@ -64,7 +71,11 @@ function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: Theme) {
   const f = 16 / 260; // feather, as a fraction of the radius (stands in for the blur)
   const bands: [number, number, string][] = [];
   for (const offset of [0, 130]) {
-    bands.push([offset, offset + 26, t.g1], [offset + 26, offset + 52, t.g2], [offset + 84, offset + 104, t.g3]);
+    bands.push(
+      [offset, offset + 26, t.g1],
+      [offset + 26, offset + 52, t.g2],
+      [offset + 84, offset + 104, t.g3],
+    );
   }
   let last = 0;
   g.addColorStop(0, withAlpha(t.g1, 0.9));
@@ -84,7 +95,14 @@ function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: Theme) {
   ctx.fill();
 }
 
-function glow(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, t: Theme, alpha: number) {
+function glow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  t: Theme,
+  alpha: number,
+) {
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
   g.addColorStop(0, withAlpha(t.g2, alpha));
   g.addColorStop(0.42, withAlpha(t.g1, alpha * 0.8));
@@ -118,7 +136,14 @@ function grain(ctx: CanvasRenderingContext2D) {
 }
 
 /** Largest font size (px) at which `text` fits `maxWidth`, starting at `size`. */
-function fitFont(ctx: CanvasRenderingContext2D, text: string, size: number, family: string, maxWidth: number, min = 18): number {
+function fitFont(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  size: number,
+  family: string,
+  maxWidth: number,
+  min = 18,
+): number {
   let s = size;
   for (; s > min; s -= 2) {
     ctx.font = `800 ${s}px ${family}`;
@@ -143,7 +168,13 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return lines;
 }
 
-function drawStats(ctx: CanvasRenderingContext2D, stats: Stat[], x: number, y: number, width: number): number {
+function drawStats(
+  ctx: CanvasRenderingContext2D,
+  stats: Stat[],
+  x: number,
+  y: number,
+  width: number,
+): number {
   const gap = 12 * K;
   const colW = (width - gap) / 2;
   const rowH = 54 * K;
@@ -253,7 +284,8 @@ export async function renderShareCard(
   ctx.fillStyle = t.fg;
   ctx.textAlign = 'center';
   ctx.font = `600 ${11 * K}px ${BODY_STACK}`;
-  if ('letterSpacing' in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * 11 * K}px`;
+  if ('letterSpacing' in ctx)
+    (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * 11 * K}px`;
   ctx.fillText(rt(lang, 'player.watermark'), SHARE_W / 2, SHARE_H - 64 * K);
   ctx.restore();
 

@@ -18,6 +18,7 @@ import {
   rewindYearNow,
   useAgencyRewindViewer,
   useRewindLang,
+  generateErrorKey,
   useRewindList,
 } from './useRewind';
 
@@ -103,19 +104,21 @@ export default function RewindAgencyPage() {
       subtitle={
         ready
           ? t('crm.generatedAt', {
-              date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', { dateStyle: 'long' }).format(
-                new Date(`${ready.snapshot.data_through}T12:00:00`),
-              ),
+              date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', {
+                dateStyle: 'long',
+              }).format(new Date(`${ready.snapshot.data_through}T12:00:00`)),
             })
           : undefined
       }
       onBack={back}
     >
-      {!ready ? <RewindPanelMessage>{t('crm.notGenerated', { year: year ?? rewindYearNow() })}</RewindPanelMessage> : null}
-      {genError === 'not_enough_data' ? (
-        <RewindPanelMessage tone="warn">{t('crm.notEnoughData')}</RewindPanelMessage>
-      ) : generate.isError ? (
-        <RewindPanelMessage tone="warn">{t('crm.loadError')}</RewindPanelMessage>
+      {!ready ? (
+        <RewindPanelMessage>
+          {t('crm.notGenerated', { year: year ?? rewindYearNow() })}
+        </RewindPanelMessage>
+      ) : null}
+      {generate.isError ? (
+        <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
       ) : null}
       <div className="flex flex-wrap gap-2">
         {ready ? <Button onClick={() => setPlaying(true)}>{t('crm.play')}</Button> : null}
@@ -125,7 +128,11 @@ export default function RewindAgencyPage() {
           disabled={generate.isPending}
           aria-busy={generate.isPending || undefined}
         >
-          {generate.isPending ? t('crm.generating') : ready ? t('crm.regenerate') : t('crm.generate')}
+          {generate.isPending
+            ? t('crm.generating')
+            : ready
+              ? t('crm.regenerate')
+              : t('crm.generate')}
         </Button>
       </div>
       {playing && ready ? (

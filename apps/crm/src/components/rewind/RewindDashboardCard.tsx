@@ -48,7 +48,11 @@ export function RewindDashboardCard() {
       data-testid="rewind-dashboard-card"
     >
       <div className="flex items-start gap-3 pr-8">
-        <Sparkles size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--primary-color)]" />
+        <Sparkles
+          size={22}
+          aria-hidden="true"
+          className="mt-0.5 shrink-0 text-[var(--primary-color)]"
+        />
         <div className="min-w-0">
           <h2 id="rewind-card-title" className="text-base font-semibold">
             {t('crm.cardTitle', { year })}
