@@ -24,6 +24,9 @@ import { buildHeader, buildSlides, type RewindViewer, type SummarySlide } from '
 import { ART_LAYOUTS, HOLO, resolveThemes } from './theme';
 import type { RewindSnapshot } from './types';
 
+/** What the person chose on the last screen's share sheet. */
+export type RewindShareMode = 'share' | 'save';
+
 export interface RewindShareFile {
   blob: Blob;
   /** The same PNG as a `data:` URL (the Mesaas Hub shell takes files by URL). */
@@ -45,13 +48,20 @@ export interface RewindPlayerProps {
   hiddenSlides?: readonly string[] | null;
   viewer: RewindViewer;
   lang: RewindLang;
-  onClose: () => void;
+  /** Full screen: required. Inline: optional (no close button without it). */
+  onClose?: () => void;
   /**
-   * Called synchronously inside the click on "Compartilhar", with the image already drawn (it is
-   * prepared when the summary opens), so the host keeps the user activation that
-   * `navigator.share({ files })` needs on iOS. Omit it and the summary has no share button.
+   * Called synchronously inside the click on "Compartilhar imagem" or "Salvar na galeria" (the
+   * share sheet of the last screen), with the image already drawn (it is prepared when the
+   * summary opens), so the host keeps the user activation that `navigator.share({ files })`
+   * needs on iOS. Omit it and the summary has no share button.
    */
-  onShare?: (file: RewindShareFile) => unknown;
+  onShare?: (file: RewindShareFile, mode: RewindShareMode) => unknown;
+  /**
+   * Inline preview (the CRM review screen): rendered in place, filling its parent, with no
+   * portal, no scroll lock and no focus grab; arrow keys work while focus is inside it.
+   */
+  inline?: boolean;
   /** The host app's button primitive. Without it the player draws its own. */
   renderButton?: (props: RewindButtonProps) => ReactNode;
   /** Slide to start on (the CRM review screen opens a chosen screen). */
@@ -112,6 +122,7 @@ export function RewindPlayer(props: RewindPlayerProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
+  if (props.inline) return <PlayerBody {...props} />;
   return createPortal(<PlayerBody {...props} />, document.body);
 }
 
@@ -124,6 +135,7 @@ function PlayerBody({
   onShare,
   renderButton,
   initialIndex = 0,
+  inline = false,
 }: RewindPlayerProps) {
   const slides = useMemo(
     () => buildSlides(snapshot, { hiddenSlides, viewer, lang }),
@@ -163,8 +175,9 @@ function PlayerBody({
     return () => ro.disconnect();
   }, []);
 
-  // Focus in, scroll locked, focus back to the opener on close.
+  // Focus in, scroll locked, focus back to the opener on close (full screen only).
   useEffect(() => {
+    if (inline) return;
     const opener = document.activeElement as HTMLElement | null;
     rootRef.current?.focus();
     const prevOverflow = document.body.style.overflow;
@@ -175,26 +188,41 @@ function PlayerBody({
     };
   }, []);
 
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => setSheetOpen(false), [i]);
+  useEffect(() => {
+    if (sheetOpen) sheetRef.current?.querySelector<HTMLElement>('button')?.focus();
+  }, [sheetOpen]);
+
   const next = useCallback(() => setIndex((k) => Math.min(Math.min(k, n - 1) + 1, n - 1)), [n]);
   const prev = useCallback(() => setIndex((k) => Math.max(Math.min(k, n - 1) - 1, 0)), [n]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (inline && !rootRef.current?.contains(document.activeElement)) return;
+      if (sheetOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setSheetOpen(false);
+        }
+        return;
+      }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         next();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         prev();
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' && onClose && !inline) {
         e.preventDefault();
         onClose();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [next, prev, onClose]);
+  }, [next, prev, onClose, inline, sheetOpen]);
 
   // The share image is drawn as soon as the summary is on screen, so the tap can share at once.
   const summary = slide?.kind === 'summary' ? (slide as SummarySlide) : null;
@@ -241,12 +269,10 @@ function PlayerBody({
           <Button
             variant="primary"
             busy={share.status === 'preparing'}
-            disabled={share.status !== 'ready'}
-            onClick={() => {
-              if (share.status === 'ready') onShare(share.file);
-            }}
+            disabled={share.status === 'error'}
+            onClick={() => setSheetOpen(true)}
           >
-            {share.status === 'preparing' ? rt(lang, 'player.preparing') : rt(lang, 'player.share')}
+            {rt(lang, 'player.share')}
           </Button>
         ) : null}
         <Button variant="secondary" onClick={() => setIndex(0)}>
@@ -276,10 +302,10 @@ function PlayerBody({
   return (
     <div
       ref={rootRef}
-      className="rw-root"
+      className={inline ? 'rw-root rw-root--inline' : 'rw-root'}
       style={vars}
-      role="dialog"
-      aria-modal="true"
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : true}
       aria-label={`Rewind ${snapshot.year}`}
       tabIndex={-1}
       lang={lang === 'en' ? 'en' : 'pt-BR'}
@@ -329,14 +355,16 @@ function PlayerBody({
               <span>{header.byline}</span>
             </div>
             {tag ? <span className="rw-tag">{tag}</span> : null}
-            <button
-              type="button"
-              className="rw-close"
-              aria-label={rt(lang, 'player.close')}
-              onClick={onClose}
-            >
-              <CloseIcon />
-            </button>
+            {onClose ? (
+              <button
+                type="button"
+                className="rw-close"
+                aria-label={rt(lang, 'player.close')}
+                onClick={onClose}
+              >
+                <CloseIcon />
+              </button>
+            ) : null}
           </div>
 
           <div key={slide.id} className="rw-content">
@@ -361,6 +389,53 @@ function PlayerBody({
             onClick={next}
             disabled={i === n - 1}
           />
+          {sheetOpen && onShare ? (
+            <>
+              <div className="rw-scrim" aria-hidden="true" onClick={() => setSheetOpen(false)} />
+              <div
+                ref={sheetRef}
+                className="rw-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={`${grainId}-sheet`}
+              >
+                <span className="rw-sheet-handle" aria-hidden="true" />
+                <h2 id={`${grainId}-sheet`} className="rw-sheet-title">
+                  {rt(lang, 'player.shareTitle')}
+                </h2>
+                <p className="rw-sheet-body">{rt(lang, 'player.shareBody')}</p>
+                <Button
+                  variant="primary"
+                  busy={share.status === 'preparing'}
+                  disabled={share.status !== 'ready'}
+                  onClick={() => {
+                    if (share.status === 'ready') onShare(share.file, 'share');
+                  }}
+                >
+                  {share.status === 'preparing'
+                    ? rt(lang, 'player.preparing')
+                    : rt(lang, 'player.shareImage')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={share.status !== 'ready'}
+                  onClick={() => {
+                    if (share.status === 'ready') onShare(share.file, 'save');
+                  }}
+                >
+                  {rt(lang, 'player.saveImage')}
+                </Button>
+                <button
+                  type="button"
+                  className="rw-sheet-close"
+                  aria-label={rt(lang, 'player.closeSheet')}
+                  onClick={() => setSheetOpen(false)}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+            </>
+          ) : null}
           <p className="rw-sr" aria-live="polite">
             {rt(lang, 'player.position', { current: i + 1, total: n })}
           </p>

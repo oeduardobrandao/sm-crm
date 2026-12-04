@@ -128,8 +128,10 @@
       "linhas_other": "{{count}} editorial lines to decide"
     },
     "rewind": {
-      "title": "Rewind {{year}}",
-      "subtitle": "Your year on social, screen by screen"
+      "eyebrow": "Rewind {{year}}",
+      "title": "Your year on social is here.",
+      "body": "Prepared by {{agency}}.",
+      "cta": "See my year"
     }
   },
   "approvals": {

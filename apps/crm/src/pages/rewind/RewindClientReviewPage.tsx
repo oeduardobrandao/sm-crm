@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { RewindPlayer, buildSlides, slideOrder, type SlideId } from '@mesaas/rewind';
 import { Badge } from '@/components/ui/badge';
@@ -104,7 +104,12 @@ function Review({ clienteId }: { clienteId: number }) {
     mutationFn: (hidden: string[]) => setRewindHiddenSlides(data!.id, hidden),
     onMutate: (hidden) => {
       const prev = data;
-      if (prev) setRow({ ...prev, hidden_slides: hidden });
+      if (prev)
+        setRow({
+          ...prev,
+          hidden_slides: hidden,
+          has_unpublished_changes: prev.status === 'published' || prev.has_unpublished_changes,
+        });
       return { prev };
     },
     onError: (_err, _hidden, ctx) => {
@@ -181,7 +186,7 @@ function Review({ clienteId }: { clienteId: number }) {
   const published = data?.status === 'published';
 
   async function copyLink() {
-    if (!hubUrl || !hubLinkActive) {
+    if (!hubUrl || !(data?.hub_link_active ?? hubLinkActive)) {
       toast.error(t('crm.linkUnavailable'));
       return;
     }
@@ -193,8 +198,34 @@ function Review({ clienteId }: { clienteId: number }) {
     }
   }
 
+  // Until the token loads, assume active: the notice must not flash.
+  const linkActive =
+    data?.hub_link_active ?? (portalData ? hubToken.isPending || hubLinkActive : false);
+  const sendLabel = published ? t('crm.sendChanges') : t('crm.publish');
+  const canSend = Boolean(data) && (!published || data!.has_unpublished_changes);
+  const statusBadge = !data
+    ? null
+    : !published
+      ? { label: t('crm.statusDraft'), variant: 'warning' as const }
+      : data.has_unpublished_changes
+        ? { label: t('crm.statusChanges'), variant: 'warning' as const }
+        : { label: t('crm.statusPublished'), variant: 'success' as const };
+
+  const generateButton = (
+    <Button
+      variant={data ? 'ghost' : 'default'}
+      className="mb-0"
+      onClick={() => generate.mutate()}
+      disabled={generate.isPending}
+      aria-busy={generate.isPending || undefined}
+    >
+      {generate.isPending ? t('crm.generating') : data ? t('crm.regenerate') : t('crm.generateCta')}
+    </Button>
+  );
+
   return (
     <RewindPanel
+      wide={Boolean(data)}
       title={title}
       subtitle={
         data
@@ -207,100 +238,125 @@ function Review({ clienteId }: { clienteId: number }) {
       }
       onBack={back}
     >
-      {data ? (
-        <div>
-          <Badge variant={published ? 'default' : 'secondary'}>
-            {published ? t('crm.statusPublished') : t('crm.statusDraft')}
-          </Badge>
-        </div>
+      {!data ? (
+        <>
+          <RewindPanelMessage>
+            {t('crm.notGenerated', { year: current?.year ?? rewindYearNow() })}
+          </RewindPanelMessage>
+          {generate.isError ? (
+            <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
+          ) : null}
+          {genError === 'not_enough_data' ? null : <div>{generateButton}</div>}
+        </>
       ) : (
-        <RewindPanelMessage>{t('crm.notGenerated', { year: rewindYearNow() })}</RewindPanelMessage>
+        <div className="flex flex-col gap-7 md:flex-row md:items-start">
+          <div className="flex flex-col items-center gap-2.5 md:sticky md:top-4">
+            <div
+              className="relative overflow-hidden rounded-[20px]"
+              style={{ width: 240, height: 427 }}
+            >
+              <RewindPlayer
+                inline
+                snapshot={data.snapshot}
+                hiddenSlides={data.hidden_slides}
+                viewer="client"
+                lang={lang}
+                renderButton={renderRewindButton}
+              />
+            </div>
+            <Button variant="outline" size="sm" className="mb-0" onClick={() => setPlaying(true)}>
+              {t('crm.fullscreen')}
+            </Button>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="flex-1 text-xl font-bold tracking-tight">{t('crm.reviewTitle')}</h2>
+              {statusBadge ? (
+                <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+              ) : null}
+            </div>
+            <p className="text-sm text-muted-foreground">{t('crm.reviewHint')}</p>
+            {published && data.has_unpublished_changes ? (
+              <RewindPanelMessage tone="warn">{t('crm.pendingChanges')}</RewindPanelMessage>
+            ) : null}
+            {!linkActive ? (
+              <p className="rounded-lg border border-border bg-[var(--surface-hover)] px-4 py-3 text-sm">
+                {t('crm.noHubLink')}{' '}
+                <Link
+                  to={`/clientes/${clienteId}/hub/acesso`}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  {t('crm.noHubLinkCta')}
+                </Link>
+              </p>
+            ) : null}
+            {generate.isError ? (
+              <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
+            ) : null}
+
+            <section
+              aria-label={t('crm.screens')}
+              className="rounded-xl border border-border bg-card px-4 py-1"
+            >
+              <ul className="divide-y divide-border">
+                {slideOrder('cliente').map((sid) => {
+                  const can = available.has(sid);
+                  if (!can) return null;
+                  const on = !hidden.has(sid);
+                  const labelId = `rewind-slide-${sid}`;
+                  return (
+                    <li key={sid} className="flex items-center justify-between gap-3 py-2.5">
+                      <span id={labelId} className="text-sm font-semibold">
+                        {t(`crm.slide.${sid}`)}
+                      </span>
+                      <Switch
+                        aria-labelledby={labelId}
+                        checked={on}
+                        disabled={hide.isPending}
+                        onCheckedChange={(next) => {
+                          const set = new Set(hidden);
+                          if (next) set.delete(sid);
+                          else set.add(sid);
+                          hide.mutate([...set]);
+                        }}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+            <p className="text-xs text-muted-foreground">{t('crm.skippedHint')}</p>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {canSend ? (
+                <Button
+                  className="mb-0"
+                  onClick={() => publish.mutate(true)}
+                  disabled={publish.isPending}
+                  aria-busy={publish.isPending || undefined}
+                >
+                  {sendLabel}
+                </Button>
+              ) : null}
+              <Button variant="outline" className="mb-0" onClick={() => void copyLink()}>
+                {t('crm.copyLink')}
+              </Button>
+              {generateButton}
+              {published ? (
+                <Button
+                  variant="ghost"
+                  className="mb-0"
+                  onClick={() => publish.mutate(false)}
+                  disabled={publish.isPending}
+                >
+                  {t('crm.unpublish')}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       )}
-      {data && published && data.has_unpublished_changes ? (
-        <RewindPanelMessage tone="warn">{t('crm.pendingChanges')}</RewindPanelMessage>
-      ) : null}
-      {generate.isError ? (
-        <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
-      ) : null}
-
-      <div className="flex flex-wrap gap-2">
-        {data ? <Button onClick={() => setPlaying(true)}>{t('crm.play')}</Button> : null}
-        <Button
-          variant={data ? 'outline' : 'default'}
-          onClick={() => generate.mutate()}
-          disabled={generate.isPending}
-          aria-busy={generate.isPending || undefined}
-        >
-          {generate.isPending
-            ? t('crm.generating')
-            : data
-              ? t('crm.regenerate')
-              : t('crm.generate')}
-        </Button>
-        {data && published && data.has_unpublished_changes ? (
-          <Button
-            onClick={() => publish.mutate(true)}
-            disabled={publish.isPending}
-            aria-busy={publish.isPending || undefined}
-          >
-            {t('crm.sendChanges')}
-          </Button>
-        ) : null}
-        {data ? (
-          <Button
-            variant={published ? 'outline' : 'default'}
-            onClick={() => publish.mutate(!published)}
-            disabled={publish.isPending}
-            aria-busy={publish.isPending || undefined}
-          >
-            {published ? t('crm.unpublish') : t('crm.publish')}
-          </Button>
-        ) : null}
-        {data && published && portalData ? (
-          <Button variant="outline" onClick={() => void copyLink()}>
-            {t('crm.copyLink')}
-          </Button>
-        ) : null}
-      </div>
-
-      {data ? (
-        <section aria-labelledby="rewind-screens" className="flex flex-col gap-2">
-          <h2 id="rewind-screens" className="text-base font-semibold">
-            {t('crm.screens')}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t('crm.screensHint')}</p>
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {slideOrder('cliente').map((sid) => {
-              const can = available.has(sid);
-              const on = can && !hidden.has(sid);
-              const labelId = `rewind-slide-${sid}`;
-              return (
-                <li key={sid} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <p id={labelId} className="text-sm font-medium">
-                      {t(`crm.slide.${sid}`)}
-                    </p>
-                    {!can ? (
-                      <p className="text-xs text-muted-foreground">{t('crm.skipped')}</p>
-                    ) : null}
-                  </div>
-                  <Switch
-                    aria-labelledby={labelId}
-                    checked={on}
-                    disabled={!can || hide.isPending}
-                    onCheckedChange={(next) => {
-                      const set = new Set(hidden);
-                      if (next) set.delete(sid);
-                      else set.add(sid);
-                      hide.mutate([...set]);
-                    }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
 
       {playing && data ? (
         <RewindPlayer

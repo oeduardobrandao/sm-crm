@@ -220,6 +220,8 @@ export function HomePage() {
           </h1>
         </section>
 
+        <RewindHomeCard base={base} />
+
         {/* Phones: strip above the KPIs. md and up: order-last drops it under them. */}
         <ConnectedAccounts onOpenPlatform={openPlatform} className="md:order-last" />
 
@@ -290,7 +292,6 @@ export function HomePage() {
         </button>
       )}
 
-      <RewindHomeCard base={base} />
       <MaterialBanner token={token} base={base} />
 
       {bootstrap.feature_agenda && <HomeAgenda token={token} base={base} />}

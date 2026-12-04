@@ -133,10 +133,10 @@ export default function DashboardPage() {
     return (
       <DashboardPhone
         isAgent={isAgent}
+        banner={!isAgent && <RewindDashboardCard />}
         cards={
           !isAgent && (
             <>
-              <RewindDashboardCard />
               <TrialNudgeCard />
               <WhatsAppSupportCard />
             </>
@@ -155,11 +155,11 @@ export default function DashboardPage() {
   if (inToolbar) {
     return (
       <div className="inicio-vidro">
+        {!isAgent && <RewindDashboardCard />}
         <div className="inicio-vidro__top">
           <InicioPrazos onlyMine={onlyMine} />
           <div className="inicio-vidro__side">
             <MinhaFilaCard />
-            {!isAgent && <RewindDashboardCard />}
             {!isAgent && <TrialNudgeCard />}
             {!isAgent && <WhatsAppSupportCard />}
           </div>
@@ -173,10 +173,10 @@ export default function DashboardPage() {
 
   return (
     <div>
+      {!isAgent && <RewindDashboardCard />}
       <TodayCard />
       <MinhaFilaCard />
 
-      {!isAgent && <RewindDashboardCard />}
       {!isAgent && <TrialNudgeCard />}
       {!isAgent && <WhatsAppSupportCard />}
 

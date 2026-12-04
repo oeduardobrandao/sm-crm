@@ -38,9 +38,10 @@ export function RewindAppPage() {
         viewer="client"
         lang={lang}
         onClose={() => navigate(base)}
-        onShare={(file) => {
+        onShare={(file, mode) => {
+          // In the shell both open the iOS share sheet, whose "Salvar imagem" saves to Photos.
           saveFiles([{ url: file.dataUrl, filename: file.filename }], {
-            web: () => shareOrDownloadRewind(file),
+            web: () => shareOrDownloadRewind(file, mode),
           }).catch(() => toast.error(rewindText(lang, 'hub.shareError')));
         }}
       />

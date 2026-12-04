@@ -178,3 +178,24 @@ export function resolveThemes(
   }
   return out;
 }
+
+/** Colours of the dark Rewind promo card (CRM dashboard banner, Hub Início). */
+export interface PromoTheme {
+  bg: string;
+  fg: string;
+  eyebrow: string;
+  muted: string;
+}
+
+/**
+ * The agency card is the ink theme with a yellow eyebrow; the client card is the client's
+ * intro theme (green, its glow taken from the brand), as in the approved mockups.
+ */
+export function promoTheme(scope: RewindScope, brandColor?: string | null): PromoTheme {
+  if (scope === 'workspace') {
+    return { bg: PALETTE.ink.bg, fg: PALETTE.ink.fg, eyebrow: PALETTE.yellow.fg, muted: '#c9ccd3' };
+  }
+  const t = resolveThemes('cliente', brandColor).green;
+  const fg = parseHex(t.fg) ?? [255, 255, 255];
+  return { bg: t.bg, fg: t.fg, eyebrow: t.fg, muted: toHex(mix(fg, [255, 255, 255], 0.6)) };
+}

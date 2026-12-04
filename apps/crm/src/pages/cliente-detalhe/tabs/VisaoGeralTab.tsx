@@ -9,6 +9,7 @@ import { ClienteLinksSection } from '../components/ClienteLinksSection';
 import { ClienteDatasSection } from '../components/ClienteDatasSection';
 import { ClienteEnderecosSection } from '../components/ClienteEnderecosSection';
 import type { ClienteDetalheOutletContext } from '../clienteTabs.model';
+import { RewindClientCard } from '@/components/rewind/RewindClientCard';
 
 /**
  * "Visão geral" tab: cadastral info card ported verbatim from the pre-split
@@ -34,6 +35,7 @@ export default function VisaoGeralTab() {
     // grouped lists with a "+" header and swipe / long-press Editar and Remover.
     return (
       <>
+        <RewindClientCard clienteId={clienteId} />
         <GroupedList header={t('detail.information')}>
           <Cell label={t('detail.email')} value={cliente.email || EMPTY} />
           <Cell label={t('detail.phone')} value={cliente.telefone || EMPTY} />
@@ -66,6 +68,7 @@ export default function VisaoGeralTab() {
 
   return (
     <>
+      <RewindClientCard clienteId={clienteId} />
       <div id="sec-info" className="card animate-up" style={{ marginBottom: '1.5rem' }}>
         <h3 className="text-xl font-bold tracking-tight mb-4 text-foreground">
           {t('detail.information')}

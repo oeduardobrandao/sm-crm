@@ -11,7 +11,12 @@
     "restart": "Watch again",
     "tagTeam": "Team only",
     "tagOwner": "Owner only",
-    "since": "Counted since {{month}}."
+    "since": "Counted since {{month}}.",
+    "shareTitle": "Share your Rewind",
+    "shareBody": "A Stories-sized image, ready to post.",
+    "shareImage": "Share image",
+    "saveImage": "Save to photos",
+    "closeSheet": "Close"
   },
   "header": {
     "bylineWorkspace": "The agency's Rewind {{year}}",
@@ -329,7 +334,7 @@
     "loadError": "Couldn't load the Rewind.",
     "retry": "Try again",
     "generate": "Create the Rewind",
-    "regenerate": "Refresh the numbers",
+    "regenerate": "Create again",
     "generating": "Creating",
     "notGenerated": "Rewind {{year}} hasn't been created yet.",
     "agencyTitle": "The agency's Rewind {{year}}",
@@ -373,7 +378,24 @@
     "rateLimited": "Too many tries in a row. Try again in a few minutes.",
     "pendingChanges": "There are changes the client can't see yet.",
     "sendChanges": "Send changes",
-    "changesSent": "Changes sent to the client."
+    "changesSent": "Changes sent to the client.",
+    "bannerTitle": "{{name}}'s year is ready.",
+    "bannerBodyPostsClients": "{{posts}} posts, {{clients}} clients and everything the team put out in {{year}}.",
+    "bannerBodyPosts": "{{posts}} posts and everything the team put out in {{year}}.",
+    "bannerBody": "Everything the team put out in {{year}}, screen by screen.",
+    "bannerCta": "See Rewind",
+    "bannerLater": "Not now",
+    "clientCardBody": "The client's year in screens, for them to see in the Hub and post.",
+    "statusNone": "Not created yet",
+    "statusChanges": "Unsent changes",
+    "generateCta": "Create Rewind",
+    "reviewCta": "Review Rewind",
+    "reviewTitle": "Review before sending",
+    "reviewHint": "Turn off the screens you don't want to show. The client only sees it after you send it.",
+    "skippedHint": "Screens without enough data are left out on their own.",
+    "noHubLink": "This client has no active Hub link. Create one in the Access tab so the client can see the Rewind.",
+    "noHubLinkCta": "Open Access",
+    "fullscreen": "Watch full screen"
   },
   "hub": {
     "title": "Rewind {{year}}",

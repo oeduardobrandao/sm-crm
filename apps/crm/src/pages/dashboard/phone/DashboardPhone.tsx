@@ -15,6 +15,8 @@ interface Props {
   isAgent: boolean;
   /** Trial nudge and WhatsApp cards (non-agents), rendered as they are on desktop. */
   cards: ReactNode;
+  /** The Rewind banner (owner/admin, while it runs): above Hoje, as on desktop. */
+  banner?: ReactNode;
   /** Import banner and finance KPIs, under the role block. */
   footer: ReactNode;
 }
@@ -25,7 +27,7 @@ interface Props {
  * sections; then client health (or the agent's pending tasks), the import banner and
  * the finance tiles.
  */
-export function DashboardPhone({ isAgent, cards, footer }: Props) {
+export function DashboardPhone({ isAgent, cards, banner, footer }: Props) {
   const { t } = useTranslation('dashboard');
   // "Só meus" (the Vidro Início toggle): agents only ever see their own, so no chip.
   const [onlyMine, setOnlyMine] = useState(false);
@@ -57,6 +59,7 @@ export function DashboardPhone({ isAgent, cards, footer }: Props) {
         />
       </PhonePageHeader>
 
+      {banner}
       <TodayPhone today={today} />
       <MinhaFilaPhone />
       {cards}

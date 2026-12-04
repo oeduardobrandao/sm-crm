@@ -10,7 +10,12 @@
   overflow: hidden;
   background: var(--rw-bg);
   color: var(--rw-fg);
-  font-family: 'SF Pro Display', 'SF Pro Text', -apple-system, system-ui, sans-serif;
+  font-family:
+    'SF Pro Display',
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   outline: none;
@@ -44,7 +49,12 @@
 }
 
 .rw-d {
-  font-family: Unbounded, 'SF Pro Display', -apple-system, system-ui, sans-serif;
+  font-family:
+    Unbounded,
+    'SF Pro Display',
+    -apple-system,
+    system-ui,
+    sans-serif;
   font-weight: 800;
 }
 
@@ -696,6 +706,104 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.35;
+}
+
+/* Inline preview (CRM review screen): fills its parent, no safe-area padding. */
+.rw-root.rw-root--inline {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+}
+
+.rw-root--inline .rw-frame {
+  inset: 0;
+}
+
+/* The share sheet of the last screen: a light sheet with the player's own buttons, recoloured. */
+.rw-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.rw-sheet {
+  --rw-fg: #12151a;
+  --rw-bg: #ffffff;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 20px 32px;
+  border-radius: 20px 20px 0 0;
+  background: #ffffff;
+  color: #12151a;
+  font-family:
+    'SF Pro Text',
+    -apple-system,
+    system-ui,
+    sans-serif;
+  animation: rwSheetIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rw-sheet > .rw-btn,
+.rw-sheet > button:not(.rw-sheet-close) {
+  width: 100%;
+  flex: none;
+}
+
+.rw-sheet-handle {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: #e5e5e5;
+}
+
+.rw-sheet-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.rw-sheet-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #525252;
+}
+
+.rw-sheet-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: #f1f1f1;
+  color: #12151a;
+  cursor: pointer;
+}
+
+.rw-sheet-close:focus-visible {
+  outline: 2px solid #12151a;
+  outline-offset: 2px;
+}
+
+@keyframes rwSheetIn {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 /* Fallback buttons, used only when the app does not pass its own. */

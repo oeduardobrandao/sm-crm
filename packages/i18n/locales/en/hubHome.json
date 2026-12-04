@@ -85,9 +85,10 @@
       "posts_other": "{{count}} posts"
     },
     "rewind": {
-      "title": "Rewind {{year}}",
-      "body": "We put together your year on social. Watch it screen by screen and save the final image.",
-      "cta": "Watch the Rewind"
+      "eyebrow": "Rewind {{year}}",
+      "title": "Your year on social is here.",
+      "body": "Prepared by {{agency}}.",
+      "cta": "See my year"
     }
   },
   "calendar": {

@@ -77,14 +77,36 @@ describe('RewindPlayer', () => {
         initialIndex={99}
       />,
     );
-    const button = await screen.findByRole('button', { name: 'Compartilhar' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compartilhar' }));
+    const sheet = screen.getByRole('dialog', { name: 'Compartilhar o seu Rewind' });
+    expect(sheet).toBeInTheDocument();
+    const shareImage = await screen.findByRole('button', { name: 'Compartilhar imagem' });
     await act(async () => {
-      fireEvent.click(button);
+      fireEvent.click(shareImage);
     });
     expect(onShare).toHaveBeenCalledTimes(1);
     expect(onShare.mock.calls[0][0].filename).toBe('rewind-2026-clinica-vila-verde.png');
+    expect(onShare.mock.calls[0][1]).toBe('share');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar na galeria' }));
+    expect(onShare.mock.calls[1][1]).toBe('save');
+    // Escape closes the sheet first, not the player.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Salvar na galeria' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ver de novo' }));
     expect(slideId()).toBe('intro');
+  });
+
+  it('inline mode renders in place, without a close button or a scroll lock', () => {
+    const { container } = render(
+      <div>
+        <RewindPlayer snapshot={cl} viewer="client" lang="pt" inline />
+      </div>,
+    );
+    const root = container.querySelector('.rw-root');
+    expect(root).not.toBeNull();
+    expect(root!.classList.contains('rw-root--inline')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Fechar' })).toBeNull();
+    expect(document.body.style.overflow).toBe('');
   });
 
   it('uses the host button primitive when given', () => {

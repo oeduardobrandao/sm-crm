@@ -25,6 +25,8 @@ export interface RewindRow extends RewindListItem {
   hidden_slides: string[];
   /** Published, and the working copy (snapshot or hidden screens) differs from what the client sees. */
   has_unpublished_changes: boolean;
+  /** Client rewind: the client has an active Hub link; null when the function does not say. */
+  hub_link_active: boolean | null;
 }
 
 /**
@@ -80,6 +82,7 @@ export function toRow(raw: Json): RewindRow {
     snapshot,
     hidden_slides: Array.isArray(raw.hidden_slides) ? raw.hidden_slides.map(String) : [],
     has_unpublished_changes: raw.has_unpublished_changes === true,
+    hub_link_active: typeof raw.hub_link_active === 'boolean' ? raw.hub_link_active : null,
   };
 }
 
@@ -199,12 +202,19 @@ async function fixtures(): Promise<FixtureStore> {
     snapshot,
     hidden_slides: [],
     has_unpublished_changes: false,
+    hub_link_active: null,
   });
   rows.set('ws', make('ws', ws.default as RewindSnapshot, null));
   fixtureStore = {
     list: () =>
       [...rows.values()].map(
-        ({ snapshot: _s, hidden_slides: _h, has_unpublished_changes: _c, ...item }) => item,
+        ({
+          snapshot: _s,
+          hidden_slides: _h,
+          has_unpublished_changes: _c,
+          hub_link_active: _l,
+          ...item
+        }) => item,
       ),
     get: (id) => {
       const row = rows.get(id);

@@ -37,8 +37,10 @@ export function RewindPage() {
         viewer="client"
         lang={lang}
         onClose={() => navigate(base)}
-        onShare={(file) => {
-          shareOrDownloadRewind(file).catch(() => toast.error(rewindText(lang, 'hub.shareError')));
+        onShare={(file, mode) => {
+          shareOrDownloadRewind(file, mode).catch(() =>
+            toast.error(rewindText(lang, 'hub.shareError')),
+          );
         }}
       />
     </Suspense>

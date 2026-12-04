@@ -14,6 +14,12 @@ vi.mock('@/store', async (importOriginal) => ({
   getClienteEnderecos: vi.fn(),
 }));
 
+// The Rewind card's list call (fails closed: no card), so the tab never reaches the network.
+vi.mock('@/store/rewind', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/store/rewind')>()),
+  listRewinds: vi.fn().mockRejectedValue(new Error('rewind_disabled')),
+}));
+
 import { getClienteLinks, getClienteDatas, getClienteEnderecos, type Cliente } from '@/store';
 import type { ClienteDetalheOutletContext } from '../../clienteTabs.model';
 import VisaoGeralTab from '../VisaoGeralTab';
@@ -119,7 +125,7 @@ describe('VisaoGeralTab', () => {
     expect(links.compareDocumentPosition(datas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('queries only clienteLinks, clienteDatas and clienteEnderecos — nothing from Entregas, Instagram, Hub or Financeiro', async () => {
+  it('queries only clienteLinks, clienteDatas, clienteEnderecos and the Rewind list — nothing from Entregas, Instagram, Hub or Financeiro', async () => {
     const { queryClient } = renderTab();
     await screen.findByText('Nenhuma data importante cadastrada');
     await screen.findByText('Nenhum endereço cadastrado');
@@ -129,7 +135,10 @@ describe('VisaoGeralTab', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.queryKey[0]);
-      expect(new Set(keys)).toEqual(new Set(['clienteLinks', 'clienteDatas', 'clienteEnderecos']));
+      // `rewind` is the Rewind card's list (one cached call shared by the whole app).
+      expect(new Set(keys)).toEqual(
+        new Set(['clienteLinks', 'clienteDatas', 'clienteEnderecos', 'rewind']),
+      );
     });
   });
 });

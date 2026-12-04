@@ -62,6 +62,7 @@ export function HomePagePauta({
         loading={loading}
         onReview={goApprovals}
       />
+      <RewindHomeCard base={base} />
       <PautaKpiStrip
         loading={loading}
         kpis={[
@@ -83,7 +84,6 @@ export function HomePagePauta({
         ]}
       />
       {accountsStrip}
-      <RewindHomeCard base={base} />
       <MaterialBanner token={token} base={base} />
       {loading ? (
         <section className="hub-card p-5 sm:p-6">

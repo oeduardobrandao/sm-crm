@@ -128,8 +128,10 @@
       "linhas_other": "{{count}} linhas editoriais para decidir"
     },
     "rewind": {
-      "title": "Rewind {{year}}",
-      "subtitle": "O seu ano nas redes, em telas"
+      "eyebrow": "Rewind {{year}}",
+      "title": "O seu ano nas redes chegou.",
+      "body": "Preparado por {{agency}}.",
+      "cta": "Ver meu ano"
     }
   },
   "approvals": {

@@ -1,15 +1,33 @@
-// Dashboard entry to the agency rewind, while the switch is on (the list call succeeds) and only
-// for owner/admins who see every client. Dismissed per workspace and year, for good.
+// Dashboard banner for the agency rewind (approved mockup): dark, at the top, "Ver Rewind" /
+// "Agora não". Only while the switch is on (the list call succeeds; any failure hides it) and
+// only for owner/admins who see every client. "Agora não" hides it for good, per person,
+// workspace and year.
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Sparkles, X } from 'lucide-react';
+import { promoTheme } from '@mesaas/rewind/data';
+import { RewindPromoCard } from '@mesaas/rewind/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
-import { rewindYearNow, useAgencyRewindViewer, useRewindList } from '@/pages/rewind/useRewind';
+import { getRewind } from '@/store/rewind';
+import { getCurrentWorkspace } from '@/store/workspace';
+import {
+  rewindKey,
+  rewindYearNow,
+  useAgencyRewindViewer,
+  useRewindLang,
+  useRewindList,
+} from '@/pages/rewind/useRewind';
 
-export function rewindCardDismissKey(contaId: string | null | undefined, year: number): string {
-  return `mesaas:rewind-card-dismissed:${contaId ?? 'unknown'}:${year}`;
+const THEME = promoTheme('workspace');
+
+export function rewindCardDismissKey(
+  userId: string | null | undefined,
+  contaId: string | null | undefined,
+  year: number,
+): string {
+  return `mesaas:rewind-card-dismissed:${userId ?? 'unknown'}:${contaId ?? 'unknown'}:${year}`;
 }
 
 function readDismissed(key: string): boolean {
@@ -22,13 +40,23 @@ function readDismissed(key: string): boolean {
 
 export function RewindDashboardCard() {
   const { t } = useTranslation('rewind');
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const viewer = useAgencyRewindViewer();
+  const lang = useRewindLang();
   const allowed = viewer === 'owner' || viewer === 'admin';
   const list = useRewindList(allowed);
-  const year = list.data?.find((r) => r.scope === 'workspace')?.year ?? rewindYearNow();
-  const key = rewindCardDismissKey(profile?.conta_id, year);
+  const item = list.data?.find((r) => r.scope === 'workspace');
+  const year = item?.year ?? rewindYearNow();
+  const key = rewindCardDismissKey(user?.id, profile?.conta_id, year);
   const [dismissed, setDismissed] = useState(() => readDismissed(key));
+  const ws = useQuery({ queryKey: ['currentWorkspace'], queryFn: getCurrentWorkspace });
+  // The numbers in the body come from the generated rewind, when there is one.
+  const row = useQuery({
+    queryKey: rewindKey(item?.id ?? ''),
+    queryFn: () => getRewind(item!.id),
+    enabled: allowed && Boolean(item) && !dismissed,
+    retry: false,
+  });
 
   if (!allowed || !list.isSuccess || dismissed) return null;
 
@@ -41,38 +69,46 @@ export function RewindDashboardCard() {
     setDismissed(true);
   }
 
+  const snap = row.data?.snapshot;
+  const posts = snap?.posts?.total;
+  const clients = snap?.portfolio?.active;
+  const nf = new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'pt-BR');
+  const body =
+    posts != null && clients != null
+      ? t('crm.bannerBodyPostsClients', {
+          posts: nf.format(posts),
+          clients: nf.format(clients),
+          year,
+        })
+      : posts != null
+        ? t('crm.bannerBodyPosts', { posts: nf.format(posts), year })
+        : t('crm.bannerBody', { year });
+  const name = ws.data?.name;
+
   return (
-    <section
-      aria-labelledby="rewind-card-title"
-      className="card relative flex flex-col gap-3 overflow-hidden"
-      data-testid="rewind-dashboard-card"
-    >
-      <div className="flex items-start gap-3 pr-8">
-        <Sparkles
-          size={22}
-          aria-hidden="true"
-          className="mt-0.5 shrink-0 text-[var(--primary-color)]"
-        />
-        <div className="min-w-0">
-          <h2 id="rewind-card-title" className="text-base font-semibold">
-            {t('crm.cardTitle', { year })}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t('crm.cardBody')}</p>
-        </div>
-      </div>
-      <Button asChild className="mb-0 self-start">
-        <Link to="/rewind">{t('crm.cardCta')}</Link>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={dismiss}
-        aria-label={t('crm.cardDismiss')}
-        className="absolute right-2 top-2 mb-0"
-      >
-        <X size={16} />
-      </Button>
-    </section>
+    <RewindPromoCard
+      theme={THEME}
+      layout="row"
+      titleId="rewind-banner-title"
+      className="mb-4"
+      eyebrow={t('crm.clientAction', { year })}
+      title={name ? t('crm.bannerTitle', { name }) : t('crm.cardTitle', { year })}
+      body={body}
+      actions={
+        <>
+          <Button asChild variant="secondary" className="mb-0">
+            <Link to="/rewind">{t('crm.bannerCta')}</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={dismiss}
+            className="mb-0 text-[#f3f0ff] hover:bg-white/10 hover:text-[#f3f0ff]"
+          >
+            {t('crm.bannerLater')}
+          </Button>
+        </>
+      }
+    />
   );
 }

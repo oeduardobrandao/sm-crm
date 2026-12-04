@@ -9,15 +9,18 @@ export function RewindPanel({
   subtitle,
   onBack,
   children,
+  wide,
 }: {
   title: string;
   subtitle?: string;
   onBack: () => void;
   children: ReactNode;
+  /** The review screen's two columns. */
+  wide?: boolean;
 }) {
   const { t } = useTranslation('rewind');
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 py-2">
+    <div className={`mx-auto flex w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'} flex-col gap-5 py-2`}>
       <div>
         <Button variant="ghost" size="sm" className="-ml-2 mb-1" onClick={onBack}>
           <ArrowLeft aria-hidden="true" />

@@ -85,9 +85,10 @@
       "posts_other": "{{count}} posts"
     },
     "rewind": {
-      "title": "Rewind {{year}}",
-      "body": "Preparamos o resumo do seu ano nas redes. Veja tela por tela e salve a imagem final.",
-      "cta": "Ver o Rewind"
+      "eyebrow": "Rewind {{year}}",
+      "title": "O seu ano nas redes chegou.",
+      "body": "Preparado por {{agency}}.",
+      "cta": "Ver meu ano"
     }
   },
   "calendar": {

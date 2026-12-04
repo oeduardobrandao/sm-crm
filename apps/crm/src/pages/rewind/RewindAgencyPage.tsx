@@ -143,8 +143,8 @@ export default function RewindAgencyPage() {
           lang={lang}
           onClose={() => setPlaying(false)}
           renderButton={renderRewindButton}
-          onShare={(file) => {
-            shareOrDownloadImage(file).then(
+          onShare={(file, mode) => {
+            shareOrDownloadImage(file, mode).then(
               (outcome) => {
                 if (outcome === 'downloaded') toast.success(t('crm.imageSaved'));
               },

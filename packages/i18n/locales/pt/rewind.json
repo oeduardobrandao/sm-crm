@@ -11,7 +11,12 @@
     "restart": "Ver de novo",
     "tagTeam": "Só para a equipe",
     "tagOwner": "Só para o dono",
-    "since": "Contado desde {{month}}."
+    "since": "Contado desde {{month}}.",
+    "shareTitle": "Compartilhar o seu Rewind",
+    "shareBody": "Uma imagem no formato de Stories, pronta para postar.",
+    "shareImage": "Compartilhar imagem",
+    "saveImage": "Salvar na galeria",
+    "closeSheet": "Fechar"
   },
   "header": {
     "bylineWorkspace": "Rewind {{year}} da agência",
@@ -329,7 +334,7 @@
     "loadError": "Não foi possível carregar o Rewind.",
     "retry": "Tentar de novo",
     "generate": "Gerar o Rewind",
-    "regenerate": "Atualizar os números",
+    "regenerate": "Gerar de novo",
     "generating": "Gerando",
     "notGenerated": "O Rewind {{year}} ainda não foi gerado.",
     "agencyTitle": "Rewind {{year}} da agência",
@@ -373,7 +378,24 @@
     "rateLimited": "Muitas tentativas seguidas. Tente de novo em alguns minutos.",
     "pendingChanges": "Há alterações que o cliente ainda não vê.",
     "sendChanges": "Enviar alterações",
-    "changesSent": "Alterações enviadas ao cliente."
+    "changesSent": "Alterações enviadas ao cliente.",
+    "bannerTitle": "O ano de {{name}} está pronto.",
+    "bannerBodyPostsClients": "{{posts}} posts, {{clients}} clientes e tudo o que a equipe colocou no ar em {{year}}.",
+    "bannerBodyPosts": "{{posts}} posts e tudo o que a equipe colocou no ar em {{year}}.",
+    "bannerBody": "Tudo o que a equipe colocou no ar em {{year}}, tela por tela.",
+    "bannerCta": "Ver Rewind",
+    "bannerLater": "Agora não",
+    "clientCardBody": "O ano do cliente em telas, para ele ver no Hub e postar.",
+    "statusNone": "Ainda não gerado",
+    "statusChanges": "Alterações não enviadas",
+    "generateCta": "Gerar Rewind",
+    "reviewCta": "Revisar Rewind",
+    "reviewTitle": "Revise antes de enviar",
+    "reviewHint": "Desligue as telas que não quer mostrar. O cliente só vê depois que você enviar.",
+    "skippedHint": "Telas sem dado suficiente já ficam de fora sozinhas.",
+    "noHubLink": "Este cliente não tem um link do Hub ativo. Crie um na aba Acesso para o cliente ver o Rewind.",
+    "noHubLinkCta": "Abrir Acesso",
+    "fullscreen": "Assistir em tela cheia"
   },
   "hub": {
     "title": "Rewind {{year}}",

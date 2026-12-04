@@ -6,12 +6,26 @@ import { downloadViaAnchor } from './webDownload';
 
 export type RewindSaveOutcome = 'shared' | 'cancelled' | 'downloaded';
 
-export async function shareOrDownloadRewind(file: {
-  blob: Blob;
-  filename: string;
-}): Promise<RewindSaveOutcome> {
+/**
+ * iPhone and iPad: Safari saves a download to Files, never to Photos, so "Salvar na galeria"
+ * goes through the share sheet there too (its "Salvar imagem" is the way into Photos).
+ */
+function isAppleTouch(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  );
+}
+
+/** `share` opens the share sheet where the browser has one; `save` downloads (iOS: the sheet). */
+export async function shareOrDownloadRewind(
+  file: { blob: Blob; filename: string },
+  mode: 'share' | 'save' = 'share',
+): Promise<RewindSaveOutcome> {
   const asFile = new File([file.blob], file.filename, { type: file.blob.type || 'image/png' });
   if (
+    (mode === 'share' || isAppleTouch()) &&
     typeof navigator !== 'undefined' &&
     navigator.share &&
     navigator.canShare?.({ files: [asFile] })
