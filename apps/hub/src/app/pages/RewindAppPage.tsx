@@ -2,9 +2,8 @@
 // The share image leaves only through saveFiles (the share sheet in the shell; in a browser in
 // app mode, the web share or a download).
 import { lazy, Suspense } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Cell, GroupedList } from '@mesaas/ios-kit';
 import { rewindText } from '@mesaas/rewind/data';
 import { useHubRewind } from '../../hooks/useHubRewind';
 import { shareOrDownloadRewind } from '../../lib/rewindShare';
@@ -22,14 +21,8 @@ export function RewindAppPage() {
 
   if (query.isPending) return <div aria-busy="true" />;
   const rewind = query.data;
-  if (!rewind) {
-    return (
-      <GroupedList aria-label={rewindText(lang, 'hub.unavailable')}>
-        <Cell label={rewindText(lang, 'hub.unavailable')} />
-        <Cell label={rewindText(lang, 'hub.back')} onClick={() => navigate(base)} />
-      </GroupedList>
-    );
-  }
+  // Fail closed and silent, as on the web: no rewind for this workspace goes back to Início.
+  if (!rewind) return <Navigate to={base} replace />;
   return (
     <Suspense fallback={null}>
       <RewindPlayer

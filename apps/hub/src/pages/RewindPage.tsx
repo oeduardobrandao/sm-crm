@@ -1,7 +1,7 @@
 // The client's rewind on the Hub web (`/:workspace/hub/:token/rewind`): the player over the page.
 // Closing goes back to the Hub home. Staff ("Ver como cliente") watch it like the client.
 import { lazy, Suspense } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { rewindText } from '@mesaas/rewind/data';
 import { useHubRewind } from '../hooks/useHubRewind';
@@ -19,16 +19,9 @@ export function RewindPage() {
     return <div className="py-16 text-center hub-tx3" aria-busy="true" />;
   }
   const rewind = query.data;
-  if (!rewind) {
-    return (
-      <div className="hub-card p-6 text-center">
-        <p className="hub-tx2 text-[15px]">{rewindText(lang, 'hub.unavailable')}</p>
-        <Link to={base} className="mt-3 inline-block font-semibold hub-txt underline">
-          {rewindText(lang, 'hub.back')}
-        </Link>
-      </div>
-    );
-  }
+  // Fail closed and silent: switched off for this workspace (404 rewind_disabled), nothing
+  // published, or any other failure sends a direct visit back to the Hub home.
+  if (!rewind) return <Navigate to={base} replace />;
   return (
     <Suspense fallback={null}>
       <RewindPlayer

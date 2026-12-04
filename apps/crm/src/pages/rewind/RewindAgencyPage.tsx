@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { RewindPlayer } from '@mesaas/rewind';
 import { Button } from '@/components/ui/button';
@@ -80,17 +80,15 @@ export default function RewindAgencyPage() {
     );
   }
   if (list.isError) {
-    const code = rewindErrorCode(list.error);
+    // Switched off for this workspace (pilot or global switch): leave silently.
+    if (rewindErrorCode(list.error) === 'rewind_disabled')
+      return <Navigate to="/dashboard" replace />;
     return (
       <RewindPanel title={t('crm.agencyTitle', { year: rewindYearNow() })} onBack={back}>
-        <RewindPanelMessage>
-          {code === 'rewind_disabled' ? t('crm.unavailable') : t('crm.loadError')}
-        </RewindPanelMessage>
-        {code !== 'rewind_disabled' ? (
-          <Button variant="outline" onClick={() => void list.refetch()}>
-            {t('crm.retry')}
-          </Button>
-        ) : null}
+        <RewindPanelMessage>{t('crm.loadError')}</RewindPanelMessage>
+        <Button variant="outline" onClick={() => void list.refetch()}>
+          {t('crm.retry')}
+        </Button>
       </RewindPanel>
     );
   }

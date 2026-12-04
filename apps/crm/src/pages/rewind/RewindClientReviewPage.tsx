@@ -166,17 +166,16 @@ function Review({ clienteId }: { clienteId: number }) {
     );
   }
   if (list.isError || row.isError) {
-    const code = rewindErrorCode(list.error ?? row.error);
+    // Switched off for this workspace (pilot or global switch): back to the client, silently.
+    if (rewindErrorCode(list.error ?? row.error) === 'rewind_disabled') {
+      return <Navigate to={`/clientes/${clienteId}`} replace />;
+    }
     return (
       <RewindPanel title={name || t('crm.clientAction', { year: rewindYearNow() })} onBack={back}>
-        <RewindPanelMessage>
-          {code === 'rewind_disabled' ? t('crm.unavailable') : t('crm.loadError')}
-        </RewindPanelMessage>
-        {code !== 'rewind_disabled' ? (
-          <Button variant="outline" className="self-start" onClick={() => void list.refetch()}>
-            {t('crm.retry')}
-          </Button>
-        ) : null}
+        <RewindPanelMessage>{t('crm.loadError')}</RewindPanelMessage>
+        <Button variant="outline" className="self-start" onClick={() => void list.refetch()}>
+          {t('crm.retry')}
+        </Button>
       </RewindPanel>
     );
   }

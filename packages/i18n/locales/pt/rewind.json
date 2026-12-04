@@ -328,7 +328,6 @@
     "cardDismiss": "Dispensar",
     "clientAction": "Rewind {{year}}",
     "back": "Voltar",
-    "unavailable": "O Rewind não está disponível agora.",
     "noAccess": "O Rewind da agência é só para o dono e os administradores.",
     "notEnoughData": "Ainda não há posts suficientes neste ano para montar o Rewind.",
     "loadError": "Não foi possível carregar o Rewind.",
@@ -399,8 +398,6 @@
   },
   "hub": {
     "title": "Rewind {{year}}",
-    "unavailable": "Este Rewind não está mais disponível.",
-    "back": "Voltar ao início",
     "shareError": "Não foi possível salvar a imagem."
   }
 }

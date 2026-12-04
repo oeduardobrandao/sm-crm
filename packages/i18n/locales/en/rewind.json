@@ -328,7 +328,6 @@
     "cardDismiss": "Dismiss",
     "clientAction": "Rewind {{year}}",
     "back": "Back",
-    "unavailable": "Rewind isn't available right now.",
     "noAccess": "The agency Rewind is for the owner and admins only.",
     "notEnoughData": "There aren't enough posts this year to build the Rewind yet.",
     "loadError": "Couldn't load the Rewind.",
@@ -399,8 +398,6 @@
   },
   "hub": {
     "title": "Rewind {{year}}",
-    "unavailable": "This Rewind is no longer available.",
-    "back": "Back to home",
     "shareError": "Couldn't save the image."
   }
 }
