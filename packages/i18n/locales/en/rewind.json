@@ -200,7 +200,7 @@
       "unit_one": "post",
       "firstPass": "{{pct}}% first time.",
       "median": "Usually {{duration}} after receiving them.",
-      "hour": "Your favourite time to approve: {{hour}}.",
+      "hour": "Your favorite time to approve: {{hour}}.",
       "since": "Response time counted since {{month}}."
     },
     "persona": {

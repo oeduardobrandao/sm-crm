@@ -144,7 +144,7 @@ export function resolveThemes(
   out.ink = {
     ...out.ink,
     bg: inkBg,
-    fg: lightenTo(accent, inkBg, 7, 0.6),
+    fg: lightenTo(accent, inkBg, 7, 0.82),
   };
   // Text never drops under 4.5:1 on any ground.
   for (const t of Object.values(out)) {
