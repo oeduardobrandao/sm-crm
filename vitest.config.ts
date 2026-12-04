@@ -15,8 +15,14 @@ export default defineConfig({
       '@mesaas/app-lifecycle': path.resolve(__dirname, 'packages/app-lifecycle/index.ts'),
       '@mesaas/link-policy': path.resolve(__dirname, 'packages/link-policy/index.ts'),
       '@mesaas/text-diff': path.resolve(__dirname, 'packages/text-diff/index.ts'),
-      '@mesaas/platforms': path.resolve(__dirname, 'supabase/functions/_shared/platform-registry.ts'),
-      '@mesaas/tiktok-messages': path.resolve(__dirname, 'supabase/functions/_shared/tiktok-messages.ts'),
+      '@mesaas/platforms': path.resolve(
+        __dirname,
+        'supabase/functions/_shared/platform-registry.ts',
+      ),
+      '@mesaas/tiktok-messages': path.resolve(
+        __dirname,
+        'supabase/functions/_shared/tiktok-messages.ts',
+      ),
       '@shared': path.resolve(__dirname, 'supabase/functions/_shared'),
     },
   },
@@ -40,6 +46,7 @@ export default defineConfig({
       'test/**/*.{test,spec}.{ts,tsx}',
       'scripts/**/*.test.mjs',
       'scripts/**/*.test.ts',
+      'workers/site/**/__tests__/**/*.test.ts',
       // Scoped to e2e/screenshots/__tests__ today (safety.ts unit tests).
       // Correct as-is, but this glob is repo-wide under e2e/** -- if a future
       // __tests__ dir appears elsewhere under e2e/ (e.g. alongside actual
