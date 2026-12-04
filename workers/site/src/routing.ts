@@ -4,7 +4,7 @@
  * vercel.json stays the single routing contract (vercel-routing.test.ts guards it). This module
  * reproduces the subset of Vercel's semantics the file uses, so both hosts serve the same thing:
  * header rules all apply in file order with the last one winning per key, the first matching
- * redirect or rewrite wins, and sources follow path-to-regexp (case-insensitive, `:name` is one
+ * redirect or rewrite wins, and sources follow path-to-regexp (case-sensitive, as live Vercel is: /Precos is a 404; `:name` is one
  * segment, `( … )` is a raw regex group). Anything outside that subset throws, so a new
  * vercel.json rule the Worker can't honor fails the tests instead of silently misrouting.
  */
@@ -68,7 +68,7 @@ export function compileSource(source: string): RegExp {
       i++;
     }
   }
-  const re = new RegExp(`^${out}$`, 'i');
+  const re = new RegExp(`^${out}$`);
   compiled.set(source, re);
   return re;
 }
@@ -80,12 +80,20 @@ function substitute(destination: string, groups: Record<string, string> | undefi
   );
 }
 
-export function resolveHeaders(cfg: VercelConfig, path: string): Headers {
-  const headers = new Headers(DEFAULT_HEADERS);
+/** Only what vercel.json's header rules set for `path` (every match, last one wins per key). */
+export function matchRuleHeaders(cfg: VercelConfig, path: string): Headers {
+  const headers = new Headers();
   for (const rule of cfg.headers) {
     if (!compileSource(rule.source).test(path)) continue;
     for (const { key, value } of rule.headers) headers.set(key, value);
   }
+  return headers;
+}
+
+/** Headers of a static response: Vercel's defaults, then the rules. */
+export function resolveHeaders(cfg: VercelConfig, path: string): Headers {
+  const headers = new Headers(DEFAULT_HEADERS);
+  matchRuleHeaders(cfg, path).forEach((value, key) => headers.set(key, value));
   return headers;
 }
 

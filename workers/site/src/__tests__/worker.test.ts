@@ -178,6 +178,65 @@ describe('external proxy', () => {
   });
 });
 
+describe('external proxy headers', () => {
+  test('rule headers fill only what upstream did not send', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('{}', {
+            status: 404,
+            headers: {
+              'content-type': 'application/json',
+              'access-control-allow-origin': 'https://mesaas.com.br',
+            },
+          }),
+      ),
+    );
+    const res = await get(`${WWW}/oauth/google/callback?state=x`);
+    expect(res.headers.get('access-control-allow-origin')).toBe('https://mesaas.com.br');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  test('vercel.json rules override upstream; the static ACAO default is never added', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 404,
+            headers: {
+              'strict-transport-security': 'max-age=31536000; includeSubDomains; preload',
+            },
+          }),
+      ),
+    );
+    const res = await get(`${WWW}/oauth/google/callback?state=x`);
+    expect(res.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000; includeSubDomains; preload',
+    );
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  test('an upstream Cache-Control is kept', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(null, { status: 302, headers: { 'cache-control': 'no-store' } }),
+      ),
+    );
+    const res = await get(`${WWW}/oauth/google/callback?state=x`);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('case', () => {
+  test('/Precos is a 404, like Vercel', async () => {
+    expect((await get(`${WWW}/Precos`)).status).toBe(404);
+  });
+});
+
 describe('hosts', () => {
   test('non-canonical hosts are noindex, www marketing pages are not', async () => {
     expect((await get('https://cf.mesaas.com.br/precos')).headers.get('x-robots-tag')).toBe(

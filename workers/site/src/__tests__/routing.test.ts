@@ -32,8 +32,9 @@ describe('compileSource', () => {
     expect(compileSource('/(.*).html').test('/foo.html')).toBe(true);
   });
 
-  test('case-insensitive like path-to-regexp', () => {
-    expect(compileSource('/precos').test('/Precos')).toBe(true);
+  test('case-sensitive, like live Vercel (/Precos is a 404 there)', () => {
+    expect(compileSource('/precos').test('/precos')).toBe(true);
+    expect(compileSource('/precos').test('/Precos')).toBe(false);
   });
 
   test('anchored on both ends', () => {

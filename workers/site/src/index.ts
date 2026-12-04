@@ -14,7 +14,14 @@
  * from dist/_headers, which cf-build.ts renders from the same rules.
  */
 import vercelJson from '../../../vercel.json';
-import { matchRedirect, matchRewrite, resolveHeaders, type VercelConfig } from './routing';
+import {
+  DEFAULT_HEADERS,
+  matchRedirect,
+  matchRewrite,
+  matchRuleHeaders,
+  resolveHeaders,
+  type VercelConfig,
+} from './routing';
 
 export interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -23,9 +30,6 @@ export interface Env {
 }
 
 const cfg = vercelJson as VercelConfig;
-
-/** Headers the proxy never overrides on an upstream response. */
-const PROXY_KEEP = new Set(['cache-control', 'access-control-allow-origin']);
 
 function assetRequest(request: Request, path: string): Request {
   return new Request(new URL(path, request.url), {
@@ -106,10 +110,16 @@ export default {
     }
 
     const { res, proxied } = await route(request, env, url);
-    resolveHeaders(cfg, url.pathname).forEach((value, key) => {
-      if (proxied && PROXY_KEEP.has(key)) return;
-      res.headers.set(key, value);
-    });
+    if (proxied) {
+      // As Vercel does on an external rewrite: the rules override upstream, the default
+      // Cache-Control fills a gap, and the static Access-Control-Allow-Origin default is not added.
+      matchRuleHeaders(cfg, url.pathname).forEach((value, key) => res.headers.set(key, value));
+      if (!res.headers.has('cache-control')) {
+        res.headers.set('cache-control', DEFAULT_HEADERS['Cache-Control']);
+      }
+    } else {
+      resolveHeaders(cfg, url.pathname).forEach((value, key) => res.headers.set(key, value));
+    }
     if (url.hostname !== env.CANONICAL_HOST) res.headers.set('x-robots-tag', 'noindex, nofollow');
     return res;
   },
