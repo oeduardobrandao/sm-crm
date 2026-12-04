@@ -1,0 +1,17 @@
+{
+owner: 'Estúdio Aurora', byline: 'Rewind 2026 da agência', initials: 'EA',
+slides: [
+{kind:'intro', theme:'ink', eyebrow:'Estúdio Aurora apresenta', big:'2026', title:'O ano em que vocês não pararam de postar.', body:'Um resumo do que a equipe colocou no ar para 24 clientes. Toque para avançar.'},
+{kind:'number', theme:'yellow', eyebrow:'Neste ano, a agência publicou', big:'1.284', unit:'posts no ar', body:'São 3,5 por dia. Inclusive nos feriados.', bars:[['J',78],['F',84],['M',96],['A',101],['M',110],['J',98],['J',104],['A',112],['S',109],['O',118],['N',162,1],['D',112]], note:'Novembro foi o mês mais intenso: 162 posts.'},
+{kind:'rank', theme:'paper', title:'O formato do ano foi Reels.', rows:[['Reels','41%',100,'#e1306c'],['Carrossel','33%',80,'#3ecf8e'],['Feed','16%',39,'#eab308'],['Stories','10%',24,'#42c8f5']], body:'526 Reels publicados, mais do que todos os outros formatos somados no primeiro semestre.'},
+{kind:'number', theme:'pink', eyebrow:'Somando todos os clientes, os posts de vocês tiveram', big:'18,4 mi', unit:'de visualizações', body:'São 50 mil por dia, todos os dias do ano.'},
+{kind:'number', theme:'teal', eyebrow:'E o público ficou para assistir. Reels e YouTube somaram', big:'1.940 h', unit:'de tela', body:'São 81 dias seguidos de vídeo, sem pausa para o café.'},
+{kind:'number', theme:'green', eyebrow:'Juntos, os perfis que vocês cuidam ganharam', big:'+212 mil', unit:'novos seguidores', body:'Daria para lotar o Maracanã quase três vezes.'},
+{kind:'rank', theme:'ink', title:'Quem mais cresceu com vocês.', rows:[['Clínica Vila Verde','+38%',100],['Padaria Dona Lia','+31%',82],['Studio Mova Pilates','+27%',71],['Dr. Caio Ortopedia','+22%',58],['Ateliê Sal e Sol','+19%',50]], body:'Crescimento de seguidores no Instagram, de janeiro a dezembro.'},
+{kind:'number', theme:'yellow', eyebrow:'Entre enviar ao cliente e receber o aprovado, passaram em média', big:'6h 40', unit:'por post', body:'78% dos posts foram aprovados de primeira. O cliente mais rápido respondeu em 9 minutos.', note:'Contado desde junho, quando o histórico de aprovações começou.'},
+{kind:'top', theme:'pink', title:'O post do ano.', thumb:'#12151a', tipo:'Reels', caption:'Clínica Vila Verde · 3 sinais de que sua postura pede ajuda', stats:[['312 mil','visualizações'],['48 mil','curtidas'],['9,3 mil','salvamentos']], body:'Publicado numa terça de agosto, às 19h.'},
+{kind:'rank', theme:'paper', tag:'Só para a equipe', title:'Quem fez acontecer.', rows:[['Marina','412 posts',100],['Rafa','356 posts',86],['Bia','301 posts',73],['Léo','215 posts',52]], body:'Posts publicados por responsável. Marina também fechou 96% das tarefas no prazo.'},
+{kind:'number', theme:'green', tag:'Só para o dono', eyebrow:'A carteira também cresceu. Vocês terminam o ano com', big:'24', unit:'clientes ativos', body:'Foram 9 novos em 2026 e 21 dos 24 estão com vocês há mais de seis meses.'},
+{kind:'persona', theme:'teal', eyebrow:'A agência de 2026 foi', title:'Máquina de Reels', body:'Vídeo curto em primeiro lugar, ritmo constante e aprovação rápida. Foi assim que 21 clientes cresceram ao mesmo tempo.', traits:['41% em vídeo','48 semanas sem falhar','Aprovação em 6h 40']},
+{kind:'summary', theme:'ink', eyebrow:'Estúdio Aurora · Rewind 2026', title:'Nosso ano em números', stats:[['1.284','posts no ar'],['18,4 mi','visualizações'],['+212 mil','novos seguidores'],['1.940 h','de vídeo assistido'],['24','clientes'],['Reels','formato do ano']]}
+]}

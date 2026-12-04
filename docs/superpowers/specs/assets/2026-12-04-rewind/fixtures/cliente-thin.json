@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "scope": "cliente",
+ "year": 2026,
+ "generated_at": "2026-12-28T12:00:00Z",
+ "data_through": "2026-12-27",
+ "subject": {
+  "name": "Ateliê Sal e Sol",
+  "initials": "SS",
+  "agency_name": "Estúdio Aurora",
+  "brand_color": "#c2410c",
+  "logo_url": null
+ },
+ "posts": {
+  "total": 23,
+  "by_month": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   5,
+   7,
+   6,
+   5
+  ],
+  "busiest_month": 9,
+  "by_tipo": {
+   "feed": 14,
+   "carrossel": 9
+  },
+  "longest_week_streak": 6,
+  "since": "2026-09-03"
+ },
+ "followers": {
+  "start": 2140,
+  "end": 2096,
+  "gained": -44,
+  "pct": -2.1,
+  "by_month": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   2131,
+   2120,
+   2104,
+   2096
+  ],
+  "best_month": 8,
+  "since": "2026-09-03"
+ },
+ "views": {
+  "total": 18400,
+  "best_post_views": 2900,
+  "avg_per_post": 800
+ },
+ "watch": null,
+ "gbp": null,
+ "best_time": null,
+ "top_post": {
+  "title": "Coleção de verão no ateliê",
+  "tipo": "carrossel",
+  "thumbnail_url": null,
+  "permalink": null,
+  "views": 2900,
+  "likes": 310,
+  "saves": 41,
+  "multiple_of_avg": 3.6,
+  "posted_at": "2026-10-14T15:00:00Z"
+ },
+ "engagement": {
+  "likes": 2600,
+  "comments": 140,
+  "saves": 210,
+  "shares": 95
+ },
+ "approvals": {
+  "approved": 21,
+  "first_pass_pct": 90,
+  "median_minutes": 95,
+  "favourite_hour": 9,
+  "since": "2026-09-03"
+ },
+ "persona": {
+  "id": "constante",
+  "traits": [
+   {
+    "key": "week_streak",
+    "value": 6
+   }
+  ]
+ }
+}
