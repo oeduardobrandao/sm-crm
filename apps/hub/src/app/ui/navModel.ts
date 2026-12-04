@@ -52,6 +52,10 @@ export function routeInfo(subpath: string, search = ''): RouteInfo {
       parent: 'aprovacoes?aba=material',
     };
   }
+  // The rewind is opened from Início (the player covers the screen; back goes home).
+  if (first === 'rewind') {
+    return { tab: 'inicio', isTabRoot: false, titleKey: 'hubApp:nav.rewind', parent: '' };
+  }
   // Opened from Início's accounts; the tab bar keeps Início active.
   if (first === 'desempenho') {
     return { tab: 'inicio', isTabRoot: false, titleKey: 'hubApp:nav.desempenho', parent: '' };

@@ -1,3 +1,4 @@
+import type { RewindSnapshot } from '@mesaas/rewind/data';
 import type {
   CorrectionReason,
   HubBootstrap,
@@ -512,6 +513,36 @@ function del<T>(fn: string, id: string, token: string): Promise<T> {
   const url = new URL(`${BASE}/functions/v1/${fn}/${id}`);
   url.searchParams.set('token', token);
   return request<T>(url.toString(), { method: 'DELETE', headers: hubHeaders() });
+}
+
+export interface HubRewind {
+  id: string;
+  year: number;
+  published_at: string;
+  snapshot: RewindSnapshot;
+  hidden_slides: string[];
+}
+
+/**
+ * The client's published rewind, or null: none published, or the switch is off (404
+ * `rewind_disabled`). Dev only: `localStorage['mesaas:rewind-fixtures']` answers from the spec
+ * fixtures (lib/rewindDevFixture.ts), before the backend is deployed.
+ */
+export async function fetchHubRewind(token: string): Promise<HubRewind | null> {
+  if (import.meta.env.DEV) {
+    const { devHubRewind } = await import('./lib/rewindDevFixture');
+    const fixture = await devHubRewind();
+    if (fixture !== undefined) return fixture;
+  }
+  try {
+    const res = await get<{ rewind?: HubRewind | null }>('hub-rewind', { token });
+    const r = res.rewind;
+    if (!r || typeof r !== 'object' || r.snapshot?.v !== 1) return null;
+    return { ...r, hidden_slides: Array.isArray(r.hidden_slides) ? r.hidden_slides : [] };
+  } catch (err) {
+    if (err instanceof HubApiError && err.status === 404) return null;
+    throw err;
+  }
 }
 
 export function fetchIdeias(token: string) {

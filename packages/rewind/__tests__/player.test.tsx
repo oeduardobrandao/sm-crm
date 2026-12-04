@@ -6,7 +6,10 @@ import type { RewindSnapshot } from '../src/types';
 
 vi.mock('../src/shareCard', async (orig) => ({
   ...(await orig<typeof import('../src/shareCard')>()),
-  renderShareCard: vi.fn(async () => new Blob(['x'], { type: 'image/png' })),
+  renderShareCard: vi.fn(async () => ({
+    blob: new Blob(['x'], { type: 'image/png' }),
+    dataUrl: 'data:image/png;base64,eA==',
+  })),
 }));
 
 import { RewindPlayer } from '../src/RewindPlayer';

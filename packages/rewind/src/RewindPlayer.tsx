@@ -26,6 +26,8 @@ import type { RewindSnapshot } from './types';
 
 export interface RewindShareFile {
   blob: Blob;
+  /** The same PNG as a `data:` URL (the Mesaas Hub shell takes files by URL). */
+  dataUrl: string;
   filename: string;
 }
 
@@ -197,14 +199,16 @@ function PlayerBody({
     (async () => {
       try {
         await ensureDisplayFont();
-        const blob = await renderShareCard({
+        const { blob, dataUrl } = await renderShareCard({
           slide: summary,
           theme: themes[summary.theme],
           lang,
           year: snapshot.year,
           ownerName: header.owner,
         });
-        if (alive) setShare({ status: 'ready', file: { blob, filename: shareFilename(snapshot, lang) } });
+        if (alive) {
+          setShare({ status: 'ready', file: { blob, dataUrl, filename: shareFilename(snapshot, lang) } });
+        }
       } catch {
         if (alive) setShare({ status: 'error' });
       }

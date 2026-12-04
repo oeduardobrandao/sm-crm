@@ -9,6 +9,7 @@ import { PautaKpiStrip } from './home/PautaKpiStrip';
 import { ResourcesSection } from './home/ResourcesSection';
 import { SectionHeader } from '../components/SectionHeader';
 import { MaterialBanner } from './home/MaterialBanner';
+import { RewindHomeCard } from './home/RewindHomeCard';
 import { WaitingSection } from './home/WaitingSection';
 import { numberSections, weekCount } from './home/pautaHome';
 import { RESOURCE_LINKS } from './home/resourceLinks';
@@ -82,6 +83,7 @@ export function HomePagePauta({
         ]}
       />
       {accountsStrip}
+      <RewindHomeCard base={base} />
       <MaterialBanner token={token} base={base} />
       {loading ? (
         <section className="hub-card p-5 sm:p-6">

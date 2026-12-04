@@ -83,6 +83,11 @@
       "items_other": "{{count}} itens seus",
       "posts_one": "{{count}} post",
       "posts_other": "{{count}} posts"
+    },
+    "rewind": {
+      "title": "Rewind {{year}}",
+      "body": "Preparamos o resumo do seu ano nas redes. Veja tela por tela e salve a imagem final.",
+      "cta": "Ver o Rewind"
     }
   },
   "calendar": {

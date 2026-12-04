@@ -12,6 +12,7 @@ import {
 import { agendaWithin48h, greetingName, homeStats } from '../../lib/homeStats';
 import { AccountsGroup } from './inicio/AccountsGroup';
 import { NeedsYouGroup } from './inicio/NeedsYouGroup';
+import { RewindGroup } from './inicio/RewindGroup';
 import { StatTiles } from './inicio/StatTiles';
 import { UpcomingGroup } from './inicio/UpcomingGroup';
 
@@ -65,6 +66,7 @@ export function InicioPage() {
         title={name ? t('home.greeting', { name }) : t('home.greetingAnon')}
         subtitle={bootstrap.cliente_nome || undefined}
       />
+      <RewindGroup base={base} />
       <NeedsYouGroup
         base={base}
         posts={stats.pendingCount}

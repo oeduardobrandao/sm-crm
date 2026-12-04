@@ -61,7 +61,8 @@
     "paginas": "Pages",
     "post": "Post",
     "desempenho": "Performance",
-    "material": "Material request"
+    "material": "Material request",
+    "rewind": "Rewind"
   },
   "staff": {
     "label": "Team mode",
@@ -125,6 +126,10 @@
       "material_other": "{{count}} open material requests",
       "linhas_one": "{{count}} editorial line to decide",
       "linhas_other": "{{count}} editorial lines to decide"
+    },
+    "rewind": {
+      "title": "Rewind {{year}}",
+      "subtitle": "Your year on social, screen by screen"
     }
   },
   "approvals": {

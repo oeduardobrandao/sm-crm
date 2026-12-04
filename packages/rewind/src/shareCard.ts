@@ -160,7 +160,9 @@ function drawStats(ctx: CanvasRenderingContext2D, stats: Stat[], x: number, y: n
   return Math.ceil(stats.length / 2) * rowH;
 }
 
-export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
+export async function renderShareCard(
+  input: ShareCardInput,
+): Promise<{ blob: Blob; dataUrl: string }> {
   const { slide, theme: t, lang, year, ownerName } = input;
   const canvas = document.createElement('canvas');
   canvas.width = SHARE_W;
@@ -255,14 +257,16 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
   ctx.fillText(rt(lang, 'player.watermark'), SHARE_W / 2, SHARE_H - 64 * K);
   ctx.restore();
 
-  return new Promise<Blob>((resolve, reject) => {
+  // The data URL is taken now, synchronously, so a host can hand it to the Mesaas Hub shell inside
+  // the click; the Blob is for navigator.share and downloads.
+  const dataUrl = canvas.toDataURL('image/png');
+  const blob = await new Promise<Blob>((resolve, reject) => {
     if (typeof canvas.toBlob === 'function') {
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('toBlob failed'))), 'image/png');
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
       return;
     }
     try {
-      const data = canvas.toDataURL('image/png');
-      const bin = atob(data.split(',')[1] ?? '');
+      const bin = atob(dataUrl.split(',')[1] ?? '');
       const bytes = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
       resolve(new Blob([bytes], { type: 'image/png' }));
@@ -270,4 +274,5 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
       reject(err instanceof Error ? err : new Error('encode failed'));
     }
   });
+  return { blob, dataUrl };
 }

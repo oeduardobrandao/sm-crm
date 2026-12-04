@@ -21,6 +21,7 @@ import { useHubLook } from '../hooks/useHubLook';
 import { HomePagePauta } from './HomePagePauta';
 import { RESOURCE_LINKS } from './home/resourceLinks';
 import { MaterialBanner } from './home/MaterialBanner';
+import { RewindHomeCard } from './home/RewindHomeCard';
 import { CalendarSkeleton } from '../components/Skeleton';
 import { homeStats } from '../lib/homeStats';
 
@@ -289,6 +290,7 @@ export function HomePage() {
         </button>
       )}
 
+      <RewindHomeCard base={base} />
       <MaterialBanner token={token} base={base} />
 
       {bootstrap.feature_agenda && <HomeAgenda token={token} base={base} />}

@@ -83,6 +83,11 @@
       "items_other": "{{count}} items from you",
       "posts_one": "{{count}} post",
       "posts_other": "{{count}} posts"
+    },
+    "rewind": {
+      "title": "Rewind {{year}}",
+      "body": "We put together your year on social. Watch it screen by screen and save the final image.",
+      "cta": "Watch the Rewind"
     }
   },
   "calendar": {
