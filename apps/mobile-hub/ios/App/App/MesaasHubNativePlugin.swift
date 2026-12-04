@@ -186,14 +186,23 @@ public class MesaasHubNativePlugin: CAPPlugin, CAPBridgedPlugin {
             return call.reject("Must provide files")
         }
 
-        var sources: [(url: URL, filename: String)] = []
+        // A source is an https URL to download, or an image the page drew itself (the Rewind
+        // share card) as a `data:image/png|jpeg;base64,` URL, decoded here.
+        var sources: [(url: URL?, data: Data?, filename: String)] = []
         for entry in entries {
-            guard let raw = entry["url"] as? String, let url = URL(string: raw),
-                  Self.isAllowedDownload(url) else {
+            guard let raw = entry["url"] as? String else {
+                return call.reject("Only https URLs can be downloaded")
+            }
+            if let image = Self.decodeImageDataUrl(raw) {
+                let name = Self.safeFilename(entry["filename"] as? String, fallback: "imagem.png")
+                sources.append((nil, image, name))
+                continue
+            }
+            guard let url = URL(string: raw), Self.isAllowedDownload(url) else {
                 return call.reject("Only https URLs can be downloaded")
             }
             let name = Self.safeFilename(entry["filename"] as? String, fallback: url.lastPathComponent)
-            sources.append((url, name))
+            sources.append((url, nil, name))
         }
 
         let folder = FileManager.default.temporaryDirectory
@@ -209,7 +218,11 @@ public class MesaasHubNativePlugin: CAPPlugin, CAPBridgedPlugin {
             var saved: [URL] = []
             do {
                 for (index, source) in sources.enumerated() {
-                    saved.append(try await Self.download(source.url, into: folder, as: source.filename, index: index))
+                    if let data = source.data {
+                        saved.append(try Self.write(data, into: folder, as: source.filename, index: index))
+                    } else if let url = source.url {
+                        saved.append(try await Self.download(url, into: folder, as: source.filename, index: index))
+                    }
                 }
             } catch let error as DownloadError {
                 try? FileManager.default.removeItem(at: folder)
@@ -244,6 +257,25 @@ public class MesaasHubNativePlugin: CAPPlugin, CAPBridgedPlugin {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, trimmed != ".", trimmed != ".." { return trimmed }
         return fallback.isEmpty ? "arquivo" : fallback
+    }
+
+    /// About 16 MB of base64: a 1080x1920 PNG is a few MB, so this only stops a runaway page.
+    private static let maxDataUrlChars = 21_000_000
+
+    /// The bytes of a `data:image/png;base64,` or `data:image/jpeg;base64,` URL, else nil.
+    private static func decodeImageDataUrl(_ raw: String) -> Data? {
+        guard raw.count <= maxDataUrlChars else { return nil }
+        let prefixes = ["data:image/png;base64,", "data:image/jpeg;base64,"]
+        guard let prefix = prefixes.first(where: { raw.hasPrefix($0) }) else { return nil }
+        return Data(base64Encoded: String(raw.dropFirst(prefix.count)))
+    }
+
+    private static func write(_ data: Data, into folder: URL, as filename: String, index: Int) throws -> URL {
+        let slot = folder.appendingPathComponent(String(index), isDirectory: true)
+        try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: true)
+        let destination = slot.appendingPathComponent(filename)
+        try data.write(to: destination)
+        return destination
     }
 
     private static func download(_ url: URL, into folder: URL, as filename: String, index: Int) async throws -> URL {

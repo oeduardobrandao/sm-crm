@@ -12,7 +12,8 @@ export type SaveOutcome = 'shared' | 'cancelled' | 'saved';
 /**
  * Saves files the one way each place can. In the Mesaas Hub shell the Swift side downloads the
  * https URLs itself and opens the share sheet with them, under these names (no bytes cross the
- * bridge, and there is no byte progress: it resolves when the sheet closes, so app buttons show
+ * bridge; the one exception is an image the page drew itself, passed as a `data:image/png` or
+ * `data:image/jpeg` base64 URL, which binaries built before the Rewind PR refuse, and there is no byte progress: it resolves when the sheet closes, so app buttons show
  * an indeterminate "Preparando..." meanwhile). In a browser it runs `opts.web` when given (a
  * download that needs its own fetch, like the post zip), else one anchor download per item.
  *
