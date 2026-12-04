@@ -4,7 +4,7 @@
 --    the CRM reads and writes through the `rewind` edge function and the Hub through
 --    `hub-rewind`, never directly. RLS on with no policy, so the acesso-por-cliente drift
 --    suite lists it in v_exempt_no_policy (the functions apply the client scope).
--- 2) rewind_upsert: atomic generate. A new row is 'draft'; an existing row (published or
+-- 2) rewind_upsert (SECURITY INVOKER, EXECUTE service_role only): atomic generate. A new row is 'draft'; an existing row (published or
 --    not) keeps its status and hidden_slides and takes the new snapshot.
 -- 3) platform_settings.rewind_enabled: the kill switch, off.
 --
@@ -54,7 +54,7 @@ create or replace function public.rewind_upsert(
   p_user     uuid
 ) returns public.rewinds
 language sql
-security definer
+security invoker
 set search_path = public
 as $$
   insert into public.rewinds as r (conta_id, scope, cliente_id, year, data_snapshot, generated_at, generated_by)
