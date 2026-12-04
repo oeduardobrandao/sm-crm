@@ -7,7 +7,10 @@
   position: fixed;
   inset: 0;
   z-index: 9500;
+  /* clip, not just hidden: a hidden box can still be scrolled by script (a focus pulling the
+     share sheet's button into view did it), which shows the art far past the stage. */
   overflow: hidden;
+  overflow: clip;
   background: var(--rw-bg);
   color: var(--rw-fg);
   font-family:
