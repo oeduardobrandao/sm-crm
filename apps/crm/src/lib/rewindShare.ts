@@ -7,7 +7,10 @@ export type RewindSaveOutcome = 'shared' | 'cancelled' | 'downloaded';
  * goes through the share sheet there too (its "Salvar imagem" is the way into Photos).
  */
 function isAppleTouch(nav: Navigator): boolean {
-  return /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+  return (
+    /iPhone|iPad|iPod/.test(nav.userAgent) ||
+    (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+  );
 }
 
 /** `share` opens the share sheet where the browser has one; `save` downloads (iOS: the sheet). */
@@ -17,7 +20,12 @@ export async function shareOrDownloadImage(
 ): Promise<RewindSaveOutcome> {
   const asFile = new File([file.blob], file.filename, { type: file.blob.type || 'image/png' });
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
-  if (nav && (mode === 'share' || isAppleTouch(nav)) && nav.share && nav.canShare?.({ files: [asFile] })) {
+  if (
+    nav &&
+    (mode === 'share' || isAppleTouch(nav)) &&
+    nav.share &&
+    nav.canShare?.({ files: [asFile] })
+  ) {
     try {
       await nav.share({ files: [asFile] });
       return 'shared';
