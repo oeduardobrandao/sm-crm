@@ -186,7 +186,7 @@ function PlayerBody({
       document.body.style.overflow = prevOverflow;
       if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };
-  }, []);
+  }, [inline]);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);

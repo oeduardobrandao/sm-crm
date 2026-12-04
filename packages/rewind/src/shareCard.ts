@@ -6,7 +6,6 @@ import { DISPLAY_STACK } from './fonts';
 import { rt, type RewindLang } from './i18n';
 import type { Stat, SummarySlide } from './slides';
 import { HOLO_STOPS, INK, type Theme } from './theme';
-import type { RewindSnapshot } from './types';
 
 export const SHARE_W = 1080;
 export const SHARE_H = 1920;
