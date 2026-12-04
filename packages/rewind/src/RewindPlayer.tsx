@@ -615,63 +615,66 @@ function PlayerBody({
             onClick={tap(next)}
             aria-disabled={i === n - 1 || undefined}
           />
-          {sheetOpen && onShare ? (
-            <>
-              <div className="rw-scrim" aria-hidden="true" onClick={() => setSheetOpen(false)} />
-              <div
-                ref={sheetRef}
-                className="rw-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby={`${grainId}-sheet`}
-              >
-                <span className="rw-sheet-handle" aria-hidden="true" />
-                <h2 id={`${grainId}-sheet`} className="rw-sheet-title">
-                  {rt(lang, 'player.shareTitle')}
-                </h2>
-                <p className="rw-sheet-body">{rt(lang, 'player.shareBody')}</p>
-                <Button
-                  variant="primary"
-                  busy={shareNow.status === 'preparing'}
-                  disabled={shareNow.status !== 'ready'}
-                  onClick={() => {
-                    if (shareNow.status === 'ready') onShare(shareNow.file, 'share');
-                  }}
-                >
-                  {shareNow.status === 'preparing'
-                    ? rt(lang, 'player.preparing')
-                    : rt(lang, 'player.shareImage')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={shareNow.status !== 'ready'}
-                  onClick={() => {
-                    if (shareNow.status === 'ready') onShare(shareNow.file, 'save');
-                  }}
-                >
-                  {rt(lang, 'player.saveImage')}
-                </Button>
-                {shareNow.status === 'error' ? (
-                  <p className="rw-share-error" role="alert">
-                    {rt(lang, 'player.shareError')}
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  className="rw-sheet-close"
-                  aria-label={rt(lang, 'player.closeSheet')}
-                  onClick={() => setSheetOpen(false)}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-            </>
-          ) : null}
           <p className="rw-sr" aria-live="polite">
             {rt(lang, 'player.position', { current: i + 1, total: n })}
           </p>
         </div>
       </div>
+      {/* Outside the safe-area frame and the scaled stage: the sheet reaches the screen's bottom
+          edge (padded for the home indicator) and the scrim covers the whole screen. */}
+      {sheetOpen && onShare ? (
+        <>
+          <div className="rw-scrim" aria-hidden="true" onClick={() => setSheetOpen(false)} />
+          <div
+            ref={sheetRef}
+            className="rw-sheet"
+            style={{ maxWidth: STAGE_W * fit.scale }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${grainId}-sheet`}
+          >
+            <span className="rw-sheet-handle" aria-hidden="true" />
+            <h2 id={`${grainId}-sheet`} className="rw-sheet-title">
+              {rt(lang, 'player.shareTitle')}
+            </h2>
+            <p className="rw-sheet-body">{rt(lang, 'player.shareBody')}</p>
+            <Button
+              variant="primary"
+              busy={shareNow.status === 'preparing'}
+              disabled={shareNow.status !== 'ready'}
+              onClick={() => {
+                if (shareNow.status === 'ready') onShare(shareNow.file, 'share');
+              }}
+            >
+              {shareNow.status === 'preparing'
+                ? rt(lang, 'player.preparing')
+                : rt(lang, 'player.shareImage')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={shareNow.status !== 'ready'}
+              onClick={() => {
+                if (shareNow.status === 'ready') onShare(shareNow.file, 'save');
+              }}
+            >
+              {rt(lang, 'player.saveImage')}
+            </Button>
+            {shareNow.status === 'error' ? (
+              <p className="rw-share-error" role="alert">
+                {rt(lang, 'player.shareError')}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="rw-sheet-close"
+              aria-label={rt(lang, 'player.closeSheet')}
+              onClick={() => setSheetOpen(false)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

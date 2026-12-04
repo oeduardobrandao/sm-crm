@@ -158,6 +158,29 @@ describe('RewindPlayer', () => {
     expect(vi.mocked(renderShareCard).mock.calls.length).toBe(calls);
   });
 
+  // Regression (Mesaas Hub app, iPhone): inside the safe-area frame the sheet stopped above the
+  // home indicator, floating over the art, and the scrim left that strip uncovered.
+  it('puts the share sheet on the root, past the safe-area frame, padded for the home bar', () => {
+    render(
+      <RewindPlayer
+        snapshot={cl}
+        viewer="client"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    const root = document.querySelector('.rw-root')!;
+    const sheet = document.querySelector('.rw-sheet')!;
+    expect(sheet.parentElement).toBe(root);
+    expect(document.querySelector('.rw-scrim')!.parentElement).toBe(root);
+    expect(sheet.closest('.rw-frame')).toBeNull();
+    const css = readFileSync(resolve(__dirname, '../src/rewind.css'), 'utf8');
+    const rule = /^\.rw-sheet \{[^}]*\}/m.exec(css)?.[0] ?? '';
+    expect(rule).toMatch(/padding:[^;]*env\(safe-area-inset-bottom/);
+  });
+
   it('has no menu without onShare', () => {
     render(<RewindPlayer snapshot={cl} viewer="client" lang="pt" onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Mais opções' })).toBeNull();
