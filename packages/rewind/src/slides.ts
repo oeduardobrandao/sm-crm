@@ -53,6 +53,8 @@ export interface IntroSlide extends Base {
   big: string;
   title: string;
   body: string;
+  /** The agency's logo next to its credit in `body` (client rewind, https only). */
+  agencyLogo?: string;
 }
 export interface NumberSlide extends Base {
   kind: 'number';
@@ -95,6 +97,8 @@ export interface SummarySlide extends Base {
   stats: Stat[];
   /** Agency credit on the client rewind; none on the agency rewind. */
   foot?: string;
+  /** The agency's logo next to `foot` (https only); set only with `foot`. */
+  agencyLogo?: string;
   /** What the share card may carry (never an audience-restricted number). */
   exportStats: Stat[];
 }
@@ -236,6 +240,7 @@ const intro: Builder = (ctx) => {
     body: agency
       ? rt(lang, 'cl.intro.bodyAgency', { agency: clip(agency, NAME_MAX_CHARS) })
       : rt(lang, 'cl.intro.body'),
+    ...agencyLogoOf(s),
   };
 };
 
@@ -915,11 +920,19 @@ export function buildSlides(snapshot: RewindSnapshot, opts: BuildOptions): Slide
           snapshot.scope === 'cliente' && agency
             ? rt(lang, 'cl.summary.foot', { agency: clip(agency, NAME_MAX_CHARS) })
             : undefined,
+        ...agencyLogoOf(snapshot),
         exportStats: exportable,
       });
     }
   }
   return slides;
+}
+
+/** The agency's logo, only where a client rewind credits the agency by name. */
+function agencyLogoOf(s: RewindSnapshot): { agencyLogo?: string } {
+  if (s.scope !== 'cliente' || !s.subject.agency_name) return {};
+  const url = safeLogoUrl(s.subject.agency_logo_url);
+  return url ? { agencyLogo: url } : {};
 }
 
 export function buildHeader(
@@ -949,8 +962,7 @@ export function buildHeader(
     initials,
     logo: safeLogoUrl(snapshot.subject.logo_url),
     // The agency's mark next to "por <agência>" on a client rewind (its own avatar is the client).
-    agencyLogo:
-      snapshot.scope === 'cliente' && agency ? safeLogoUrl(snapshot.subject.agency_logo_url) : null,
+    agencyLogo: agencyLogoOf(snapshot).agencyLogo ?? null,
   };
 }
 

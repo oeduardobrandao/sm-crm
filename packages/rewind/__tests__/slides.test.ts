@@ -227,6 +227,31 @@ describe('buildHeader', () => {
     });
   });
 
+  it('puts the agency logo on the intro and summary of a client rewind only', () => {
+    const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const withLogo = buildSlides(
+      { ...cl, subject: { ...cl.subject, agency_logo_url: url } },
+      { viewer: 'client', lang: 'pt' },
+    );
+    const intro = withLogo.find((s) => s.id === 'intro') as { agencyLogo?: string };
+    const summary = withLogo.find((s) => s.id === 'summary') as { agencyLogo?: string };
+    expect(intro.agencyLogo).toBe(url);
+    expect(summary.agencyLogo).toBe(url);
+    // Old snapshots (no field) and a non-https value: the name alone.
+    for (const snap of [
+      cl,
+      { ...cl, subject: { ...cl.subject, agency_logo_url: 'http://x/l.png' } },
+    ]) {
+      const slides = buildSlides(snap, { viewer: 'client', lang: 'pt' });
+      expect(slides.some((s) => 'agencyLogo' in s)).toBe(false);
+    }
+    const agencySlides = buildSlides(
+      { ...ws, subject: { ...ws.subject, agency_logo_url: url } },
+      { viewer: 'owner', lang: 'pt' },
+    );
+    expect(agencySlides.some((s) => 'agencyLogo' in s)).toBe(false);
+  });
+
   it('shows the agency logo only on a client rewind with an agency', () => {
     const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
     expect(

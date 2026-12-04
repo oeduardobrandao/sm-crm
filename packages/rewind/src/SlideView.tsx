@@ -1,3 +1,4 @@
+import { AgencyLogo } from './AgencyLogo';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { bigFontSize } from './sizing';
 import type { Slide } from './slides';
@@ -49,7 +50,10 @@ export function SlideView({
             {slide.big}
           </h1>
           <p className="rw-d rw-intro-title">{slide.title}</p>
-          <p className="rw-body">{slide.body}</p>
+          <p className="rw-body">
+            {slide.agencyLogo ? <AgencyLogo src={slide.agencyLogo} /> : null}
+            {slide.body}
+          </p>
         </div>
       );
     case 'number':
@@ -153,7 +157,12 @@ export function SlideView({
                 </div>
               ))}
             </div>
-            {slide.foot ? <div className="rw-summary-foot">{slide.foot}</div> : null}
+            {slide.foot ? (
+              <div className="rw-summary-foot">
+                {slide.agencyLogo ? <AgencyLogo src={slide.agencyLogo} /> : null}
+                {slide.foot}
+              </div>
+            ) : null}
           </div>
           {actions}
         </div>

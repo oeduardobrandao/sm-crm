@@ -185,14 +185,39 @@ function drawStats(
 export async function renderShareCard(
   input: ShareCardInput,
 ): Promise<{ blob: Blob; dataUrl: string }> {
-  const logo = input.logoUrl ? await loadLogoImage(input.logoUrl) : null;
+  const [logo, agencyLogo] = await Promise.all([
+    input.logoUrl ? loadLogoImage(input.logoUrl) : null,
+    input.slide.agencyLogo ? loadLogoImage(input.slide.agencyLogo) : null,
+  ]);
   try {
-    return await drawShareCard(input, logo);
+    return await drawShareCard(input, logo, agencyLogo);
   } catch (err) {
-    // A logo that loaded but still tainted the canvas (export refused): the card without it.
-    if (logo) return drawShareCard(input, null);
+    // A logo that loaded but still tainted the canvas (export refused): the card without logos.
+    if (logo || agencyLogo) return drawShareCard(input, null, null);
     throw err;
   }
+}
+
+/** A plain round logo of `d` px at (x, y), top left, on white (the agency credit's mark). */
+function drawRoundLogo(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  d: number,
+) {
+  const r = d / 2;
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.clip();
+  const s = Math.max(d / img.naturalWidth, d / img.naturalHeight);
+  const w = img.naturalWidth * s;
+  const h = img.naturalHeight * s;
+  ctx.drawImage(img, x + r - w / 2, y + r - h / 2, w, h);
+  ctx.restore();
 }
 
 /** The logo in a ring, as in the player's header: a circle of `d` px at (x, y), top left. */
@@ -236,6 +261,7 @@ function drawLogo(
 async function drawShareCard(
   input: ShareCardInput,
   logo: HTMLImageElement | null,
+  agencyLogo: HTMLImageElement | null,
 ): Promise<{ blob: Blob; dataUrl: string }> {
   const { slide, theme: t, lang, year, ownerName } = input;
   const canvas = document.createElement('canvas');
@@ -317,7 +343,13 @@ async function drawShareCard(
     ctx.lineTo(cardX + cardW - pad, y + 6 * K);
     ctx.stroke();
     ctx.font = `600 ${11 * K}px ${BODY_STACK}`;
-    ctx.fillText(slide.foot, cardX + pad, y + 28 * K, innerW);
+    let footX = cardX + pad;
+    if (agencyLogo) {
+      const d = 14 * K;
+      drawRoundLogo(ctx, agencyLogo, footX, y + 28 * K - 11 * K, d);
+      footX += d + 5 * K;
+    }
+    ctx.fillText(slide.foot, footX, y + 28 * K, innerW - (footX - cardX - pad));
   }
 
   // The vertical year mark on the card's edge.

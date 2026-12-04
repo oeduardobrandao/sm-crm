@@ -18,6 +18,7 @@ import {
 import { createPortal } from 'react-dom';
 import { ensureDisplayFont } from './fonts';
 import { rt, type RewindLang } from './i18n';
+import { AgencyLogo } from './AgencyLogo';
 import { renderShareCard, shareFilename } from './shareCard';
 import { SlideView } from './SlideView';
 import { buildHeader, buildSlides, type RewindViewer, type SummarySlide } from './slides';
@@ -124,21 +125,6 @@ export function RewindPlayer(props: RewindPlayerProps) {
   if (!mounted) return null;
   if (props.inline) return <PlayerBody {...props} />;
   return createPortal(<PlayerBody {...props} />, document.body);
-}
-
-/** The agency's logo before the byline of a client rewind; gone if it fails to load. */
-function BylineLogo({ src }: { src: string }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === src) return null;
-  return (
-    <img
-      className="rw-byline-logo"
-      src={src}
-      alt=""
-      crossOrigin="anonymous"
-      onError={() => setFailed(src)}
-    />
-  );
 }
 
 /** The subject's logo in the header ring, or the initials when there is none or it fails. */
@@ -398,7 +384,7 @@ function PlayerBody({
             <div className="rw-who">
               <span>{header.owner}</span>
               <span>
-                {header.agencyLogo ? <BylineLogo src={header.agencyLogo} /> : null}
+                {header.agencyLogo ? <AgencyLogo src={header.agencyLogo} /> : null}
                 {header.byline}
               </span>
             </div>
