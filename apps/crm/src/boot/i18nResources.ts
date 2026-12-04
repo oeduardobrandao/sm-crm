@@ -63,6 +63,7 @@ const LAZY_LOCALES: Record<string, Record<string, () => LocaleModule>> = {
     help: () => import('../../../../packages/i18n/locales/pt/help.json'),
     shell: () => import('../../../../packages/i18n/locales/pt/shell.json'),
     notifications: () => import('../../../../packages/i18n/locales/pt/notifications.json'),
+    rewind: () => import('../../../../packages/i18n/locales/pt/rewind.json'),
   },
   en: {
     dashboard: () => import('../../../../packages/i18n/locales/en/dashboard.json'),
@@ -116,6 +117,7 @@ const LAZY_LOCALES: Record<string, Record<string, () => LocaleModule>> = {
     help: () => import('../../../../packages/i18n/locales/en/help.json'),
     shell: () => import('../../../../packages/i18n/locales/en/shell.json'),
     notifications: () => import('../../../../packages/i18n/locales/en/notifications.json'),
+    rewind: () => import('../../../../packages/i18n/locales/en/rewind.json'),
   },
 };
 

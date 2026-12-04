@@ -26,6 +26,9 @@ const ROUTES: RouteRule[] = [
   { prefix: '/comecar', gate: 'open' },
   { prefix: '/workspace-setup', gate: 'open' },
   { prefix: '/oauth/consent', gate: 'open' },
+  // The agency rewind gates itself (owner/admin seeing every client); the edge function too.
+  { prefix: '/rewind', gate: 'open' },
+  { prefix: '/rewind/cliente', gate: { module: 'clientes', action: 'ver' } },
 
   { prefix: '/clientes', gate: { module: 'clientes', action: 'ver' } },
   // The `financeiro` sub-tab under /clientes/:id has its own, finer-grained

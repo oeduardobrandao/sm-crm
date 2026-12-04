@@ -11,6 +11,7 @@ import {
   formatDuration,
   formatHour,
   formatInt,
+  formatShort,
   formatSigned,
   monthInitial,
   monthName,
@@ -523,9 +524,9 @@ const topPost: Builder = (ctx) => {
   if (mult === null || mult < T.topPostMinMultiple) return null;
   const title = clip(p.title, 80);
   const stats: Stat[] = [
-    { value: formatCompact(lang, p.views), label: rt(lang, 'stat.views') },
-    { value: formatCompact(lang, p.likes), label: rt(lang, 'stat.likes') },
-    { value: formatCompact(lang, p.saves), label: rt(lang, 'stat.saves') },
+    { value: formatShort(lang, p.views), label: rt(lang, 'stat.views') },
+    { value: formatShort(lang, p.likes), label: rt(lang, 'stat.likes') },
+    { value: formatShort(lang, p.saves), label: rt(lang, 'stat.saves') },
   ];
   const thumb = p.thumbnail_url && /^https:\/\//i.test(p.thumbnail_url) ? p.thumbnail_url : undefined;
   if (s.scope === 'workspace') {
@@ -647,7 +648,7 @@ const engagement: Builder = (ctx) => {
     title: rt(lang, 'cl.engagement.title'),
     rows: rows.map(([key, v]) => ({
       label: rt(lang, `cl.engagement.${key}`),
-      value: formatCompact(lang, v),
+      value: formatShort(lang, v),
       pct: pctOfMax(v, max),
     })),
     body,

@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/data';
+import { useAuth } from '@/context/AuthContext';
+import { isClientScoped } from '@/lib/permissions';
+import { listRewinds } from '@/store/rewind';
+import { getCurrentWorkspace } from '@/store/workspace';
+
+export const REWIND_LIST_KEY = ['rewind', 'list'] as const;
+export const rewindKey = (id: string) => ['rewind', id] as const;
+
+/**
+ * The workspace's rewinds. Fails closed: while the switch is off (404 rewind_disabled), or before
+ * the backend exists, the query errors and every entry point stays hidden.
+ */
+export function useRewindList(enabled = true) {
+  return useQuery({
+    queryKey: REWIND_LIST_KEY,
+    queryFn: listRewinds,
+    enabled,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * The rewind's language: the workspace's (decision 11), so the agency reviews exactly what the
+ * client will see in the Hub. Until the workspace loads, the UI language.
+ */
+export function useRewindLang(): RewindLang {
+  const { i18n } = useTranslation();
+  const ws = useQuery({ queryKey: ['currentWorkspace'], queryFn: getCurrentWorkspace });
+  const lang = ws.data?.language ?? (i18n.language?.startsWith('en') ? 'en' : 'pt');
+  return normalizeRewindLang(lang);
+}
+
+/** Owner or admin who sees every client (decision 5): their role, null without access. */
+export function useAgencyRewindViewer(): 'owner' | 'admin' | null | 'unknown' {
+  const { workspaceRole, membershipResolved, membership } = useAuth();
+  if (workspaceRole === null) return membershipResolved === true ? null : 'unknown';
+  if (isClientScoped(membership)) return null;
+  return workspaceRole === 'owner' ? 'owner' : workspaceRole === 'admin' ? 'admin' : null;
+}
+
+/** The current year in São Paulo (the rewind's calendar). */
+export function rewindYearNow(): number {
+  const y = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(
+    new Date(),
+  );
+  return Number(y);
+}

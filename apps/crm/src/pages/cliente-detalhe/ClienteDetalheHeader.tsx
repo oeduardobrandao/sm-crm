@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ArrowLeft, Edit2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,8 @@ interface ClienteDetalheHeaderProps {
   canEdit: boolean;
   onBack: () => void;
   onEdit: () => void;
+  /** Extra header actions (e.g. the Rewind entry), before "Editar". */
+  actions?: ReactNode;
 }
 
 const STATUS_CLASS: Record<string, string> = {
@@ -111,7 +114,12 @@ export function ClienteDetalheHeader(props: ClienteDetalheHeaderProps) {
           <ClienteBadges plano={props.plano} status={props.status} />
         </div>
       </div>
-      {props.canEdit && <ClienteEditButton onEdit={props.onEdit} />}
+      {props.actions || props.canEdit ? (
+        <div className="flex items-center gap-2">
+          {props.actions}
+          {props.canEdit && <ClienteEditButton onEdit={props.onEdit} />}
+        </div>
+      ) : null}
     </header>
   );
 }

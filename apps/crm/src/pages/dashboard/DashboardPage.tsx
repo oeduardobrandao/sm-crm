@@ -11,6 +11,7 @@ import { ImportBanner } from '../../components/import/ImportBanner';
 import { isClientScoped } from '@/lib/permissions';
 import { TrialNudgeCard } from '../../components/billing/TrialNudgeCard';
 import { WhatsAppSupportCard } from '@/components/support/WhatsAppSupportCard';
+import { RewindDashboardCard } from '@/components/rewind/RewindDashboardCard';
 import { ClientHealthMonitor } from './components/ClientHealthMonitor';
 import { AgentPendingSection } from './components/AgentPendingSection';
 import { TodayCard } from './components/TodayCard';
@@ -135,6 +136,7 @@ export default function DashboardPage() {
         cards={
           !isAgent && (
             <>
+              <RewindDashboardCard />
               <TrialNudgeCard />
               <WhatsAppSupportCard />
             </>
@@ -157,6 +159,7 @@ export default function DashboardPage() {
           <InicioPrazos onlyMine={onlyMine} />
           <div className="inicio-vidro__side">
             <MinhaFilaCard />
+            {!isAgent && <RewindDashboardCard />}
             {!isAgent && <TrialNudgeCard />}
             {!isAgent && <WhatsAppSupportCard />}
           </div>
@@ -173,6 +176,7 @@ export default function DashboardPage() {
       <TodayCard />
       <MinhaFilaCard />
 
+      {!isAgent && <RewindDashboardCard />}
       {!isAgent && <TrialNudgeCard />}
       {!isAgent && <WhatsAppSupportCard />}
 

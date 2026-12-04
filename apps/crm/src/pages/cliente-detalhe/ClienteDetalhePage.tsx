@@ -17,6 +17,7 @@ import {
   ClienteDetalheHeader,
   ClienteEditButton,
 } from './ClienteDetalheHeader';
+import { RewindClientButton } from '@/components/rewind/RewindClientButton';
 import { ClienteDetalheNav } from './ClienteDetalheNav';
 import { ClienteEditDialog } from './ClienteEditDialog';
 import {
@@ -89,7 +90,12 @@ export default function ClienteDetalhePage() {
           ),
           title: cliente.nome,
           subtitle: <ClienteBadges plano={cliente.plano} status={cliente.status} />,
-          primary: canEditClient ? <ClienteEditButton onEdit={() => setEditOpen(true)} /> : null,
+          primary: (
+            <>
+              <RewindClientButton clienteId={clienteId} />
+              {canEditClient ? <ClienteEditButton onEdit={() => setEditOpen(true)} /> : null}
+            </>
+          ),
         }
       : null,
   );
@@ -237,6 +243,7 @@ export default function ClienteDetalhePage() {
           canEdit={canEditClient}
           onBack={() => navigate('/clientes')}
           onEdit={() => setEditOpen(true)}
+          actions={<RewindClientButton clienteId={clienteId} />}
         />
       )}
 

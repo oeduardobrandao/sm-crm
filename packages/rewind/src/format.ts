@@ -16,14 +16,19 @@ export function formatDecimal(lang: RewindLang, n: number, digits = 1): string {
   return new Intl.NumberFormat(intlLocale(lang), { maximumFractionDigits: digits }).format(fixed);
 }
 
+/** Compact from 1.000 up ("9,3 mil"), for small stat lines. */
+export function formatShort(lang: RewindLang, n: number): string {
+  return formatCompact(lang, n, 1000);
+}
+
 /**
- * Compact: under 10 thousand stays whole ("1.284"); then "12 mil", "312 mil", "1,2 mi",
+ * Compact: under 10 thousand (or `from`) stays whole ("1.284"); then "12 mil", "312 mil", "1,2 mi",
  * "18,4 mi" in pt and "12K", "312K", "1.2M", "18.4M" in en.
  */
-export function formatCompact(lang: RewindLang, n: number): string {
+export function formatCompact(lang: RewindLang, n: number, from = 10_000): string {
   const abs = Math.abs(n);
   const sign = n < 0 ? '-' : '';
-  if (abs < 10_000) return sign + formatInt(lang, abs);
+  if (abs < Math.max(1000, from)) return sign + formatInt(lang, abs);
   if (abs < 1_000_000) {
     const k = abs / 1000;
     const v = formatDecimal(lang, k, k < 100 ? 1 : 0);

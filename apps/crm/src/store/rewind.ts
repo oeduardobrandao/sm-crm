@@ -1,0 +1,217 @@
+// Rewind (year in review): calls the `rewind` edge function with the user's JWT. The table is
+// service-role only; the CRM never reads it directly. Response parsing lives in `toRow`, the one
+// place that knows the envelope (agreed in the shared notes with the backend session).
+//
+// Dev only: with `localStorage['mesaas:rewind-fixtures']` set to '1' (or 'thin' for the thin client
+// fixture), every call answers from the spec fixtures in memory instead of the network, so the
+// screens can be built and checked before the backend is deployed.
+import type { RewindSnapshot } from '@mesaas/rewind/data';
+import { supabase } from './core';
+
+export type RewindStatus = 'draft' | 'published';
+
+export interface RewindListItem {
+  id: string;
+  scope: 'workspace' | 'cliente';
+  cliente_id: number | null;
+  year: number;
+  status: RewindStatus;
+  generated_at: string;
+  published_at: string | null;
+}
+
+export interface RewindRow extends RewindListItem {
+  snapshot: RewindSnapshot;
+  hidden_slides: string[];
+}
+
+/** An error the screens branch on: `rewind_disabled`, `not_enough_data`, `forbidden`, or other. */
+export class RewindError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(code);
+    this.name = 'RewindError';
+  }
+}
+
+export function rewindErrorCode(err: unknown): string | null {
+  return err instanceof RewindError ? err.code : null;
+}
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
+
+function fixtureMode(): '1' | 'thin' | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const v = localStorage.getItem('mesaas:rewind-fixtures');
+    return v === '1' || v === 'thin' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+type Json = Record<string, unknown>;
+
+function toListItem(raw: Json): RewindListItem {
+  return {
+    id: String(raw.id),
+    scope: raw.scope === 'cliente' ? 'cliente' : 'workspace',
+    cliente_id: typeof raw.cliente_id === 'number' ? raw.cliente_id : null,
+    year: Number(raw.year),
+    status: raw.status === 'published' ? 'published' : 'draft',
+    generated_at: String(raw.generated_at ?? ''),
+    published_at: typeof raw.published_at === 'string' ? raw.published_at : null,
+  };
+}
+
+export function toRow(raw: Json): RewindRow {
+  const snapshot = (raw.snapshot ?? raw.data_snapshot) as RewindSnapshot | undefined;
+  if (!snapshot || snapshot.v !== 1) throw new RewindError('bad_snapshot', 500);
+  return {
+    ...toListItem(raw),
+    snapshot,
+    hidden_slides: Array.isArray(raw.hidden_slides) ? raw.hidden_slides.map(String) : [],
+  };
+}
+
+async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new RewindError('unauthenticated', 401);
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/rewind${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+      'Content-Type': 'application/json',
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: unknown };
+    throw new RewindError(typeof err.error === 'string' ? err.error : `http_${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+/** The row in a response, or null when the function answered `{ ok: true }` only. */
+function rowOf(res: unknown): RewindRow | null {
+  const r = (res as { rewind?: Json } | null)?.rewind;
+  return r && typeof r === 'object' ? toRow(r) : null;
+}
+
+export async function listRewinds(): Promise<RewindListItem[]> {
+  if (fixtureMode()) return (await fixtures()).list();
+  const res = await call<{ rewinds?: Json[] }>('GET', '');
+  return (res.rewinds ?? []).map(toListItem);
+}
+
+export async function getRewind(id: string): Promise<RewindRow> {
+  if (fixtureMode()) return (await fixtures()).get(id);
+  const row = rowOf(await call('GET', `/${encodeURIComponent(id)}`));
+  if (!row) throw new RewindError('not_found', 404);
+  return row;
+}
+
+export async function generateRewind(input: {
+  scope: 'workspace' | 'cliente';
+  cliente_id?: number;
+}): Promise<RewindRow> {
+  if (fixtureMode()) return (await fixtures()).generate(input);
+  const row = rowOf(await call('POST', '/generate', input));
+  if (!row) throw new RewindError('bad_response', 500);
+  return row;
+}
+
+export async function setRewindHiddenSlides(id: string, hidden: string[]): Promise<void> {
+  if (fixtureMode()) return (await fixtures()).patch(id, { hidden_slides: hidden });
+  await call('PATCH', `/${encodeURIComponent(id)}`, { hidden_slides: hidden });
+}
+
+export async function publishRewind(id: string): Promise<void> {
+  if (fixtureMode()) return (await fixtures()).patch(id, { status: 'published' });
+  await call('POST', `/${encodeURIComponent(id)}/publish`);
+}
+
+export async function unpublishRewind(id: string): Promise<void> {
+  if (fixtureMode()) return (await fixtures()).patch(id, { status: 'draft' });
+  await call('POST', `/${encodeURIComponent(id)}/unpublish`);
+}
+
+/** The current rewind of a subject in a list, if any. */
+export function findRewind(
+  list: RewindListItem[] | undefined,
+  scope: 'workspace' | 'cliente',
+  year: number,
+  clienteId?: number,
+): RewindListItem | undefined {
+  return list?.find(
+    (r) => r.scope === scope && r.year === year && (scope === 'workspace' || r.cliente_id === clienteId),
+  );
+}
+
+// ------------------------------------------------------------------ dev fixtures (memory only)
+
+type FixtureStore = {
+  list: () => RewindListItem[];
+  get: (id: string) => RewindRow;
+  generate: (input: { scope: 'workspace' | 'cliente'; cliente_id?: number }) => RewindRow;
+  patch: (id: string, change: Partial<Pick<RewindRow, 'hidden_slides' | 'status'>>) => void;
+};
+
+let fixtureStore: FixtureStore | null = null;
+
+async function fixtures(): Promise<FixtureStore> {
+  if (fixtureStore) return fixtureStore;
+  const [ws, cl, thin] = await Promise.all([
+    import('@mesaas/rewind/fixtures/workspace.json'),
+    import('@mesaas/rewind/fixtures/cliente.json'),
+    import('@mesaas/rewind/fixtures/cliente-thin.json'),
+  ]);
+  const rows = new Map<string, RewindRow>();
+  const make = (id: string, snapshot: RewindSnapshot, clienteId: number | null): RewindRow => ({
+    id,
+    scope: snapshot.scope,
+    cliente_id: clienteId,
+    year: snapshot.year,
+    status: 'draft',
+    generated_at: snapshot.generated_at,
+    published_at: null,
+    snapshot,
+    hidden_slides: [],
+  });
+  rows.set('ws', make('ws', ws.default as RewindSnapshot, null));
+  fixtureStore = {
+    list: () => [...rows.values()].map(({ snapshot: _s, hidden_slides: _h, ...item }) => item),
+    get: (id) => {
+      const row = rows.get(id);
+      if (!row) throw new RewindError('not_found', 404);
+      return { ...row, hidden_slides: [...row.hidden_slides] };
+    },
+    generate: (input) => {
+      if (input.scope === 'workspace') return rows.get('ws')!;
+      const id = `cl-${input.cliente_id}`;
+      const existing = rows.get(id);
+      const snap = (fixtureMode() === 'thin' ? thin.default : cl.default) as RewindSnapshot;
+      const row = existing
+        ? { ...existing, snapshot: snap, generated_at: new Date().toISOString() }
+        : make(id, snap, input.cliente_id ?? null);
+      rows.set(id, row);
+      return row;
+    },
+    patch: (id, change) => {
+      const row = rows.get(id);
+      if (!row) throw new RewindError('not_found', 404);
+      rows.set(id, {
+        ...row,
+        ...change,
+        published_at:
+          change.status === 'published' ? new Date().toISOString() : change.status === 'draft' ? null : row.published_at,
+      });
+    },
+  };
+  return fixtureStore;
+}

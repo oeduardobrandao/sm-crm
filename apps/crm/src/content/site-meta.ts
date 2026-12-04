@@ -48,6 +48,7 @@ export const APP_ROUTE_PREFIXES = [
   'importar',
   'afiliados',
   'reels',
+  'rewind',
 ] as const;
 
 export interface RouteMeta {

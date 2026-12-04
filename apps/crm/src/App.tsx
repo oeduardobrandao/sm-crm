@@ -149,6 +149,8 @@ const CalendarioPage = lazy(() => import('./pages/calendario/CalendarioPage'));
 const EntregasPage = lazy(() => import('./pages/entregas/EntregasPage'));
 const TarefasPage = lazy(() => import('./pages/tarefas/TarefasPage'));
 const ExpressPostPage = lazy(() => import('./pages/post-express/ExpressPostPage'));
+const RewindAgencyPage = lazy(() => import('./pages/rewind/RewindAgencyPage'));
+const RewindClientReviewPage = lazy(() => import('./pages/rewind/RewindClientReviewPage'));
 const AnalyticsPage = lazy(() => import('./pages/analytics/AnalyticsPage'));
 const TikTokOverviewPage = lazy(() => import('./pages/analytics-tiktok/TikTokOverviewPage'));
 const YouTubeOverviewPage = lazy(() => import('./pages/analytics-youtube/YouTubeOverviewPage'));
@@ -320,6 +322,8 @@ export default function App() {
                 }
               >
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/rewind" element={<RewindAgencyPage />} />
+                <Route path="/rewind/cliente/:id" element={<RewindClientReviewPage />} />
                 <Route path="/clientes" element={<ClientesPage />} />
                 <Route path="/clientes/:id" element={<ClienteDetalhePage />}>
                   <Route index element={<ClienteDetalheIndexRedirect />} />

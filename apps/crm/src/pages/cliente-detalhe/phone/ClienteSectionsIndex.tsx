@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
+import { useRewindClientAction } from '@/components/rewind/RewindClientButton';
 import { Camera, MoreHorizontal } from 'lucide-react';
 import { ActionSheet, type ActionSheetAction } from '@/components/mobile/ActionSheet';
 import { Cell, GroupedList } from '@/components/mobile/GroupedList';
@@ -44,6 +46,8 @@ export function ClienteSectionsIndex({
   const tabs = visibleClienteTabs(can);
   const clienteId = cliente.id!;
   const foto = useClienteFoto(clienteId);
+  const rewindAction = useRewindClientAction(clienteId);
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -73,6 +77,7 @@ export function ClienteSectionsIndex({
 
   const menuActions: ActionSheetAction[] = [];
   if (onEdit) menuActions.push({ label: t('detail.nav.editar'), onSelect: onEdit });
+  if (rewindAction) menuActions.push({ label: rewindAction.label, onSelect: () => navigate(rewindAction.to) });
   // `immediate`: the file picker only opens inside the tap on iOS Safari.
   menuActions.push({ label: tc('photo.change'), onSelect: foto.pick, immediate: true });
   if (cliente.foto_url)
