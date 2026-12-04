@@ -1,0 +1,153 @@
+{
+ "v": 1,
+ "scope": "workspace",
+ "year": 2026,
+ "generated_at": "2026-12-28T12:00:00Z",
+ "data_through": "2026-12-27",
+ "subject": {
+  "name": "Estúdio Aurora",
+  "initials": "EA",
+  "brand_color": "#1a1a2e",
+  "logo_url": null
+ },
+ "posts": {
+  "total": 1284,
+  "by_month": [
+   78,
+   84,
+   96,
+   101,
+   110,
+   98,
+   104,
+   112,
+   109,
+   118,
+   162,
+   112
+  ],
+  "busiest_month": 10,
+  "by_tipo": {
+   "reels": 526,
+   "carrossel": 424,
+   "feed": 206,
+   "stories": 128
+  },
+  "longest_week_streak": 48
+ },
+ "views": {
+  "total": 18400000,
+  "best_post_views": 312000,
+  "avg_per_post": 14330
+ },
+ "followers": {
+  "start": 611000,
+  "end": 823000,
+  "gained": 212000,
+  "pct": 34.7,
+  "by_month": [
+   628000,
+   644000,
+   661000,
+   676000,
+   694000,
+   709000,
+   727000,
+   752000,
+   770000,
+   788000,
+   806000,
+   823000
+  ],
+  "best_month": 7
+ },
+ "watch": {
+  "minutes": 116400,
+  "sources": [
+   "reels",
+   "youtube"
+  ]
+ },
+ "top_post": {
+  "title": "3 sinais de que sua postura pede ajuda",
+  "tipo": "reels",
+  "thumbnail_url": null,
+  "permalink": null,
+  "views": 312000,
+  "likes": 48000,
+  "saves": 9300,
+  "multiple_of_avg": 21.8,
+  "cliente_name": "Clínica Vila Verde",
+  "posted_at": "2026-08-11T22:00:00Z"
+ },
+ "approvals": {
+  "approved": 1012,
+  "first_pass_pct": 78,
+  "median_minutes": 400,
+  "fastest_minutes": 9,
+  "since": "2026-06-06"
+ },
+ "clients_growth": [
+  {
+   "name": "Clínica Vila Verde",
+   "pct": 38
+  },
+  {
+   "name": "Padaria Dona Lia",
+   "pct": 31
+  },
+  {
+   "name": "Studio Mova Pilates",
+   "pct": 27
+  },
+  {
+   "name": "Dr. Caio Ortopedia",
+   "pct": 22
+  },
+  {
+   "name": "Ateliê Sal e Sol",
+   "pct": 19
+  }
+ ],
+ "team": [
+  {
+   "name": "Marina",
+   "posts": 412,
+   "on_time_pct": 96
+  },
+  {
+   "name": "Rafa",
+   "posts": 356
+  },
+  {
+   "name": "Bia",
+   "posts": 301
+  },
+  {
+   "name": "Léo",
+   "posts": 215
+  }
+ ],
+ "portfolio": {
+  "active": 24,
+  "new_in_year": 9,
+  "over_6_months": 21
+ },
+ "persona": {
+  "id": "maquina_de_reels",
+  "traits": [
+   {
+    "key": "video_share_pct",
+    "value": 41
+   },
+   {
+    "key": "week_streak",
+    "value": 48
+   },
+   {
+    "key": "approval_median_minutes",
+    "value": 400
+   }
+  ]
+ }
+}

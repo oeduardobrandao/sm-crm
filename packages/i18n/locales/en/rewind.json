@@ -1,0 +1,379 @@
+{
+  "player": {
+    "watermark": "made with mesaas",
+    "previous": "Previous",
+    "next": "Next",
+    "close": "Close",
+    "position": "Screen {{current}} of {{total}}",
+    "share": "Share",
+    "preparing": "Preparing image",
+    "shareError": "Couldn't create the image. Try again.",
+    "restart": "Watch again",
+    "tagTeam": "Team only",
+    "tagOwner": "Owner only",
+    "since": "Counted since {{month}}."
+  },
+  "header": {
+    "bylineWorkspace": "The agency's Rewind {{year}}",
+    "bylineCliente": "Rewind {{year}} · by {{agency}}",
+    "bylineClienteNoAgency": "Rewind {{year}}"
+  },
+  "tipo": {
+    "reels": "Reels",
+    "carrossel": "Carousel",
+    "feed": "Feed",
+    "stories": "Stories"
+  },
+  "tipoPlural": {
+    "reels": "Reels",
+    "carrossel": "carousels",
+    "feed": "feed posts",
+    "stories": "Stories"
+  },
+  "ws": {
+    "intro": {
+      "eyebrow": "{{name}} presents",
+      "title": "The year you never stopped posting.",
+      "bodyClients": "A look at what the team put out for {{count}} clients. Tap to continue.",
+      "bodyClients_one": "A look at what the team put out for 1 client. Tap to continue.",
+      "body": "A look at what the team put out in {{year}}. Tap to continue."
+    },
+    "posts": {
+      "eyebrow": "This year, the agency published",
+      "unit": "posts live",
+      "unit_one": "post live",
+      "perDay": "That's {{n}} a day.",
+      "perWeek": "That's {{n}} a week, on average.",
+      "busiest": "{{month}} was the busiest month: {{count}} posts."
+    },
+    "formats": {
+      "title": "The format of the year was {{tipo}}.",
+      "bodyMore": "{{count}} {{tipos}} published, more than every other format combined.",
+      "body": "{{count}} {{tipos}} published across the year."
+    },
+    "views": {
+      "eyebrow": "Across every client, your posts got",
+      "unit": "views",
+      "perDay": "That's {{n}} a day, every day of the year."
+    },
+    "watch": {
+      "eyebrowBoth": "And people stayed to watch. Reels and YouTube added up to",
+      "eyebrowReels": "And people stayed to watch. Reels added up to",
+      "eyebrowYoutube": "And people stayed to watch. YouTube added up to",
+      "unit": "of screen time",
+      "days": "That's {{n}} days of video in a row, no coffee break.",
+      "days_one": "That's a whole day of video, no coffee break.",
+      "hours": "That's {{n}} hours of video in a row, no coffee break."
+    },
+    "followers": {
+      "eyebrow": "Together, the profiles you manage gained",
+      "unit": "new followers",
+      "stadium": "Enough to fill Rio's Maracanã stadium {{times}} times.",
+      "perDay": "That's {{n}} new people a day."
+    },
+    "growth": {
+      "title": "Who grew the most with you.",
+      "body": "Instagram follower growth, from {{from}} to {{to}}."
+    },
+    "approvals": {
+      "eyebrow": "From sending to the client to getting the approval, the typical wait was",
+      "unit": "per post",
+      "eyebrowCount": "Clients approved",
+      "unitCount": "posts",
+      "firstPass": "{{pct}}% of posts were approved first time.",
+      "fastest": "The fastest client answered in {{duration}}.",
+      "since": "Counted since {{month}}, when the approval history began."
+    },
+    "top": {
+      "title": "The post of the year.",
+      "caption": "{{cliente}} · {{title}}"
+    },
+    "team": {
+      "title": "Who made it happen.",
+      "posts": "{{count}} posts",
+      "posts_one": "1 post",
+      "body": "Posts published per owner.",
+      "onTime": "{{name}} also closed {{pct}}% of tasks on time."
+    },
+    "portfolio": {
+      "eyebrowGrew": "The client list grew too. You end the year with",
+      "eyebrow": "You end the year with",
+      "unit": "active clients",
+      "unit_one": "active client",
+      "new": "{{count}} of them are new in {{year}}.",
+      "new_one": "1 of them is new in {{year}}.",
+      "loyal": "{{over}} of the {{active}} have been with you for more than six months."
+    },
+    "persona": {
+      "eyebrow": "In {{year}}, the agency was a",
+      "maquina_de_reels": {
+        "title": "Reels machine",
+        "body": "Short video first, a steady rhythm and quick approvals."
+      },
+      "carrossel_lovers": {
+        "title": "Carousel lover",
+        "body": "Content to swipe, save and come back to. The carousel was the signature of the year."
+      },
+      "aprovacao_relampago": {
+        "title": "Lightning approver",
+        "body": "From sent to approved in a blink. Clients trusted you and answered fast."
+      },
+      "ritmo_constante": {
+        "title": "Steady rhythm",
+        "body": "Week after week, never missing one. Consistency defined the year."
+      }
+    },
+    "summary": {
+      "title": "Our year in numbers"
+    }
+  },
+  "cl": {
+    "intro": {
+      "title": "Your year on social.",
+      "bodyAgency": "Prepared by {{agency}}. Tap to continue.",
+      "body": "Tap to continue."
+    },
+    "posts": {
+      "eyebrow": "This year, you showed up in the feed",
+      "unit": "times",
+      "unit_one": "time",
+      "perWeek": "That's {{n}} posts a week, on average.",
+      "streak": "Your longest run was {{count}} weeks without missing one."
+    },
+    "followers": {
+      "eyebrow": "You started the year with {{start}} followers. You end it with",
+      "eyebrowSince": "In {{month}}, you had {{start}} followers. You end the year with",
+      "unit": "+{{pct}}% in {{year}}",
+      "gained": "That's {{n}} new people following you.",
+      "gained_one": "That's 1 new person following you.",
+      "best": "{{month}} was the month of the jump."
+    },
+    "views": {
+      "eyebrow": "Your posts were seen",
+      "unit": "times",
+      "avg": "Each post was seen {{n}} times, on average.",
+      "best": "The best one reached {{n}}."
+    },
+    "watch": {
+      "eyebrow": "People spent",
+      "unitReels": "minutes watching your Reels",
+      "unitYoutube": "minutes watching your YouTube videos",
+      "unitBoth": "minutes watching your videos",
+      "days": "That's {{n}} days of video in a row.",
+      "days_one": "That's a whole day of video.",
+      "hours": "That's {{n}} hours of video in a row.",
+      "month": "A whole month of people paying attention to you."
+    },
+    "top": {
+      "title": "Your post of the year.",
+      "multiple": "It went {{n}} times further than your average post."
+    },
+    "engagement": {
+      "title": "What your audience did with your posts.",
+      "likes": "Liked",
+      "saves": "Saved",
+      "shares": "Shared",
+      "comments": "Commented",
+      "savesRatio": "One save for every {{n}} likes.",
+      "commentsRatio": "One comment for every {{n}} likes.",
+      "body": "Every interaction is someone who stopped to look."
+    },
+    "gbp": {
+      "eyebrow": "And it went beyond the screen. On Google, people asked for directions to you",
+      "eyebrowCalls": "And it went beyond the screen. On Google, people called you",
+      "unit": "times",
+      "unit_one": "time",
+      "calls": "Another {{n}} people called straight from your profile.",
+      "calls_one": "Another person called straight from your profile.",
+      "rating": "Your rating ended the year at {{rating}}.",
+      "ratingReviews": "Your rating ended the year at {{rating}}, with {{count}} new reviews.",
+      "ratingReviews_one": "Your rating ended the year at {{rating}}, with 1 new review."
+    },
+    "bestTime": {
+      "eyebrow": "Your audience is most tuned in {{prep}}",
+      "unit": "at {{hour}}",
+      "body": "Posts published at that time reached {{n}} times more people than average."
+    },
+    "approvals": {
+      "eyebrow": "You did your part too. You approved",
+      "unit": "posts",
+      "unit_one": "post",
+      "firstPass": "{{pct}}% first time.",
+      "median": "Usually {{duration}} after receiving them.",
+      "hour": "Your favourite time to approve: {{hour}}.",
+      "since": "Response time counted since {{month}}."
+    },
+    "persona": {
+      "eyebrow": "In {{year}}, your profile was",
+      "educador": {
+        "title": "The Educator",
+        "body": "Your audience saves what you post to come back to it."
+      },
+      "conversador": {
+        "title": "The Conversationalist",
+        "body": "Your posts start conversations. People reply, ask and come back."
+      },
+      "viral": {
+        "title": "The Shareable",
+        "body": "Your audience doesn't keep it to themselves: they send it to friends."
+      },
+      "constante": {
+        "title": "The Consistent",
+        "body": "Week after week, you showed up. Consistency was the mark of the year."
+      }
+    },
+    "summary": {
+      "title": "My year on social",
+      "foot": "Prepared by {{agency}}"
+    }
+  },
+  "trait": {
+    "saves_per_like": "1 save for every {{n}} likes",
+    "comments_per_like": "1 comment for every {{n}} likes",
+    "shares_per_like": "1 share for every {{n}} likes",
+    "top_tipo": "{{tipo}} in first place",
+    "week_streak": "{{count}} weeks in a row",
+    "video_share_pct": "{{n}}% video",
+    "carrossel_share_pct": "{{n}}% carousel",
+    "approval_median_minutes": "Approval in {{duration}}"
+  },
+  "stat": {
+    "posts": "posts live",
+    "views": "views",
+    "followersGained": "new followers",
+    "followersPct": "followers",
+    "watchWorkspace": "of video watched",
+    "watchReels": "of Reels watched",
+    "watchVideo": "of video watched",
+    "clients": "clients",
+    "format": "format of the year",
+    "persona": "profile of the year",
+    "bestTime": "best time",
+    "approved": "approved",
+    "firstPass": "approved first time",
+    "bestTimeValue": "{{weekday}}, {{hour}}",
+    "likes": "likes",
+    "saves": "saves"
+  },
+  "summaryEyebrow": "{{name}} · Rewind {{year}}",
+  "topBody": "Published {{weekday}} in {{month}}, at {{hour}}.",
+  "weekday": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ],
+  "weekdayIn": [
+    "on a Sunday",
+    "on a Monday",
+    "on a Tuesday",
+    "on a Wednesday",
+    "on a Thursday",
+    "on a Friday",
+    "on a Saturday"
+  ],
+  "weekdayOn": [
+    "on Sundays",
+    "on Mondays",
+    "on Tuesdays",
+    "on Wednesdays",
+    "on Thursdays",
+    "on Fridays",
+    "on Saturdays"
+  ],
+  "month": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "monthInitial": [
+    "J",
+    "F",
+    "M",
+    "A",
+    "M",
+    "J",
+    "J",
+    "A",
+    "S",
+    "O",
+    "N",
+    "D"
+  ],
+  "share": {
+    "filename": "rewind-{{year}}",
+    "credit": "Prepared by {{agency}}"
+  },
+  "crm": {
+    "cardTitle": "Rewind {{year}} is here",
+    "cardBody": "See the agency's year screen by screen, story style.",
+    "cardCta": "Watch the Rewind",
+    "cardDismiss": "Dismiss",
+    "clientAction": "Rewind {{year}}",
+    "back": "Back",
+    "unavailable": "Rewind isn't available right now.",
+    "noAccess": "The agency Rewind is for the owner and admins only.",
+    "notEnoughData": "There aren't enough posts this year to build the Rewind yet.",
+    "loadError": "Couldn't load the Rewind.",
+    "retry": "Try again",
+    "generate": "Create the Rewind",
+    "regenerate": "Refresh the numbers",
+    "generating": "Creating",
+    "notGenerated": "Rewind {{year}} hasn't been created yet.",
+    "agencyTitle": "The agency's Rewind {{year}}",
+    "clientTitle": "Rewind {{year}} for {{name}}",
+    "generatedAt": "Numbers through {{date}}",
+    "play": "Watch",
+    "screens": "Screens",
+    "screensHint": "Turn off the screens the client shouldn't see.",
+    "statusDraft": "Draft",
+    "statusPublished": "Sent to the client",
+    "publish": "Send to the client",
+    "unpublish": "Take back",
+    "copyLink": "Copy Hub link",
+    "linkCopied": "Link copied",
+    "linkUnavailable": "This client's Hub link isn't active.",
+    "published": "Rewind sent to the client",
+    "unpublished": "Rewind taken back",
+    "saveError": "Couldn't save. Try again.",
+    "noHubFeature": "The client Hub isn't in your plan.",
+    "imageSaved": "Image saved",
+    "slide": {
+      "intro": "Opening",
+      "posts": "Posts live",
+      "formats": "Formats",
+      "views": "Views",
+      "watch": "Watch time",
+      "followers": "Followers",
+      "clients_growth": "Who grew the most",
+      "approvals": "Approvals",
+      "top_post": "Post of the year",
+      "team": "Team",
+      "portfolio": "Client list",
+      "persona": "Profile of the year",
+      "engagement": "Interactions",
+      "gbp": "Google Business Profile",
+      "best_time": "Best time",
+      "summary": "Summary"
+    },
+    "skipped": "Not enough data"
+  },
+  "hub": {
+    "title": "Rewind {{year}}",
+    "unavailable": "This Rewind is no longer available.",
+    "back": "Back to home",
+    "shareError": "Couldn't save the image."
+  }
+}
