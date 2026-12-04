@@ -19,17 +19,24 @@ Every route, first thing after OPTIONS: switch off -> `404 {"error":"rewind_disa
 
 ```ts
 type RewindSummary = { id: string; scope: 'workspace'|'cliente'; cliente_id: number|null;
-  cliente_nome: string|null; year: number; status: 'draft'|'published';
-  hidden_slides: string[]; generated_at: string; published_at: string|null };
-type RewindDetail = RewindSummary & { snapshot: RewindSnapshot };
+  cliente_nome: string|null; year: number;
+  hidden_slides: string[];          // working copy
+  generated_at: string;
+  published: boolean;               // a published copy exists (published_at not null)
+  published_at: string|null };
+type RewindDetail = RewindSummary & {
+  has_unpublished_changes: boolean; // published, and the working snapshot or hidden slides differ from it
+  hub_link_active: boolean|null;    // client rewind: client has an active Hub link; null for the agency rewind
+  snapshot: RewindSnapshot;         // working copy, role-stripped
+};
 ```
 
 `GET /` lists only the switch year, and only what the caller may see: the workspace row for owner/admin with
 unrestricted client scope; client rows the caller can access.
 
 Errors (body always `{"error": "<code>"}`):
-- 401 `unauthorized`, 403 `forbidden` (not a member, agency rewind for agent/restricted admin, publish without `entregas:editar`)
-- 403 `hub_required` (client rewind on a plan without `feature_hub_portal`, generate and publish)
+- 401 `unauthorized`, 403 `forbidden` (not a member, agency rewind for agent/restricted admin)
+- 403 `hub_required` (publish on a plan without `feature_hub_portal`; generate and review work without it)
 - 404 `not_found` (unknown id, or a row the caller may not see), 404 `rewind_disabled`
 - 400 `invalid_request` (bad scope, cliente_id, hidden_slides with an id not in that scope's slide list), 400 `invalid_scope` (publish/unpublish on a workspace rewind)
 - 409 `rewind_not_open` (before 1 December of the switch year, São Paulo)
@@ -38,15 +45,19 @@ Errors (body always `{"error": "<code>"}`):
 - 500 `internal`
 
 Role stripping in the returned snapshot: `portfolio` only for owner; `team` only for owner/admin. A client snapshot never has either.
-Regenerating a published client rewind keeps it published (and keeps `hidden_slides`).
+
+Two copies per row. Generate and PATCH write the working copy only; `publish` copies the working snapshot and hidden slides
+into the published copy; `unpublish` clears it. The client only ever sees the published copy. Any member with access to the
+client (any role) may generate, hide, publish and unpublish a client rewind (decision 6).
 
 ## `hub-rewind` (Hub, same headers as every hub-* call via `hubHeaders()`)
 
 `GET ${SUPABASE_URL}/functions/v1/hub-rewind?token=<hub token>`
 - switch off: `404 {"error":"rewind_disabled"}`
 - nothing published for this client in the switch year: `200 {"rewind": null}`
-- published: `200 {"rewind": {"id","year","published_at","hidden_slides":[...],"snapshot":RewindSnapshot}}`; the data blocks of
-  hidden slides are removed server-side, and `hidden_slides` is returned too so the player can skip a slide whose block is shared.
+- published: `200 {"rewind": {"id","year","published_at","hidden_slides":[...],"snapshot":RewindSnapshot}}`, all from the published
+  copy; the data blocks of its hidden slides are removed server-side, and `hidden_slides` is returned too so the player can skip a
+  slide whose block is shared.
 - access refusals: the usual `resolveHubAccess` answers (401 login_required etc.).
 
 Hidden slide -> removed block (cliente): posts->posts, followers->followers, views->views, watch->watch, top_post->top_post,

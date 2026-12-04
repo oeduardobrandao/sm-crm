@@ -53,10 +53,10 @@ export function computeWorkspaceSnapshot(input: WorkspaceInput): RewindSnapshot 
     team: teamBlock(counted, input.members, input.tasks, w),
     portfolio: portfolioBlock(input.clientes, w),
     persona: workspacePersona({
-      total: posts?.total ?? 0,
-      byTipo: posts?.by_tipo ?? {},
+      total: posts.total,
+      byTipo: posts.by_tipo,
       approvalMedianMinutes: approvals?.median_minutes ?? null,
-      weekStreak: posts?.longest_week_streak ?? 0,
+      weekStreak: posts.longest_week_streak,
     }),
   };
 }

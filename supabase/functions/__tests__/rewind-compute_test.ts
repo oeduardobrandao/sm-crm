@@ -120,18 +120,18 @@ Deno.test("rewind: initials and titles", () => {
 
 // ---- posts ---------------------------------------------------------------------------------
 
-Deno.test("rewind posts: postado only, date from published_at or scheduled_at, SP year edges", () => {
+Deno.test("rewind posts: postado with published_at in the SP year only, never scheduled_at", () => {
   const rows = [
     post("2026-03-10T15:00:00Z"),
-    post(null, { scheduled_at: "2026-03-11T15:00:00Z" }), // hand-marked, falls back to scheduled_at
-    post(null), // no usable date: excluded
+    post(null, { scheduled_at: "2026-03-11T15:00:00Z" }), // corrupt row (the trigger fills published_at): excluded
+    post(null), // no date: excluded
     post("2026-03-12T15:00:00Z", { status: "aprovado_cliente" }),
     post("2026-01-01T02:00:00Z"), // 31 Dec 2025 23:00 in SP
     post("2027-01-01T02:00:00Z"), // 31 Dec 2026 in SP, but after data_through
     post("2026-12-03T23:00:00Z"), // 3 Dec 20:00 SP, inside
   ];
   const counted = countedPosts(rows, W);
-  assertEquals(counted.map((c) => c.date), ["2026-03-10", "2026-03-11", "2026-12-03"]);
+  assertEquals(counted.map((c) => c.date), ["2026-03-10", "2026-12-03"]);
 });
 
 Deno.test("rewind posts: block totals, by_tipo, busiest month, null months after data_through", () => {
@@ -169,8 +169,11 @@ Deno.test("rewind posts: a post imported from before the client was created move
   assertEquals(subjectStart("2026-09-03T12:00:00Z", counted), "2026-03-02");
 });
 
-Deno.test("rewind posts: no posts is null, never a zero block", () => {
-  assertEquals(postsBlock([], W, null), null);
+Deno.test("rewind posts: always computed; no posts is total 0 (generation refuses it)", () => {
+  const b = postsBlock([], W, null);
+  assertEquals(b.total, 0);
+  assertEquals(b.by_tipo, {});
+  assertEquals(b.longest_week_streak, 0);
 });
 
 // ---- views / top post / best time ----------------------------------------------------------

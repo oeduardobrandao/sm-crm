@@ -58,14 +58,14 @@ export interface CountedPost {
   date: string;
 }
 
-/** Posts published in the year: status 'postado' and COALESCE(published_at, scheduled_at) inside
- * the window. The set_published_at trigger stamps every 'postado' row, so a row with neither date
- * is an anomaly and is left out. */
+/** Posts published in the year: status 'postado' and published_at inside the window. The
+ * workflow_posts_set_published_at trigger (20260601000001) fills published_at whenever a post
+ * becomes 'postado', so a NULL there is a corrupt row: left out, never read from scheduled_at. */
 export function countedPosts(posts: PostRow[], w: Window): CountedPost[] {
   const out: CountedPost[] = [];
   for (const row of posts) {
     if (row.status !== "postado") continue;
-    const date = spDate(row.published_at ?? row.scheduled_at);
+    const date = spDate(row.published_at);
     if (inWindow(date, w.year, w.dataThrough)) out.push({ row, date });
   }
   return out;
@@ -94,8 +94,9 @@ function argmax(values: (number | null)[]): number {
   return Math.max(best, 0);
 }
 
-export function postsBlock(counted: CountedPost[], w: Window, start: string | null): Block<"posts"> | null {
-  if (counted.length === 0) return null;
+/** Always computed (contract: posts is never null). Under MIN_POSTS the generation refuses with
+ * not_enough_data and stores nothing, so an empty block never reaches a viewer. */
+export function postsBlock(counted: CountedPost[], w: Window, start: string | null): RewindSnapshot["posts"] {
   const since = sinceOf(w.year, start);
   const months = new Array(12).fill(0);
   const byTipo: Partial<Record<PostTipo, number>> = {};

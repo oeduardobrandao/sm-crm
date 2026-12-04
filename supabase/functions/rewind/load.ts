@@ -69,7 +69,7 @@ async function loadPosts(db: Db, s: Subject, w: LoadWindow): Promise<PostRow[]> 
       .select("id, tipo, status, published_at, scheduled_at, cliente_id, responsavel_id")
       .eq("conta_id", s.contaId)
       .eq("status", "postado")
-      .or(`published_at.gte.${from},scheduled_at.gte.${from}`);
+      .gte("published_at", from);
     if (s.clienteId != null) q = q.eq("cliente_id", s.clienteId);
     return q.order("id", { ascending: true });
   });
@@ -222,16 +222,21 @@ async function loadStatusEvents(db: Db, s: Subject, w: LoadWindow): Promise<Stat
   }));
 }
 
-/** Same definition as get_workflow_analytics' horizonte (workspace-wide, no window). */
-async function loadHorizons(db: Db, contaId: string): Promise<Horizons> {
+/** Earliest event of the subject, no window (the same source as get_workflow_analytics'
+ * horizonte, which reads get_my_conta_id() and so returns nothing for the service role). */
+async function loadHorizons(db: Db, s: Subject): Promise<Horizons> {
+  let evQ = db.from("post_status_events")
+    .select("created_at" + (s.clienteId != null ? ", workflow_posts!inner(cliente_id)" : ""))
+    .eq("conta_id", s.contaId);
+  if (s.clienteId != null) evQ = evQ.eq("workflow_posts.cliente_id", s.clienteId);
   const ev = await single<{ created_at: string }>(
-    db.from("post_status_events").select("created_at").eq("conta_id", contaId)
-      .order("created_at", { ascending: true }).limit(1).maybeSingle(),
+    evQ.order("created_at", { ascending: true }).limit(1).maybeSingle(),
   );
+  let apQ = db.from("post_approvals").select("created_at, workflow_posts!inner(conta_id, cliente_id)")
+    .eq("workflow_posts.conta_id", s.contaId);
+  if (s.clienteId != null) apQ = apQ.eq("workflow_posts.cliente_id", s.clienteId);
   const ap = await single<{ created_at: string }>(
-    db.from("post_approvals").select("created_at, workflow_posts!inner(conta_id)")
-      .eq("workflow_posts.conta_id", contaId)
-      .order("created_at", { ascending: true }).limit(1).maybeSingle(),
+    apQ.order("created_at", { ascending: true }).limit(1).maybeSingle(),
   );
   return { postEventsSince: ev?.created_at ?? null, approvalsSince: ap?.created_at ?? null };
 }
@@ -244,7 +249,7 @@ async function loadCommon(db: Db, s: Subject, w: LoadWindow, subjectCreatedAt: s
     loadYoutube(db, s, w),
     loadApprovals(db, s, w),
     loadStatusEvents(db, s, w),
-    loadHorizons(db, s.contaId),
+    loadHorizons(db, s),
   ]);
   return {
     year: w.year,

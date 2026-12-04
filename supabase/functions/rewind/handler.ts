@@ -5,12 +5,17 @@
 // from that row, never from profiles). Every route answers 404 rewind_disabled while
 // platform_settings.rewind_enabled is off.
 //
+// Two copies per row: the working copy (data_snapshot, hidden_slides) that generate and PATCH
+// write, and the published copy (published_snapshot, published_hidden_slides, published_at) that
+// only publish writes and unpublish clears. The client (hub-rewind) only ever sees the published
+// copy, so regenerating or hiding screens changes nothing for the client until the next publish.
+//
 // Access:
 // - agency rewind (scope 'workspace'): owner or admin with an unrestricted client scope;
 //   `portfolio` is stripped for admins (stripForViewer).
-// - client rewind: any member with access to the client generates and reviews it; publish and
-//   unpublish also need entregas:editar (the permission behind "Enviar ao cliente"); generate and
-//   publish need the Hub (feature_hub_portal).
+// - client rewind: any member with access to the client (any role) generates, hides screens,
+//   publishes and unpublishes (spec decision 6). Publishing needs the Hub (feature_hub_portal);
+//   generating and reviewing do not (decision 3).
 // A row the caller may not see answers exactly like a missing one.
 
 import { createJsonResponder } from "../_shared/http.ts";
@@ -42,7 +47,6 @@ export interface RewindHandlerDeps {
   loadClienteInput: (db: Db, contaId: string, clienteId: number, w: LoadWindow) => Promise<ClienteInput>;
   loadWorkspaceInput: (db: Db, contaId: string, w: LoadWindow) => Promise<WorkspaceInput>;
   rateLimit: (db: Db, key: string, max: number, windowSeconds: number) => Promise<boolean>;
-  hasPermission: (db: Db, userId: string, workspaceId: string, module: string, action: "ver" | "editar") => Promise<boolean>;
   planFeature: (db: Db, workspaceId: string, feature: string) => Promise<boolean>;
   loadClientScope?: ClientScopeLoader;
 }
@@ -53,15 +57,18 @@ interface RewindRow {
   scope: RewindScope;
   cliente_id: number | null;
   year: number;
-  status: "draft" | "published";
   data_snapshot: RewindSnapshot;
   hidden_slides: string[] | null;
   generated_at: string;
+  published_snapshot: RewindSnapshot | null;
+  published_hidden_slides: string[] | null;
   published_at: string | null;
 }
+type SummaryRow = Pick<RewindRow, "id" | "conta_id" | "scope" | "cliente_id" | "year" | "hidden_slides" | "generated_at" | "published_at">;
 
-const ROW_COLUMNS = "id, conta_id, scope, cliente_id, year, status, data_snapshot, hidden_slides, generated_at, published_at";
-const SUMMARY_COLUMNS = "id, conta_id, scope, cliente_id, year, status, hidden_slides, generated_at, published_at";
+const ROW_COLUMNS =
+  "id, conta_id, scope, cliente_id, year, data_snapshot, hidden_slides, generated_at, published_snapshot, published_hidden_slides, published_at";
+const SUMMARY_COLUMNS = "id, conta_id, scope, cliente_id, year, hidden_slides, generated_at, published_at";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GENERATE_LIMIT = 20;
 const GENERATE_WINDOW_S = 600;
@@ -91,6 +98,24 @@ async function readSwitch(db: Db): Promise<number | null> {
 
 function asRole(role: unknown): ViewerRole {
   return role === "owner" || role === "admin" ? role : "agent";
+}
+
+/** JSON with object keys sorted, so two equal snapshots compare equal whatever the key order. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/** A published copy exists and the working copy (snapshot or hidden slides) has moved on. */
+export function hasUnpublishedChanges(r: Pick<RewindRow, "data_snapshot" | "hidden_slides" | "published_snapshot" | "published_hidden_slides" | "published_at">): boolean {
+  if (r.published_at == null) return false;
+  const hidden = (x: string[] | null) => canonical([...(x ?? [])].sort());
+  return canonical(r.data_snapshot) !== canonical(r.published_snapshot) ||
+    hidden(r.hidden_slides) !== hidden(r.published_hidden_slides);
 }
 
 function positiveInt(v: unknown): number | null {
@@ -134,15 +159,15 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
       const canSee = (r: { scope: RewindScope; cliente_id: number | null }) =>
         r.scope === "workspace" ? canAgency : hasClientAccess(scope, r.cliente_id, false);
 
-      const summary = (r: Omit<RewindRow, "data_snapshot">, clienteNome: string | null) => ({
+      const summary = (r: SummaryRow, clienteNome: string | null) => ({
         id: r.id,
         scope: r.scope,
         cliente_id: r.cliente_id,
         cliente_nome: clienteNome,
         year: r.year,
-        status: r.status,
         hidden_slides: r.hidden_slides ?? [],
         generated_at: r.generated_at,
+        published: r.published_at != null,
         published_at: r.published_at,
       });
       const clienteName = async (id: number | null): Promise<string | null> => {
@@ -150,8 +175,19 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
         const { data } = await db.from("clientes").select("nome").eq("id", id).eq("conta_id", contaId).maybeSingle();
         return (data?.nome as string | undefined) ?? null;
       };
+      /** Client rewind only: whether the client has an active Hub link (the review screen warns
+       * when it does not, spec decision 3). Null for the agency rewind. */
+      const hubLinkActive = async (r: RewindRow): Promise<boolean | null> => {
+        if (r.scope !== "cliente") return null;
+        const { data, error } = await db.from("client_hub_tokens").select("cliente_id")
+          .eq("conta_id", contaId).eq("cliente_id", r.cliente_id).eq("is_active", true).limit(1);
+        if (error) throw new Error(`hub link read failed: ${error.message}`);
+        return Array.isArray(data) && data.length > 0;
+      };
       const detail = async (r: RewindRow) => ({
         ...summary(r, await clienteName(r.cliente_id)),
+        has_unpublished_changes: hasUnpublishedChanges(r),
+        hub_link_active: await hubLinkActive(r),
         snapshot: stripForViewer(r.data_snapshot, role),
       });
 
@@ -181,7 +217,7 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
         const { data, error } = await db.from("rewinds").select(SUMMARY_COLUMNS).eq("conta_id", contaId)
           .eq("year", year).order("generated_at", { ascending: false });
         if (error) throw new Error(`rewind list failed: ${error.message}`);
-        const rows = ((data ?? []) as Omit<RewindRow, "data_snapshot">[]).filter(canSee);
+        const rows = ((data ?? []) as SummaryRow[]).filter(canSee);
         const ids = [...new Set(rows.map((r) => r.cliente_id).filter((v): v is number => v != null))];
         const names = new Map<number, string>();
         if (ids.length > 0) {
@@ -209,7 +245,6 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
           const { data: cli } = await db.from("clientes").select("id").eq("id", clienteId).eq("conta_id", contaId)
             .maybeSingle();
           if (!cli || !hasClientAccess(scope, clienteId, false)) return fail(404, "not_found");
-          if (!(await deps.planFeature(db, contaId, "feature_hub_portal"))) return fail(403, "hub_required");
         } else {
           return fail(400, "invalid_request");
         }
@@ -225,7 +260,7 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
         const snapshot = clienteId != null
           ? computeClienteSnapshot(await deps.loadClienteInput(db, contaId, clienteId, w))
           : computeWorkspaceSnapshot(await deps.loadWorkspaceInput(db, contaId, w));
-        if (!snapshot.posts || snapshot.posts.total < MIN_POSTS) return fail(422, "not_enough_data");
+        if (snapshot.posts.total < MIN_POSTS) return fail(422, "not_enough_data");
 
         const { data: row, error } = await db.rpc("rewind_upsert", {
           p_conta: contaId,
@@ -264,17 +299,23 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
         if (req.method === "POST" && seg.length === 2 && (seg[1] === "publish" || seg[1] === "unpublish")) {
           const row = await loadRow(id);
           if (row.scope !== "cliente") return fail(400, "invalid_scope");
-          if (!(await deps.hasPermission(db, user.id, contaId, "entregas", "editar"))) return fail(403, "forbidden");
           const publish = seg[1] === "publish";
           if (publish && !(await deps.planFeature(db, contaId, "feature_hub_portal"))) return fail(403, "hub_required");
           const now = deps.now().toISOString();
+          // Publish copies the working copy the caller reviewed; unpublish clears the published copy.
           const patch = publish
-            ? { status: "published", published_at: row.published_at ?? now, updated_at: now }
-            : { status: "draft", published_at: null, updated_at: now };
+            ? {
+              published_snapshot: row.data_snapshot,
+              published_hidden_slides: row.hidden_slides ?? [],
+              published_at: now,
+              published_by: user.id,
+              updated_at: now,
+            }
+            : { published_snapshot: null, published_hidden_slides: null, published_at: null, published_by: null, updated_at: now };
           const { data, error } = await db.from("rewinds").update(patch).eq("id", row.id).eq("conta_id", contaId)
             .select(ROW_COLUMNS).maybeSingle();
           if (error || !data) throw new Error(`rewind ${seg[1]} failed: ${error?.message ?? "no row"}`);
-          if (row.status !== (data as RewindRow).status) {
+          if (publish || row.published_at != null) {
             await insertAuditLog(db, {
               conta_id: contaId,
               actor_user_id: user.id,

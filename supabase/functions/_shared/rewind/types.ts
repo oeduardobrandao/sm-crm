@@ -23,14 +23,14 @@ export interface RewindSnapshot {
     brand_color?: string | null; // workspaces.brand_color, hex
     logo_url?: string | null;
   };
-  posts?: {
+  posts: {                               // always present; total < 12 never produces a rewind
     total: number;
     by_month: (number | null)[];
     busiest_month: number;                 // 0-11
     by_tipo: Partial<Record<PostTipo, number>>;
     longest_week_streak: number;           // consecutive ISO weeks with >=1 post
     since?: string;
-  } | null;
+  };
   views?: { total: number; best_post_views?: number; avg_per_post?: number } | null;
   followers?: {
     start: number; end: number; gained: number; pct: number; // pct can be negative

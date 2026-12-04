@@ -63,9 +63,9 @@ Deno.test("hub-rewind: nothing published answers rewind null", async () => {
   assertEquals(await res.json(), { rewind: null });
 });
 
-Deno.test("hub-rewind: published rewind without the data of hidden slides; query pinned to the token's client", async () => {
+Deno.test("hub-rewind: the published copy without the data of its hidden slides; query pinned to the token's client", async () => {
   const { db, handler } = setup({
-    row: { id: "r1", year: 2026, published_at: "2026-12-10T12:00:00Z", hidden_slides: ["top_post"], data_snapshot: snapshot },
+    row: { id: "r1", year: 2026, published_at: "2026-12-10T12:00:00Z", published_hidden_slides: ["top_post"], published_snapshot: snapshot },
   });
   const res = await handler(get());
   assertEquals(res.status, 200);
@@ -75,13 +75,16 @@ Deno.test("hub-rewind: published rewind without the data of hidden slides; query
   assert(b.rewind.snapshot.posts && b.rewind.snapshot.followers);
   const q = db.calls.find((c) => c.table === "rewinds")!;
   const eqs = Object.fromEntries(q.modifiers.filter((m) => m.method === "eq").map((m) => m.args));
-  assertEquals(eqs, { conta_id: "conta-1", cliente_id: 14, scope: "cliente", year: 2026, status: "published" });
+  assertEquals(eqs, { conta_id: "conta-1", cliente_id: 14, scope: "cliente", year: 2026 });
+  assert(q.modifiers.some((m) => m.method === "not" && m.args[0] === "published_at" && m.args[1] === "is"));
+  const cols = String(q.selectArgs[0][0]);
+  assert(cols.includes("published_snapshot") && !/(^|[ ,])data_snapshot/.test(cols), "never reads the working copy");
 });
 
 Deno.test("hub-rewind: staff can view (GET)", async () => {
   const { handler } = setup({
     staff: true,
-    row: { id: "r1", year: 2026, published_at: "2026-12-10T12:00:00Z", hidden_slides: [], data_snapshot: snapshot },
+    row: { id: "r1", year: 2026, published_at: "2026-12-10T12:00:00Z", published_hidden_slides: [], published_snapshot: snapshot },
   });
   const res = await handler(get());
   assertEquals(res.status, 200);
@@ -90,7 +93,7 @@ Deno.test("hub-rewind: staff can view (GET)", async () => {
 
 Deno.test("hub-rewind: a stored non-client snapshot is never served", async () => {
   const { handler } = setup({
-    row: { id: "r1", year: 2026, published_at: "x", hidden_slides: [], data_snapshot: { ...snapshot, scope: "workspace" } },
+    row: { id: "r1", year: 2026, published_at: "x", published_hidden_slides: [], published_snapshot: { ...snapshot, scope: "workspace" } },
   });
   assertEquals(await (await handler(get())).json(), { rewind: null });
 });

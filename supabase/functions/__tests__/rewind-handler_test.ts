@@ -73,10 +73,11 @@ const workspaceRow = (over: Record<string, unknown> = {}) => ({
   scope: "workspace",
   cliente_id: null,
   year: 2026,
-  status: "draft",
   data_snapshot: workspaceSnapshot,
   hidden_slides: [],
   generated_at: "2026-12-04T12:00:00Z",
+  published_snapshot: null,
+  published_hidden_slides: null,
   published_at: null,
   ...over,
 });
@@ -93,7 +94,6 @@ interface Setup {
   switchOn?: boolean;
   noAuth?: boolean;
   member?: boolean;
-  perm?: boolean;
   hub?: boolean;
   now?: Date;
   inputs?: { cliente?: ClienteInput; workspace?: WorkspaceInput };
@@ -119,7 +119,6 @@ function setup(s: Setup = {}) {
       return Promise.resolve(s.inputs?.workspace ?? workspaceInput());
     },
     rateLimit: () => Promise.resolve(true),
-    hasPermission: () => Promise.resolve(s.perm ?? true),
     planFeature: () => Promise.resolve(s.hub ?? true),
     loadClientScope: () => Promise.resolve(s.scope ?? allClientsScope()),
   };
@@ -252,7 +251,7 @@ Deno.test("rewind generate: agents and restricted admins cannot generate the age
   }
 });
 
-Deno.test("rewind generate: client rewind needs client access and the Hub", async () => {
+Deno.test("rewind generate: client rewind needs client access, not the Hub (decision 3)", async () => {
   const outside = setup({ role: "agent", scope: restricted([6]) });
   outside.db.queue("clientes", "select", { data: { id: 5 }, error: null });
   assertEquals((await outside.handler(req("POST", "/generate", { scope: "cliente", cliente_id: 5 }))).status, 404);
@@ -263,9 +262,10 @@ Deno.test("rewind generate: client rewind needs client access and the Hub", asyn
 
   const noHub = setup({ hub: false });
   noHub.db.queue("clientes", "select", { data: { id: 5 }, error: null });
+  noHub.db.queueRpc("rewind_upsert", { data: clienteRow(), error: null });
   const r = await noHub.handler(req("POST", "/generate", { scope: "cliente", cliente_id: 5 }));
-  assertEquals(r.status, 403);
-  assertEquals(await body(r), { error: "hub_required" });
+  assertEquals(r.status, 200, "a workspace without the Hub can still generate and review");
+  assertEquals((await body(r)).rewind.hub_link_active, false);
 
   const ok = setup({ role: "agent", scope: restricted([5]) });
   ok.db.queue("clientes", "select", { data: { id: 5 }, error: null });
@@ -311,7 +311,6 @@ Deno.test("rewind generate: a loader failure is a generic 500", async () => {
     loadClienteInput: () => Promise.reject(new Error("boom: secret detail")),
     loadWorkspaceInput: () => Promise.reject(new Error("boom: secret detail")),
     rateLimit: () => Promise.resolve(true),
-    hasPermission: () => Promise.resolve(true),
     planFeature: () => Promise.resolve(true),
     loadClientScope: () => Promise.resolve(allClientsScope()),
   })(req("POST", "/generate", { scope: "workspace" }));
@@ -335,39 +334,87 @@ Deno.test("rewind patch: hidden_slides validated against the scope's slide ids",
   assertEquals((upd.payload as { hidden_slides: string[] }).hidden_slides, ["top_post"]);
 });
 
-Deno.test("rewind publish: client scope only, needs entregas:editar and the Hub", async () => {
+Deno.test("rewind publish: client scope only, any member with client access, needs the Hub", async () => {
   const ws = setup();
   ws.db.queue("rewinds", "select", { data: workspaceRow(), error: null });
   const r1 = await ws.handler(req("POST", `/${RID}/publish`));
   assertEquals(r1.status, 400);
   assertEquals(await body(r1), { error: "invalid_scope" });
 
-  const noPerm = setup({ perm: false });
-  noPerm.db.queue("rewinds", "select", { data: clienteRow(), error: null });
-  assertEquals((await noPerm.handler(req("POST", `/${RID}/publish`))).status, 403);
-
   const noHub = setup({ hub: false });
   noHub.db.queue("rewinds", "select", { data: clienteRow(), error: null });
-  assertEquals((await noHub.handler(req("POST", `/${RID}/publish`))).status, 403);
+  const r2 = await noHub.handler(req("POST", `/${RID}/publish`));
+  assertEquals(r2.status, 403);
+  assertEquals(await body(r2), { error: "hub_required" });
 
-  const ok = setup();
-  ok.db.queue("rewinds", "select", { data: clienteRow(), error: null });
-  ok.db.queue("rewinds", "update", { data: clienteRow({ status: "published", published_at: DEC_4.toISOString() }), error: null });
+  // an agent restricted to this client publishes: no separate publish permission (decision 6)
+  const ok = setup({ role: "agent", scope: restricted([5]) });
+  const working = clienteRow({ hidden_slides: ["gbp"] });
+  ok.db.queue("rewinds", "select", { data: working, error: null });
+  ok.db.queue("rewinds", "update", {
+    data: clienteRow({
+      hidden_slides: ["gbp"],
+      published_snapshot: working.data_snapshot,
+      published_hidden_slides: ["gbp"],
+      published_at: DEC_4.toISOString(),
+    }),
+    error: null,
+  });
   const r = await ok.handler(req("POST", `/${RID}/publish`));
   assertEquals(r.status, 200);
-  assertEquals((await body(r)).rewind.status, "published");
+  const b = (await body(r)).rewind;
+  assertEquals(b.published, true);
+  assertEquals(b.has_unpublished_changes, false);
   const upd = ok.db.calls.find((c) => c.table === "rewinds" && c.operation === "update")!;
-  assertEquals((upd.payload as { status: string }).status, "published");
+  assertEquals(upd.payload, {
+    published_snapshot: working.data_snapshot,
+    published_hidden_slides: ["gbp"],
+    published_at: DEC_4.toISOString(),
+    published_by: USER,
+    updated_at: DEC_4.toISOString(),
+  });
   assert(ok.db.calls.some((c) => c.table === "audit_log" && c.operation === "insert"));
 });
 
-Deno.test("rewind unpublish: clears published_at; outside the scope is not found", async () => {
+Deno.test("rewind read: has_unpublished_changes when the working copy moved after publishing", async () => {
+  const published = clienteRow({
+    published_snapshot: { ...clienteRow().data_snapshot, posts: { total: 18 } },
+    published_hidden_slides: [],
+    published_at: "2026-12-04T00:00:00Z",
+  });
+  const { db, handler } = setup();
+  db.queue("rewinds", "select", { data: published, error: null });
+  db.queue("client_hub_tokens", "select", { data: [{ cliente_id: 5 }], error: null });
+  const b = (await body(await handler(req("GET", `/${RID}`)))).rewind;
+  assertEquals(b.published, true);
+  assertEquals(b.has_unpublished_changes, true);
+  assertEquals(b.hub_link_active, true);
+  assertEquals(b.snapshot.posts.total, 20, "the review screen reads the working copy");
+
+  const hiddenOnly = setup();
+  hiddenOnly.db.queue("rewinds", "select", {
+    data: clienteRow({ hidden_slides: ["top_post"], published_snapshot: clienteRow().data_snapshot, published_hidden_slides: [], published_at: "x" }),
+    error: null,
+  });
+  assertEquals((await body(await hiddenOnly.handler(req("GET", `/${RID}`)))).rewind.has_unpublished_changes, true);
+});
+
+Deno.test("rewind unpublish: clears the published copy; outside the scope is not found", async () => {
   const ok = setup();
-  ok.db.queue("rewinds", "select", { data: clienteRow({ status: "published", published_at: "2026-12-04T00:00:00Z" }), error: null });
+  ok.db.queue("rewinds", "select", {
+    data: clienteRow({ published_snapshot: clienteRow().data_snapshot, published_hidden_slides: [], published_at: "2026-12-04T00:00:00Z" }),
+    error: null,
+  });
   ok.db.queue("rewinds", "update", { data: clienteRow(), error: null });
   assertEquals((await ok.handler(req("POST", `/${RID}/unpublish`))).status, 200);
   const upd = ok.db.calls.find((c) => c.table === "rewinds" && c.operation === "update")!;
-  assertEquals(upd.payload, { status: "draft", published_at: null, updated_at: DEC_4.toISOString() });
+  assertEquals(upd.payload, {
+    published_snapshot: null,
+    published_hidden_slides: null,
+    published_at: null,
+    published_by: null,
+    updated_at: DEC_4.toISOString(),
+  });
 
   const outside = setup({ role: "agent", scope: restricted([6]) });
   outside.db.queue("rewinds", "select", { data: clienteRow(), error: null });

@@ -4,8 +4,8 @@
 -- Suite for Mesaas Rewind (20261219000001_rewind.sql): `rewinds` is service-role only
 -- (RLS on, no policies, REVOKE ALL from PUBLIC/anon/authenticated), `rewind_upsert` is
 -- EXECUTE service_role only, one row per (conta, scope, cliente, year) with NULL cliente
--- treated as equal, a published row keeps its status on regenerate, the row cascades on
--- client delete, and the kill switch is seeded off.
+-- treated as equal, regenerate writes only the working copy (never the published copy), the
+-- row cascades on client delete, and the kill switch is seeded off.
 -- Spec: docs/superpowers/specs/2026-12-04-rewind-design.md (PR A).
 --
 -- `rewinds` is excluded from the parity helper: its REVOKE is under test.
@@ -43,7 +43,7 @@ end $$;
 rollback;
 
 -- =====================================================================
--- shape constraints, uniqueness, upsert, cascade
+-- shape constraints, uniqueness, working vs published copy, cascade
 -- =====================================================================
 begin;
 do $$
@@ -62,8 +62,8 @@ begin
   v_row := rewind_upsert(v_ws, 'workspace', null, 2026, '{"v":1,"n":1}'::jsonb, null);
   v_row2 := rewind_upsert(v_ws, 'workspace', null, 2026, '{"v":1,"n":2}'::jsonb, null);
   assert v_row.id = v_row2.id, 'workspace rewind should upsert into one row';
-  assert v_row2.status = 'draft', 'a new rewind starts as draft';
-  assert (v_row2.data_snapshot ->> 'n') = '2', 'upsert should replace the snapshot';
+  assert v_row2.published_at is null and v_row2.published_snapshot is null, 'a new rewind is unpublished';
+  assert (v_row2.data_snapshot ->> 'n') = '2', 'upsert should replace the working snapshot';
   assert (select count(*) from rewinds where conta_id = v_ws and scope = 'workspace') = 1,
     'exactly one workspace rewind per year';
 
@@ -92,7 +92,8 @@ begin
   -- workspace rewind can never be published
   v_failed := false;
   begin
-    update rewinds set status = 'published', published_at = now() where id = v_row.id;
+    update rewinds set published_snapshot = data_snapshot, published_hidden_slides = '{}', published_at = now()
+      where id = v_row.id;
   exception when check_violation then v_failed := true;
   end;
   assert v_failed, 'a workspace rewind should never be published';
@@ -105,24 +106,25 @@ begin
   end;
   assert v_failed, 'a cliente from another workspace should violate the composite FK';
 
-  -- published client rewind keeps its status and hidden slides on regenerate
+  -- the published copy is whole or absent
   v_row := rewind_upsert(v_ws, 'cliente', v_cli, 2026, '{"v":1,"n":1}'::jsonb, null);
-  update rewinds set status = 'published', published_at = now(), hidden_slides = array['top_post']
-    where id = v_row.id;
-  v_row2 := rewind_upsert(v_ws, 'cliente', v_cli, 2026, '{"v":1,"n":3}'::jsonb, null);
-  assert v_row2.id = v_row.id, 'client rewind should upsert into one row';
-  assert v_row2.status = 'published', 'regenerate should keep published';
-  assert v_row2.published_at is not null, 'regenerate should keep published_at';
-  assert v_row2.hidden_slides = array['top_post'], 'regenerate should keep hidden_slides';
-  assert (v_row2.data_snapshot ->> 'n') = '3', 'regenerate should take the new snapshot';
-
-  -- published_at pairs with status
   v_failed := false;
   begin
-    update rewinds set status = 'draft' where id = v_row.id;
+    update rewinds set published_at = now() where id = v_row.id;
   exception when check_violation then v_failed := true;
   end;
-  assert v_failed, 'draft with published_at should fail';
+  assert v_failed, 'published_at without a published snapshot should fail';
+
+  -- regenerate never touches the published copy
+  update rewinds set hidden_slides = array['gbp'], published_snapshot = data_snapshot,
+    published_hidden_slides = array['top_post'], published_at = now() where id = v_row.id;
+  v_row2 := rewind_upsert(v_ws, 'cliente', v_cli, 2026, '{"v":1,"n":3}'::jsonb, null);
+  assert v_row2.id = v_row.id, 'client rewind should upsert into one row';
+  assert (v_row2.data_snapshot ->> 'n') = '3', 'regenerate should take the new working snapshot';
+  assert v_row2.hidden_slides = array['gbp'], 'regenerate should keep the working hidden_slides';
+  assert (v_row2.published_snapshot ->> 'n') = '1', 'regenerate should leave the published snapshot alone';
+  assert v_row2.published_hidden_slides = array['top_post'], 'regenerate should leave the published hidden slides alone';
+  assert v_row2.published_at is not null, 'regenerate should keep published_at';
 
   -- cascade on client delete
   delete from clientes where id = v_cli;

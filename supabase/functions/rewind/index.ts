@@ -1,7 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildCorsHeaders } from "../_shared/cors.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
-import { hasPermissionFor } from "../_shared/permissions.ts";
 import { effectivePlanFeature } from "../_shared/entitlements-rpc.ts";
 import { createRewindHandler } from "./handler.ts";
 import { loadClienteInput, loadWorkspaceInput } from "./load.ts";
@@ -18,7 +17,6 @@ Deno.serve(createRewindHandler({
   loadWorkspaceInput,
   // deno-lint-ignore no-explicit-any
   rateLimit: (db, key, max, win) => checkRateLimit(db as any, key, max, win),
-  hasPermission: (db, userId, ws, module, action) => hasPermissionFor(db, userId, ws, module, action),
   planFeature: async (db, ws, feature) => {
     try {
       // deno-lint-ignore no-explicit-any

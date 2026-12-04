@@ -22,6 +22,10 @@
 - Every `rewind` route answers `404 {"error":"rewind_disabled"}` while `platform_settings.rewind_enabled.enabled` is not `true` (read error = off).
 - CORS through `buildCorsHeaders`; generic error bodies; deploy flag `--no-verify-jwt` for both functions.
 
+## Revision after the spec review (commit 46ca4f4d1)
+
+Supersedes the matching lines below: no `status` column (working copy + published copy; publish copies, unpublish clears, generate never touches the published copy, `hub-rewind` serves only the published copy); "published in the year" = `published_at` in the year, no `scheduled_at` fallback; any member with client access generates, hides, publishes and unpublishes (no `entregas:editar`); publishing needs `feature_hub_portal`, generating does not; `posts` is always present; the approvals `since` is the earliest event of the workspace or client.
+
 ## Decisions taken here (source-checked)
 
 - **Published in the year:** `workflow_posts.status = 'postado'` and `COALESCE(published_at, scheduled_at)` inside the SP year and `<= data_through`. The trigger `workflow_posts_set_published_at` (20260601000001) stamps `now()` when a row becomes `postado` without a date, and 20260601000000 backfilled older rows with `COALESCE(scheduled_at, updated_at)`, so a NULL date is now an anomaly; such rows are excluded. A hand-marked post carries the moment it was marked, not the real publish time (known, accepted).

@@ -1,6 +1,6 @@
 // Mesaas Rewind, Hub side (spec docs/superpowers/specs/2026-12-04-rewind-design.md, PR A).
-// GET only: the published client rewind of the token's client for the switch year, with the data
-// of hidden slides removed server-side. Staff ("Ver como cliente") can view: GET is read only.
+// GET only: the published copy of the token's client rewind for the switch year, with the data of
+// its hidden slides removed server-side. The working copy is never served. Staff ("Ver como cliente") can view: GET is read only.
 
 import { createJsonResponder } from "../_shared/http.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
@@ -54,19 +54,20 @@ export function createHubRewindHandler(deps: HubRewindHandlerDeps) {
       const year = await switchYear(db);
       if (year == null) return json({ error: "rewind_disabled" }, 404);
 
+      // Only the published copy: the working copy (regenerated, screens toggled) is the agency's draft.
       const { data, error } = await db.from("rewinds")
-        .select("id, year, published_at, hidden_slides, data_snapshot")
+        .select("id, year, published_at, published_hidden_slides, published_snapshot")
         .eq("conta_id", hubToken.conta_id)
         .eq("cliente_id", hubToken.cliente_id)
         .eq("scope", "cliente")
         .eq("year", year)
-        .eq("status", "published")
+        .not("published_at", "is", null)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      if (!data) return json({ rewind: null });
+      if (!data || !data.published_snapshot) return json({ rewind: null });
 
-      const hidden = (data.hidden_slides ?? []) as string[];
-      const snapshot = data.data_snapshot as RewindSnapshot;
+      const hidden = (data.published_hidden_slides ?? []) as string[];
+      const snapshot = data.published_snapshot as RewindSnapshot;
       // Never trust a stored row to be client-safe: only a client snapshot is ever served.
       if (snapshot?.scope !== "cliente") return json({ rewind: null });
       return json({

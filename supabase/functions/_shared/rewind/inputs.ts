@@ -101,11 +101,12 @@ export interface ClienteRow {
   created_at: string | null;
 }
 
-/** Data horizons (ISO instants), workspace-wide like get_workflow_analytics.horizonte. */
+/** Data horizons (ISO instants) of the subject: the workspace, or the client for a client rewind. */
 export interface Horizons {
-  /** min(post_status_events.created_at) of the workspace: get_workflow_analytics' post_events_since. */
+  /** Earliest post_status_events.created_at of the subject (same source as
+   * get_workflow_analytics' horizonte.post_events_since, which the service role cannot call). */
   postEventsSince: string | null;
-  /** min(post_approvals.created_at) over the workspace's posts. */
+  /** Earliest post_approvals.created_at over the subject's posts. */
   approvalsSince: string | null;
 }
 

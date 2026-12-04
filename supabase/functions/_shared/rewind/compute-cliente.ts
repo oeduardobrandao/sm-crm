@@ -59,8 +59,8 @@ export function computeClienteSnapshot(input: ClienteInput): RewindSnapshot {
       comments: engagement?.comments ?? 0,
       saves: engagement?.saves ?? 0,
       shares: engagement?.shares ?? 0,
-      weekStreak: posts?.longest_week_streak ?? 0,
-      topTipo: posts ? topTipo(posts.by_tipo) : null,
+      weekStreak: posts.longest_week_streak,
+      topTipo: topTipo(posts.by_tipo),
     }),
   };
 }
