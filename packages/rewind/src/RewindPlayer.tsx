@@ -24,6 +24,7 @@ import { renderShareCard, shareFilename } from './shareCard';
 import { SlideView } from './SlideView';
 import { buildHeader, buildSlides, type RewindViewer, type SummarySlide } from './slides';
 import { ART_LAYOUTS, HOLO, resolveThemes } from './theme';
+import { HOLD_MS, STORY_MS } from './constants';
 import type { RewindSnapshot } from './types';
 
 /** What the person chose on the last screen's share sheet. */
@@ -114,11 +115,90 @@ function CloseIcon() {
   );
 }
 
+function PauseIcon({ paused }: { paused: boolean }) {
+  return paused ? (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" />
+    </svg>
+  ) : (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <rect x="6" y="4" width="4.2" height="16" rx="1.2" />
+      <rect x="13.8" y="4" width="4.2" height="16" rx="1.2" />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <circle cx="5" cy="12" r="2.1" />
+      <circle cx="12" cy="12" r="2.1" />
+      <circle cx="19" cy="12" r="2.1" />
+    </svg>
+  );
+}
+
+/**
+ * The story clock: calls `onDone` after `ms` of running time. Pausing banks what is left, and a
+ * new `resetKey` (another screen) starts the count again. One clock in JS: the progress bar's
+ * fill is only its picture (reduced motion turns every CSS animation off).
+ */
+function useStoryClock(run: boolean, resetKey: unknown, ms: number, onDone: () => void) {
+  const remaining = useRef(ms);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    remaining.current = ms;
+  }, [resetKey, ms]);
+  useEffect(() => {
+    if (!run) return;
+    const start = Date.now();
+    const t = setTimeout(
+      () => {
+        remaining.current = ms;
+        done.current();
+      },
+      Math.max(0, remaining.current),
+    );
+    return () => {
+      clearTimeout(t);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - start));
+    };
+  }, [run, resetKey, ms]);
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return reduced;
+}
+
+function useDocumentHidden(): boolean {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const on = () => setHidden(document.visibilityState === 'hidden');
+    on();
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return hidden;
+}
+
 type ShareState =
-  | { status: 'idle' }
-  | { status: 'preparing' }
-  | { status: 'ready'; file: RewindShareFile }
-  | { status: 'error' };
+  | { status: 'idle'; key: string }
+  | { status: 'preparing'; key: string }
+  | { status: 'ready'; key: string; file: RewindShareFile }
+  | { status: 'error'; key: string };
+
+/** Share images kept in memory (a few MB each). */
+const SHARE_CACHE_MAX = 3;
 
 export function RewindPlayer(props: RewindPlayerProps) {
   const [mounted, setMounted] = useState(false);
@@ -228,6 +308,51 @@ function PlayerBody({
   const next = useCallback(() => setIndex((k) => Math.min(Math.min(k, n - 1) + 1, n - 1)), [n]);
   const prev = useCallback(() => setIndex((k) => Math.max(Math.min(k, n - 1) - 1, 0)), [n]);
 
+  // Auto-advance, as in Instagram stories: full screen only (the review screen picks screens by
+  // hand), never past the last screen, and off under reduced motion (tap through as before).
+  // Paused while held, while the share sheet is open, while the tab is hidden, or by the button.
+  const reducedMotion = usePrefersReducedMotion();
+  const hidden = useDocumentHidden();
+  const [held, setHeld] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const autoplay = !inline && !reducedMotion && i < n - 1;
+  const paused = held || sheetOpen || hidden || userPaused;
+  useStoryClock(autoplay && !paused, i, STORY_MS, next);
+
+  // Hold to pause: a press on the tap zones pauses until it ends anywhere; a long one is not a tap.
+  const pressStart = useRef<number | null>(null);
+  const longPress = useRef(false);
+  const onPressStart = useCallback((e: { button?: number }) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    pressStart.current = Date.now();
+    longPress.current = false;
+    setHeld(true);
+  }, []);
+  useEffect(() => {
+    if (!held) return;
+    const end = () => {
+      longPress.current = pressStart.current !== null && Date.now() - pressStart.current > HOLD_MS;
+      pressStart.current = null;
+      setHeld(false);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('blur', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('blur', end);
+    };
+  }, [held]);
+  const tap = (go: () => void) => () => {
+    // Keyboard clicks have no press, so they always go.
+    if (longPress.current) {
+      longPress.current = false;
+      return;
+    }
+    go();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -254,34 +379,51 @@ function PlayerBody({
     return () => document.removeEventListener('keydown', onKey);
   }, [next, prev, onClose, inline, sheetOpen]);
 
-  // The share image is drawn as soon as the summary is on screen, so the tap can share at once.
+  // The share image of the screen on display: drawn when its sheet opens (the menu on any screen),
+  // and as soon as the summary is on screen, so its button can share at once. Kept for the last
+  // few screens, so reopening the sheet is instant; each image is a few MB, so not for all.
   const summary = slide?.kind === 'summary' ? (slide as SummarySlide) : null;
-  const [share, setShare] = useState<ShareState>({ status: 'idle' });
+  const [share, setShare] = useState<ShareState>({ status: 'idle', key: '' });
+  const shareCache = useRef(new Map<string, RewindShareFile>());
   const shareKey =
-    summary && onShare ? `${snapshot.generated_at}|${lang}|${summary.exportStats.length}` : '';
+    slide && onShare && (sheetOpen || summary)
+      ? `${snapshot.generated_at}|${lang}|${slide.id}`
+      : '';
   useEffect(() => {
-    if (!shareKey || !summary) return;
+    if (!shareKey || !slide) return;
+    const hit = shareCache.current.get(shareKey);
+    if (hit) {
+      setShare({ status: 'ready', key: shareKey, file: hit });
+      return;
+    }
     let alive = true;
-    setShare({ status: 'preparing' });
+    const key = shareKey;
+    setShare({ status: 'preparing', key });
     (async () => {
       try {
         await ensureDisplayFont();
         const { blob, dataUrl } = await renderShareCard({
-          slide: summary,
-          theme: themes[summary.theme],
+          slide,
+          theme: themes[slide.theme],
           lang,
           year: snapshot.year,
           ownerName: header.owner,
           logoUrl: header.logo,
+          byline: header.byline,
+          initials: header.initials,
+          headerAgencyLogoUrl: header.agencyLogo,
         });
-        if (alive) {
-          setShare({
-            status: 'ready',
-            file: { blob, dataUrl, filename: shareFilename(snapshot, lang) },
-          });
-        }
+        const file = {
+          blob,
+          dataUrl,
+          filename: shareFilename(snapshot, lang, slide.kind === 'summary' ? undefined : slide.id),
+        };
+        const cache = shareCache.current;
+        cache.set(key, file);
+        while (cache.size > SHARE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        if (alive) setShare({ status: 'ready', key, file });
       } catch {
-        if (alive) setShare({ status: 'error' });
+        if (alive) setShare({ status: 'error', key });
       }
     })();
     return () => {
@@ -289,6 +431,9 @@ function PlayerBody({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- shareKey captures what matters
   }, [shareKey]);
+  // Never hand out another screen's image: a state for an old key reads as still preparing.
+  const shareNow: ShareState =
+    share.key === shareKey ? share : { status: shareKey ? 'preparing' : 'idle', key: shareKey };
 
   if (!slide) return null;
 
@@ -299,8 +444,8 @@ function PlayerBody({
         {onShare ? (
           <Button
             variant="primary"
-            busy={share.status === 'preparing'}
-            disabled={share.status === 'error'}
+            busy={shareNow.status === 'preparing'}
+            disabled={shareNow.status === 'error'}
             onClick={() => setSheetOpen(true)}
           >
             {rt(lang, 'player.share')}
@@ -310,7 +455,7 @@ function PlayerBody({
           {rt(lang, 'player.restart')}
         </Button>
       </div>
-      {share.status === 'error' ? (
+      {shareNow.status === 'error' && !sheetOpen ? (
         <p className="rw-share-error" role="alert">
           {rt(lang, 'player.shareError')}
         </p>
@@ -374,7 +519,23 @@ function PlayerBody({
 
           <div className="rw-progress" aria-hidden="true">
             {slides.map((s, k) => (
-              <span key={s.id} data-on={k <= i ? 'true' : 'false'} />
+              <span
+                key={s.id}
+                data-on={k < i ? 'true' : k === i ? 'current' : 'false'}
+                data-running={k === i && autoplay ? 'true' : undefined}
+              >
+                {k === i ? (
+                  <i
+                    className="rw-fill"
+                    style={
+                      {
+                        '--rw-story': `${STORY_MS}ms`,
+                        animationPlayState: paused ? 'paused' : 'running',
+                      } as CSSProperties
+                    }
+                  />
+                ) : null}
+              </span>
             ))}
           </div>
 
@@ -389,17 +550,42 @@ function PlayerBody({
                 {header.byline}
               </span>
             </div>
-            {tag ? <span className="rw-tag">{tag}</span> : null}
-            {onClose ? (
-              <button
-                type="button"
-                className="rw-close"
-                aria-label={rt(lang, 'player.close')}
-                onClick={onClose}
-              >
-                <CloseIcon />
-              </button>
-            ) : null}
+            <div className="rw-controls">
+              {tag ? <span className="rw-tag">{tag}</span> : null}
+              {autoplay ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn"
+                  aria-label={rt(lang, userPaused ? 'player.play' : 'player.pause')}
+                  aria-pressed={userPaused}
+                  onClick={() => setUserPaused((p) => !p)}
+                >
+                  <PauseIcon paused={userPaused} />
+                </button>
+              ) : null}
+              {onShare ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn"
+                  aria-label={rt(lang, 'player.more')}
+                  aria-haspopup="dialog"
+                  aria-expanded={sheetOpen}
+                  onClick={() => setSheetOpen(true)}
+                >
+                  <MoreIcon />
+                </button>
+              ) : null}
+              {onClose ? (
+                <button
+                  type="button"
+                  className="rw-icon-btn rw-close"
+                  aria-label={rt(lang, 'player.close')}
+                  onClick={onClose}
+                >
+                  <CloseIcon />
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div key={slide.id} className="rw-content">
@@ -411,19 +597,23 @@ function PlayerBody({
             <MesaasLogo className="rw-watermark-logo" />
           </div>
 
+          {/* aria-disabled, not disabled: a disabled button gets no pointer events, and holding the
+              left half of the first screen still has to pause it. */}
           <button
             type="button"
             className="rw-tap rw-tap--prev"
             aria-label={rt(lang, 'player.previous')}
-            onClick={prev}
-            disabled={i === 0}
+            onPointerDown={onPressStart}
+            onClick={tap(prev)}
+            aria-disabled={i === 0 || undefined}
           />
           <button
             type="button"
             className="rw-tap rw-tap--next"
             aria-label={rt(lang, 'player.next')}
-            onClick={next}
-            disabled={i === n - 1}
+            onPointerDown={onPressStart}
+            onClick={tap(next)}
+            aria-disabled={i === n - 1 || undefined}
           />
           {sheetOpen && onShare ? (
             <>
@@ -442,25 +632,30 @@ function PlayerBody({
                 <p className="rw-sheet-body">{rt(lang, 'player.shareBody')}</p>
                 <Button
                   variant="primary"
-                  busy={share.status === 'preparing'}
-                  disabled={share.status !== 'ready'}
+                  busy={shareNow.status === 'preparing'}
+                  disabled={shareNow.status !== 'ready'}
                   onClick={() => {
-                    if (share.status === 'ready') onShare(share.file, 'share');
+                    if (shareNow.status === 'ready') onShare(shareNow.file, 'share');
                   }}
                 >
-                  {share.status === 'preparing'
+                  {shareNow.status === 'preparing'
                     ? rt(lang, 'player.preparing')
                     : rt(lang, 'player.shareImage')}
                 </Button>
                 <Button
                   variant="secondary"
-                  disabled={share.status !== 'ready'}
+                  disabled={shareNow.status !== 'ready'}
                   onClick={() => {
-                    if (share.status === 'ready') onShare(share.file, 'save');
+                    if (shareNow.status === 'ready') onShare(shareNow.file, 'save');
                   }}
                 >
                   {rt(lang, 'player.saveImage')}
                 </Button>
+                {shareNow.status === 'error' ? (
+                  <p className="rw-share-error" role="alert">
+                    {rt(lang, 'player.shareError')}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="rw-sheet-close"

@@ -25,3 +25,8 @@ export const REWIND_THRESHOLDS = {
 
 /** Display names keep at most this many characters before an ellipsis. */
 export const NAME_MAX_CHARS = 48;
+
+/** How long a screen stays up before the player advances by itself (full screen only). */
+export const STORY_MS = 7000;
+/** A press on the tap zones longer than this is a hold (pause), not a tap (skip). */
+export const HOLD_MS = 250;

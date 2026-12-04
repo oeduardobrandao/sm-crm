@@ -2,8 +2,8 @@
 import { rt, type RewindLang } from './i18n';
 import type { RewindSnapshot } from './types';
 
-/** "rewind-2026-clinica-vila-verde.png". */
-export function shareFilename(snapshot: RewindSnapshot, lang: RewindLang): string {
+/** "rewind-2026-clinica-vila-verde.png", with the screen ("-top-post") for any but the summary. */
+export function shareFilename(snapshot: RewindSnapshot, lang: RewindLang, screen?: string): string {
   const slug = snapshot.subject.name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -12,5 +12,6 @@ export function shareFilename(snapshot: RewindSnapshot, lang: RewindLang): strin
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
   const base = rt(lang, 'share.filename', { year: snapshot.year });
-  return `${slug ? `${base}-${slug}` : base}.png`;
+  const suffix = screen ? `-${screen.replace(/_/g, '-')}` : '';
+  return `${slug ? `${base}-${slug}` : base}${suffix}.png`;
 }

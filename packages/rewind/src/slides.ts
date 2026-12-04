@@ -99,8 +99,6 @@ export interface SummarySlide extends Base {
   foot?: string;
   /** The agency's logo next to `foot` (https only); set only with `foot`. */
   agencyLogo?: string;
-  /** What the share card may carry (never an audience-restricted number). */
-  exportStats: Stat[];
 }
 export type Slide = IntroSlide | NumberSlide | RankSlide | TopSlide | PersonaSlide | SummarySlide;
 
@@ -778,9 +776,9 @@ const persona: Builder = (ctx) => {
 };
 
 /** Summary stats, from the slides that survived, in the prototype's order. */
-function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: Stat[] } {
+function summaryStats(ctx: Ctx, kept: Set<SlideId>): Stat[] {
   const { s, lang } = ctx;
-  const out: (Stat & { restricted?: boolean })[] = [];
+  const out: Stat[] = [];
   const has = (id: SlideId) => kept.has(id);
   if (has('posts') && s.posts) {
     out.push({ value: formatInt(lang, s.posts.total), label: rt(lang, 'stat.posts') });
@@ -805,7 +803,6 @@ function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: 
       out.push({
         value: formatInt(lang, s.portfolio.active),
         label: rt(lang, 'stat.clients'),
-        restricted: true,
       });
     }
     if (has('formats') && s.posts) {
@@ -854,15 +851,7 @@ function summaryStats(ctx: Ctx, kept: Set<SlideId>): { all: Stat[]; exportable: 
       out.push({ value: formatInt(lang, s.approvals.approved), label: rt(lang, 'stat.approved') });
     }
   }
-  const all = out.slice(0, T.summaryMaxStats);
-  const strip = (x: Stat & { restricted?: boolean }): Stat => ({ value: x.value, label: x.label });
-  return {
-    all: all.map(strip),
-    exportable: out
-      .filter((x) => !x.restricted)
-      .slice(0, T.summaryMaxStats)
-      .map(strip),
-  };
+  return out.slice(0, T.summaryMaxStats);
 }
 
 const BUILDERS: Record<SlideId, Builder> = {
@@ -906,7 +895,7 @@ export function buildSlides(snapshot: RewindSnapshot, opts: BuildOptions): Slide
   }
   if (!hidden.has('summary')) {
     const kept = new Set(slides.map((s) => s.id));
-    const { all, exportable } = summaryStats(ctx, kept);
+    const all = summaryStats(ctx, kept);
     if (all.length >= T.summaryMinStats) {
       const agency = snapshot.subject.agency_name;
       slides.push({
@@ -921,7 +910,6 @@ export function buildSlides(snapshot: RewindSnapshot, opts: BuildOptions): Slide
             ? rt(lang, 'cl.summary.foot', { agency: clip(agency, NAME_MAX_CHARS) })
             : undefined,
         ...agencyLogoOf(snapshot),
-        exportStats: exportable,
       });
     }
   }

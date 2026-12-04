@@ -102,6 +102,67 @@ describe('RewindPlayer', () => {
     expect(slideId()).toBe('intro');
   });
 
+  it("shares any screen from the header menu, with that screen's image", async () => {
+    const { renderShareCard } = await import('../src/shareCard');
+    const onShare = vi.fn();
+    render(
+      <RewindPlayer
+        snapshot={ws}
+        viewer="owner"
+        lang="pt"
+        onClose={() => {}}
+        onShare={onShare}
+        initialIndex={1}
+      />,
+    );
+    expect(slideId()).toBe('posts');
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    const shareImage = await screen.findByRole('button', { name: 'Compartilhar imagem' });
+    expect(vi.mocked(renderShareCard).mock.calls.at(-1)?.[0].slide.id).toBe('posts');
+    await act(async () => {
+      fireEvent.click(shareImage);
+    });
+    expect(onShare.mock.calls[0][0].filename).toBe('rewind-2026-estudio-aurora-posts.png');
+
+    // A restricted agency screen (the team) is shared too, with its own image, never the last one.
+    fireEvent.click(document.querySelector('.rw-sheet-close')!);
+    while (slideId() !== 'team') fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    // Until the team image is ready, the buttons wait instead of handing out the posts image.
+    expect(screen.getByRole('button', { name: 'Salvar na galeria' })).toBeDisabled();
+    await screen.findByRole('button', { name: 'Compartilhar imagem' });
+    expect(vi.mocked(renderShareCard).mock.calls.at(-1)?.[0].slide.id).toBe('team');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar na galeria' }));
+    expect(onShare.mock.calls.at(-1)?.[0].filename).toBe('rewind-2026-estudio-aurora-team.png');
+    expect(onShare.mock.calls.at(-1)?.[1]).toBe('save');
+  });
+
+  it("reuses a screen's image when its sheet opens again", async () => {
+    const { renderShareCard } = await import('../src/shareCard');
+    render(
+      <RewindPlayer
+        snapshot={cl}
+        viewer="client"
+        lang="pt"
+        onClose={() => {}}
+        onShare={() => {}}
+        initialIndex={2}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    await screen.findByRole('button', { name: 'Compartilhar imagem' });
+    const calls = vi.mocked(renderShareCard).mock.calls.length;
+    fireEvent.click(document.querySelector('.rw-sheet-close')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    expect(screen.getByRole('button', { name: 'Compartilhar imagem' })).toBeEnabled();
+    expect(vi.mocked(renderShareCard).mock.calls.length).toBe(calls);
+  });
+
+  it('has no menu without onShare', () => {
+    render(<RewindPlayer snapshot={cl} viewer="client" lang="pt" onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Mais opções' })).toBeNull();
+  });
+
   // Regression (prod, desktop Chrome): opening the share sheet focused its first button while
   // the sheet was still sliding in from below the root, the browser scrolled the overflow-hidden
   // root to reveal it, and every slide stayed shifted with the art blown up behind it.
