@@ -61,15 +61,13 @@ describe('buildSlides: workspace fixture', () => {
     });
   });
 
-  it('summary credits nobody and the export never carries the owner-only client count', () => {
+  it('summary credits nobody and shows the client count to the owner', () => {
     const summary = byId(buildSlides(ws, { viewer: 'owner', lang: 'pt' }), 'summary');
     expect(summary?.kind).toBe('summary');
     if (summary?.kind !== 'summary') return;
     expect(summary.foot).toBeUndefined();
     expect(summary.stats.map((s) => s.label)).toContain('clientes');
-    expect(summary.exportStats.map((s) => s.label)).not.toContain('clientes');
-    const exported = JSON.stringify(summary.exportStats);
-    for (const c of ws.clients_growth!) expect(exported).not.toContain(c.name);
+    for (const c of ws.clients_growth!) expect(JSON.stringify(summary.stats)).not.toContain(c.name);
   });
 });
 

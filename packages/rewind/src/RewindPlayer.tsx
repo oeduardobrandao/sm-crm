@@ -192,10 +192,13 @@ function useDocumentHidden(): boolean {
 }
 
 type ShareState =
-  | { status: 'idle' }
-  | { status: 'preparing' }
-  | { status: 'ready'; file: RewindShareFile }
-  | { status: 'error' };
+  | { status: 'idle'; key: string }
+  | { status: 'preparing'; key: string }
+  | { status: 'ready'; key: string; file: RewindShareFile }
+  | { status: 'error'; key: string };
+
+/** Share images kept in memory (a few MB each). */
+const SHARE_CACHE_MAX = 3;
 
 export function RewindPlayer(props: RewindPlayerProps) {
   const [mounted, setMounted] = useState(false);
@@ -376,34 +379,51 @@ function PlayerBody({
     return () => document.removeEventListener('keydown', onKey);
   }, [next, prev, onClose, inline, sheetOpen]);
 
-  // The share image is drawn as soon as the summary is on screen, so the tap can share at once.
+  // The share image of the screen on display: drawn when its sheet opens (the menu on any screen),
+  // and as soon as the summary is on screen, so its button can share at once. Kept for the last
+  // few screens, so reopening the sheet is instant; each image is a few MB, so not for all.
   const summary = slide?.kind === 'summary' ? (slide as SummarySlide) : null;
-  const [share, setShare] = useState<ShareState>({ status: 'idle' });
+  const [share, setShare] = useState<ShareState>({ status: 'idle', key: '' });
+  const shareCache = useRef(new Map<string, RewindShareFile>());
   const shareKey =
-    summary && onShare ? `${snapshot.generated_at}|${lang}|${summary.exportStats.length}` : '';
+    slide && onShare && (sheetOpen || summary)
+      ? `${snapshot.generated_at}|${lang}|${slide.id}`
+      : '';
   useEffect(() => {
-    if (!shareKey || !summary) return;
+    if (!shareKey || !slide) return;
+    const hit = shareCache.current.get(shareKey);
+    if (hit) {
+      setShare({ status: 'ready', key: shareKey, file: hit });
+      return;
+    }
     let alive = true;
-    setShare({ status: 'preparing' });
+    const key = shareKey;
+    setShare({ status: 'preparing', key });
     (async () => {
       try {
         await ensureDisplayFont();
         const { blob, dataUrl } = await renderShareCard({
-          slide: summary,
-          theme: themes[summary.theme],
+          slide,
+          theme: themes[slide.theme],
           lang,
           year: snapshot.year,
           ownerName: header.owner,
           logoUrl: header.logo,
+          byline: header.byline,
+          initials: header.initials,
+          headerAgencyLogoUrl: header.agencyLogo,
         });
-        if (alive) {
-          setShare({
-            status: 'ready',
-            file: { blob, dataUrl, filename: shareFilename(snapshot, lang) },
-          });
-        }
+        const file = {
+          blob,
+          dataUrl,
+          filename: shareFilename(snapshot, lang, slide.kind === 'summary' ? undefined : slide.id),
+        };
+        const cache = shareCache.current;
+        cache.set(key, file);
+        while (cache.size > SHARE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        if (alive) setShare({ status: 'ready', key, file });
       } catch {
-        if (alive) setShare({ status: 'error' });
+        if (alive) setShare({ status: 'error', key });
       }
     })();
     return () => {
@@ -411,6 +431,9 @@ function PlayerBody({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- shareKey captures what matters
   }, [shareKey]);
+  // Never hand out another screen's image: a state for an old key reads as still preparing.
+  const shareNow: ShareState =
+    share.key === shareKey ? share : { status: shareKey ? 'preparing' : 'idle', key: shareKey };
 
   if (!slide) return null;
 
@@ -421,8 +444,8 @@ function PlayerBody({
         {onShare ? (
           <Button
             variant="primary"
-            busy={share.status === 'preparing'}
-            disabled={share.status === 'error'}
+            busy={shareNow.status === 'preparing'}
+            disabled={shareNow.status === 'error'}
             onClick={() => setSheetOpen(true)}
           >
             {rt(lang, 'player.share')}
@@ -432,7 +455,7 @@ function PlayerBody({
           {rt(lang, 'player.restart')}
         </Button>
       </div>
-      {share.status === 'error' ? (
+      {shareNow.status === 'error' && !sheetOpen ? (
         <p className="rw-share-error" role="alert">
           {rt(lang, 'player.shareError')}
         </p>
@@ -609,25 +632,30 @@ function PlayerBody({
                 <p className="rw-sheet-body">{rt(lang, 'player.shareBody')}</p>
                 <Button
                   variant="primary"
-                  busy={share.status === 'preparing'}
-                  disabled={share.status !== 'ready'}
+                  busy={shareNow.status === 'preparing'}
+                  disabled={shareNow.status !== 'ready'}
                   onClick={() => {
-                    if (share.status === 'ready') onShare(share.file, 'share');
+                    if (shareNow.status === 'ready') onShare(shareNow.file, 'share');
                   }}
                 >
-                  {share.status === 'preparing'
+                  {shareNow.status === 'preparing'
                     ? rt(lang, 'player.preparing')
                     : rt(lang, 'player.shareImage')}
                 </Button>
                 <Button
                   variant="secondary"
-                  disabled={share.status !== 'ready'}
+                  disabled={shareNow.status !== 'ready'}
                   onClick={() => {
-                    if (share.status === 'ready') onShare(share.file, 'save');
+                    if (shareNow.status === 'ready') onShare(shareNow.file, 'save');
                   }}
                 >
                   {rt(lang, 'player.saveImage')}
                 </Button>
+                {shareNow.status === 'error' ? (
+                  <p className="rw-share-error" role="alert">
+                    {rt(lang, 'player.shareError')}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className="rw-sheet-close"

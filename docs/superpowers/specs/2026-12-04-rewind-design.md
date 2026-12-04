@@ -19,12 +19,14 @@ Why: a December moment that makes the agency's work visible to its clients (rete
 ## Goals, non-goals, anti-goals
 
 Goals
+
 - Both rewinds play from a stored snapshot; the screens and look match the prototype.
 - Every number comes from data we store. A screen without data, or with an unflattering number, is skipped.
 - The client can save or share the final card as an image, including inside the Mesaas Hub iOS app.
 - Ship in time for December 2026: screens are ordered by data readiness and late ones can drop (see Phasing).
 
 Non-goals (v1)
+
 - No public, no-login share page. The client opens the rewind in the Hub; what leaves is an image.
 - No push notification or e-mail for "your rewind is ready". The agency shares the Hub link as it does today.
 - No auto-advance, no sound, no video export.
@@ -32,6 +34,7 @@ Non-goals (v1)
 - No new plan flag.
 
 Anti-goals
+
 - Mesaas branding as the focus. At most one "feito com mesaas" watermark per screen, single tone, low opacity, no logo.
 - A copy of Spotify's assets, name or layouts. The feature is called "Rewind"; never "Wrapped" or "Retrospectiva".
 - Client names, revenue, team stats or anything internal in something a client or the public can see.
@@ -39,20 +42,20 @@ Anti-goals
 
 ## Decisions made without asking (owner can overturn)
 
-| # | Call | Reason |
-|---|---|---|
-| 1 | Year = calendar year in America/Sao_Paulo. Generation opens on 1 December; `data_through` is the day before generation. | Matches how the agency thinks about the year. |
-| 2 | Stored snapshot (`rewinds` table), regenerated on demand, never computed on view. | Same model as `report_documents`; the Hub must not run heavy queries. |
-| 3 | Available on every plan. The client rewind reaches the client through the Hub, so it needs `feature_hub_portal` and an active Hub link. A workspace that cannot issue one (for example `max_hub_tokens = 0`) can still generate and review; the review screen says the client has no active Hub link and points to the Acesso tab. No limit is bypassed. | It is a retention moment, not a paid feature. |
-| 4 | Kill switch `platform_settings.rewind_enabled` (`{enabled, year, pilot_contas?}`), read on every call; `pilot_contas` turns it on for listed workspaces before release (see Rollout). | Seasonal feature; instant rollback. |
-| 5 | Agency rewind: owner and admins only. `team` screen for both; `portfolio` screen owner only. A member with `client_scope = 'atribuidos'` never sees it. | It aggregates every client. |
-| 6 | Client rewind: any member who can access the client (`can_access_cliente`, any role including `agent`) can generate, hide screens, publish and unpublish. There is no separate publish permission. | Sending a post to the client works the same way today: it is governed by client access, not by role. |
-| 7 | The agency can hide screens per rewind before publishing (`hidden_slides`). | Lets a human veto a number the rules did not catch. |
-| 8 | Client rewind accent comes from `workspaces.brand_color` (the Hub's whitelabel colour) with the prototype palette as fallback. | The client rewind is the agency's artefact. |
-| 9 | Share image is drawn on a `<canvas>` (1080x1920), not captured from the DOM. No new dependency. | Blur, blend and grain do not survive DOM capture in iOS WebKit. |
-| 10 | Display font Unbounded 800, self-hosted through `@fontsource/unbounded`, loaded only by the rewind chunk. | No Google Fonts request from the CRM; the font must be loaded before the canvas draws. |
-| 11 | Copy in pt and en through `packages/i18n` (namespace `rewind`), following the workspace language. | Workspace language rule. |
-| 12 | Reels watch time is a best-effort addition. If Meta's API does not give it, or it is not in by the deadline, the `watch` screen uses YouTube only or is skipped. | Not stored today. |
+| #   | Call                                                                                                                                                                                                                                                                                                                                                     | Reason                                                                                               |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | Year = calendar year in America/Sao_Paulo. Generation opens on 1 December; `data_through` is the day before generation.                                                                                                                                                                                                                                  | Matches how the agency thinks about the year.                                                        |
+| 2   | Stored snapshot (`rewinds` table), regenerated on demand, never computed on view.                                                                                                                                                                                                                                                                        | Same model as `report_documents`; the Hub must not run heavy queries.                                |
+| 3   | Available on every plan. The client rewind reaches the client through the Hub, so it needs `feature_hub_portal` and an active Hub link. A workspace that cannot issue one (for example `max_hub_tokens = 0`) can still generate and review; the review screen says the client has no active Hub link and points to the Acesso tab. No limit is bypassed. | It is a retention moment, not a paid feature.                                                        |
+| 4   | Kill switch `platform_settings.rewind_enabled` (`{enabled, year, pilot_contas?}`), read on every call; `pilot_contas` turns it on for listed workspaces before release (see Rollout).                                                                                                                                                                    | Seasonal feature; instant rollback.                                                                  |
+| 5   | Agency rewind: owner and admins only. `team` screen for both; `portfolio` screen owner only. A member with `client_scope = 'atribuidos'` never sees it.                                                                                                                                                                                                  | It aggregates every client.                                                                          |
+| 6   | Client rewind: any member who can access the client (`can_access_cliente`, any role including `agent`) can generate, hide screens, publish and unpublish. There is no separate publish permission.                                                                                                                                                       | Sending a post to the client works the same way today: it is governed by client access, not by role. |
+| 7   | The agency can hide screens per rewind before publishing (`hidden_slides`).                                                                                                                                                                                                                                                                              | Lets a human veto a number the rules did not catch.                                                  |
+| 8   | Client rewind accent comes from `workspaces.brand_color` (the Hub's whitelabel colour) with the prototype palette as fallback.                                                                                                                                                                                                                           | The client rewind is the agency's artefact.                                                          |
+| 9   | Share image is drawn on a `<canvas>` (1080x1920), not captured from the DOM. No new dependency.                                                                                                                                                                                                                                                          | Blur, blend and grain do not survive DOM capture in iOS WebKit.                                      |
+| 10  | Display font Unbounded 800, self-hosted through `@fontsource/unbounded`, loaded only by the rewind chunk.                                                                                                                                                                                                                                                | No Google Fonts request from the CRM; the font must be loaded before the canvas draws.               |
+| 11  | Copy in pt and en through `packages/i18n` (namespace `rewind`), following the workspace language.                                                                                                                                                                                                                                                        | Workspace language rule.                                                                             |
+| 12  | Reels watch time is a best-effort addition. If Meta's API does not give it, or it is not in by the deadline, the `watch` screen uses YouTube only or is skipped.                                                                                                                                                                                         | Not stored today.                                                                                    |
 
 ## What we store today (and what we do not)
 
@@ -76,6 +79,7 @@ This comes from a codebase survey on 2026-12-04. The builder must re-check each 
 Slide ids and order are in `rewind-snapshot.ts` (`WORKSPACE_SLIDES`, `CLIENTE_SLIDES`). The prototype is the reference for layout and tone; its copy is the starting copy.
 
 Skip rules (frontend, from the snapshot; the backend sends `null` when it cannot compute a block):
+
 - Block absent or null: skip.
 - `followers.gained <= 0`: skip `followers`. `clients_growth` drops rows with `pct <= 0` and is skipped under 3 rows.
 - `posts` is always computed and never null. `posts.total < 12`: no rewind at all for that subject (generation answers 422 `not_enough_data` and stores nothing). A query failure is a 500, never a rewind without posts.
@@ -87,13 +91,16 @@ Skip rules (frontend, from the snapshot; the backend sends `null` when it cannot
 - `since` present: the screen adds the line "desde <mês>".
 
 Persona (deterministic, computed in the backend):
+
 - Client: `educador` when saves per like >= 0.12, `conversador` when comments per like >= 0.05, `viral` when shares per like >= 0.10, else `constante` when the week streak >= 8. First match in that order; none: null.
 - Workspace: `maquina_de_reels` (reels >= 40% of posts), `carrossel_lovers` (carrossel >= 40%), `aprovacao_relampago` (median approval <= 120 min), `ritmo_constante` (week streak >= 40). First match; none: null.
 - Thresholds are a starting point; keep them in one constants module.
 
 Audience per screen
+
 - Agency rewind, in-app: all screens (subject to decision 5).
-- Agency share card: only `summary`, and it never names a client. `clients_growth`, `top_post`, `team` and `portfolio` are never exportable.
+- Share: every screen of every rewind can be shared from the header menu, including the agency's `clients_growth`, `top_post`, `team` and `portfolio` (owner decision, 2026-12-04; it replaces the earlier rule that only the summary was exportable and never named a client). The shared summary carries the same stats as the screen.
+- Each screen auto-advances after 7 s in full screen (hold, the share sheet, a hidden tab or the pause button pause it; off inline, on the last screen and under reduced motion).
 - Client rewind: every screen is client-safe by construction; never add agency-internal data to the `cliente` snapshot.
 
 ## Look (what the code must implement, beyond copying the prototype)
@@ -133,11 +140,13 @@ Two PRs with disjoint trees, built in parallel against the contract.
 ### PR B: frontend (owns `apps/`, `packages/`, `vercel.json`)
 
 Phase 1, the player:
+
 - **`packages/rewind`**: `RewindPlayer` (props: `snapshot`, `hiddenSlides`, `viewer` = `owner` | `admin` | `member` | `client`, `lang`, `onClose`, `onShare`); slide builders that turn a snapshot into the ordered slide list (skip rules above); the art layer; formatting and comparison lines; the canvas share-card renderer; types copied from the contract.
 - No module-scope `window`, `document` or storage access (the landing prerender runs every CRM module in Node). No router dependency. The package's CSS is imported only from the lazy pages.
 - Tests: slide building for the three fixtures (the thin one must skip `followers`, `watch`, `gbp` and `best_time`), number sizing, pt/en key parity.
 
 Phase 2, wiring (same session and branch):
+
 - **CRM**
   - Routes `/rewind` (agency) and `/rewind/cliente/:id` (review a client's rewind), lazy, behind `ProtectedRoute`. Add `rewind` to the named list in `vercel.json` and to `APP_ROUTE_PREFIXES`.
   - Entry points: a dismissible dashboard card while the switch is on; a "Rewind 2026" action on the client page.
@@ -148,7 +157,7 @@ Phase 2, wiring (same session and branch):
   - Child route `rewind` under `/:workspace/hub/:token`, in web and app mode, and a card on the Início while a published rewind exists.
   - The app-mode guards must pass: `appNativeRoutes`, `noWebLayoutInApp`, `appChunkBoundary`, `fetchAllowlist`. In the app shell, saving the image goes only through `saveFiles` (`app/saveFile.ts`); on the web, `navigator.share` with files where available, else a download.
   - Requests go through the existing `hubHeaders()`; no new session code. Staff ("Ver como cliente") can view.
-- **Share card:** canvas 1080x1920, drawn from the summary stats, after `document.fonts.load` resolves for the display font. Acceptance: the image saves correctly from iOS Safari and from the Mesaas Hub app. The session checks what it can in the browser pane and states plainly what only a device can confirm.
+- **Share card:** canvas 1080x1920, drawn from the screen on display, after `document.fonts.load` resolves for the display font. Acceptance: the image saves correctly from iOS Safari and from the Mesaas Hub app. The session checks what it can in the browser pane and states plainly what only a device can confirm.
 
 ## Rollout
 
@@ -158,9 +167,9 @@ Order: migration → `rewind` and `hub-rewind` (both `--no-verify-jwt`), plus `d
 
 - Add a workspace: `update platform_settings set value = jsonb_set(value, '{pilot_contas}', coalesce(value->'pilot_contas', '[]'::jsonb) || to_jsonb('<conta uuid>'::text)) where key = 'rewind_enabled';`
 - Release: `update platform_settings set value = jsonb_set(value, '{enabled}', 'true') where key = 'rewind_enabled';` (the list may stay; it is ignored while released).
-Functions before the migration: both answer 500. Frontend before the functions: the card queries fail closed (no card).
-Rollback: switch off (every route answers `rewind_disabled`, the cards disappear), then frontend, then functions. The table can stay.
-Neither session deploys, pushes migrations or merges: each stops at an open PR.
+  Functions before the migration: both answer 500. Frontend before the functions: the card queries fail closed (no card).
+  Rollback: switch off (every route answers `rewind_disabled`, the cards disappear), then frontend, then functions. The table can stay.
+  Neither session deploys, pushes migrations or merges: each stops at an open PR.
 
 ## Phasing for the December deadline
 
