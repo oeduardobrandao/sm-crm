@@ -1,7 +1,8 @@
 // /rewind: the agency's year in review. Owner and admins who see every client (decision 5).
-// The page is a small panel (generate, watch, refresh); the player takes over the screen on top.
+// The page is a small panel (watch, refresh); the player takes over the screen on top. With no
+// rewind for the year yet, opening the page generates it, once per visit.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -51,8 +52,18 @@ export default function RewindAgencyPage() {
     },
   });
 
+  // No rewind for the year yet: generate it by itself, once per visit. The ref survives the
+  // StrictMode double effect and keeps a failure from firing again (only "Tentar de novo" does).
+  const autoStarted = useRef(false);
+  const missing = allowed && list.isSuccess && !current;
+  useEffect(() => {
+    if (!missing || autoStarted.current) return;
+    autoStarted.current = true;
+    generate.mutate();
+  }, [missing, generate]);
+
   // Opening the page plays the rewind straight away once it is there.
-  const ready = row.data;
+  const ready = row.data ?? generate.data;
   const [autoPlayed, setAutoPlayed] = useState(false);
   useEffect(() => {
     if (ready && !autoPlayed) {
@@ -96,44 +107,56 @@ export default function RewindAgencyPage() {
   const genError = generate.isError ? rewindErrorCode(generate.error) : null;
   const year = ready?.year ?? item?.year;
 
+  if (!ready) {
+    // Generating (or about to): a loading state until the player can render. A failure shows the
+    // error copy, with a retry unless the answer cannot change by retrying now.
+    const canRetry = genError !== 'not_enough_data' && genError !== 'rewind_not_open';
+    return (
+      <RewindPanel title={t('crm.agencyTitle', { year: year ?? rewindYearNow() })} onBack={back}>
+        {generate.isError ? (
+          <>
+            <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
+            {canRetry ? (
+              <Button className="self-start" onClick={() => generate.mutate()}>
+                {t('crm.retry')}
+              </Button>
+            ) : null}
+          </>
+        ) : (
+          <div className="flex flex-col items-center gap-3 py-10" role="status" aria-live="polite">
+            <Spinner />
+            <span className="text-sm text-muted-foreground">{t('crm.generating')}</span>
+          </div>
+        )}
+      </RewindPanel>
+    );
+  }
+
   return (
     <RewindPanel
       title={t('crm.agencyTitle', { year: year ?? rewindYearNow() })}
-      subtitle={
-        ready
-          ? t('crm.generatedAt', {
-              date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', {
-                dateStyle: 'long',
-              }).format(new Date(`${ready.snapshot.data_through}T12:00:00`)),
-            })
-          : undefined
-      }
+      subtitle={t('crm.generatedAt', {
+        date: new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', {
+          dateStyle: 'long',
+        }).format(new Date(`${ready.snapshot.data_through}T12:00:00`)),
+      })}
       onBack={back}
     >
-      {!ready ? (
-        <RewindPanelMessage>
-          {t('crm.notGenerated', { year: year ?? rewindYearNow() })}
-        </RewindPanelMessage>
-      ) : null}
       {generate.isError ? (
         <RewindPanelMessage tone="warn">{t(generateErrorKey(genError))}</RewindPanelMessage>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {ready ? <Button onClick={() => setPlaying(true)}>{t('crm.play')}</Button> : null}
+        <Button onClick={() => setPlaying(true)}>{t('crm.play')}</Button>
         <Button
-          variant={ready ? 'outline' : 'default'}
+          variant="outline"
           onClick={() => generate.mutate()}
           disabled={generate.isPending}
           aria-busy={generate.isPending || undefined}
         >
-          {generate.isPending
-            ? t('crm.generating')
-            : ready
-              ? t('crm.regenerate')
-              : t('crm.generate')}
+          {generate.isPending ? t('crm.generating') : t('crm.regenerate')}
         </Button>
       </div>
-      {playing && ready ? (
+      {playing ? (
         <RewindPlayer
           snapshot={ready.snapshot}
           hiddenSlides={ready.hidden_slides}
