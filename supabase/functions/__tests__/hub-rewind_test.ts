@@ -20,12 +20,12 @@ const snapshot = {
   followers: { start: 1, end: 2 },
 };
 
-function setup(opts: { switchOn?: boolean; row?: unknown; staff?: boolean } = {}) {
+function setup(opts: { switchOn?: boolean; switchValue?: unknown; contaId?: string; row?: unknown; staff?: boolean } = {}) {
   const db = createDbMock();
-  db.queue("client_hub_tokens", "select", { data: { cliente_id: 14, conta_id: "conta-1", is_active: true }, error: null });
+  db.queue("client_hub_tokens", "select", { data: { cliente_id: 14, conta_id: opts.contaId ?? "conta-1", is_active: true }, error: null });
   if (opts.staff) db.queueRpc("hub_access_context", { data: STAFF_ACCESS, error: null });
   db.queue("platform_settings", "select", {
-    data: { value: { enabled: opts.switchOn ?? true, year: 2026 } },
+    data: { value: opts.switchValue ?? { enabled: opts.switchOn ?? true, year: 2026 } },
     error: null,
   });
   if (opts.row !== undefined) db.queue("rewinds", "select", { data: opts.row, error: null });
@@ -96,4 +96,26 @@ Deno.test("hub-rewind: a stored non-client snapshot is never served", async () =
     row: { id: "r1", year: 2026, published_at: "x", published_hidden_slides: [], published_snapshot: { ...snapshot, scope: "workspace" } },
   });
   assertEquals(await (await handler(get())).json(), { rewind: null });
+});
+
+const PILOT = "11111111-1111-4111-8111-111111111111";
+const OTHER = "99999999-9999-4999-8999-999999999999";
+
+Deno.test("hub-rewind pilot: a pilot workspace's client gets its published rewind while the switch is off", async () => {
+  const { handler } = setup({
+    contaId: PILOT,
+    switchValue: { enabled: false, year: 2026, pilot_contas: [PILOT] },
+    row: { id: "r1", year: 2026, published_at: "2026-12-10T12:00:00Z", published_hidden_slides: [], published_snapshot: snapshot },
+  });
+  const res = await handler(get());
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).rewind.id, "r1");
+});
+
+Deno.test("hub-rewind pilot: a client of a workspace outside the list answers rewind_disabled", async () => {
+  const { db, handler } = setup({ contaId: OTHER, switchValue: { enabled: false, year: 2026, pilot_contas: [PILOT] } });
+  const res = await handler(get());
+  assertEquals(res.status, 404);
+  assertEquals(await res.json(), { error: "rewind_disabled" });
+  assertEquals(db.calls.filter((c) => c.table === "rewinds").length, 0);
 });

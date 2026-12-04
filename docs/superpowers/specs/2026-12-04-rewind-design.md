@@ -44,7 +44,7 @@ Anti-goals
 | 1 | Year = calendar year in America/Sao_Paulo. Generation opens on 1 December; `data_through` is the day before generation. | Matches how the agency thinks about the year. |
 | 2 | Stored snapshot (`rewinds` table), regenerated on demand, never computed on view. | Same model as `report_documents`; the Hub must not run heavy queries. |
 | 3 | Available on every plan. The client rewind reaches the client through the Hub, so it needs `feature_hub_portal` and an active Hub link. A workspace that cannot issue one (for example `max_hub_tokens = 0`) can still generate and review; the review screen says the client has no active Hub link and points to the Acesso tab. No limit is bypassed. | It is a retention moment, not a paid feature. |
-| 4 | Kill switch `platform_settings.rewind_enabled` (`{enabled, year}`), read on every call. | Seasonal feature; instant rollback. |
+| 4 | Kill switch `platform_settings.rewind_enabled` (`{enabled, year, pilot_contas?}`), read on every call; `pilot_contas` turns it on for listed workspaces before release (see Rollout). | Seasonal feature; instant rollback. |
 | 5 | Agency rewind: owner and admins only. `team` screen for both; `portfolio` screen owner only. A member with `client_scope = 'atribuidos'` never sees it. | It aggregates every client. |
 | 6 | Client rewind: any member who can access the client (`can_access_cliente`, any role including `agent`) can generate, hide screens, publish and unpublish. There is no separate publish permission. | Sending a post to the client works the same way today: it is governed by client access, not by role. |
 | 7 | The agency can hide screens per rewind before publishing (`hidden_slides`). | Lets a human veto a number the rules did not catch. |
@@ -152,7 +152,12 @@ Phase 2, wiring (same session and branch):
 
 ## Rollout
 
-Order: migration → `rewind` and `hub-rewind` (both `--no-verify-jwt`), plus `data-import` (cascade list) and `instagram-sync-cron` if the watch-time change is in → merge PR B (frontend, switch still off) → turn `rewind_enabled` on.
+Order: migration → `rewind` and `hub-rewind` (both `--no-verify-jwt`), plus `data-import` (cascade list) and `instagram-sync-cron` if the watch-time change is in → merge PR B (frontend, switch still off) → pilot on one workspace → release (`enabled: true`).
+
+**Pilot before release.** The switch value takes an optional `pilot_contas` (workspace UUIDs): `{"enabled": false, "year": 2026, "pilot_contas": ["<conta uuid>"]}`. Rewind is on for a workspace when `enabled` is `true` or its id is in the list; anywhere else it behaves exactly as off (the same 404 `rewind_disabled`, also for auth and membership failures while not released, so nothing hints that a pilot exists). A missing or malformed list, or an entry that is not a UUID, is ignored. `rewind` and `hub-rewind` share one gate (`_shared/rewind/gate.ts`), and the CRM entry points read `GET /` of `rewind`, so a workspace outside the pilot sees nothing. Read per request: changing the list needs no deploy.
+
+- Add a workspace: `update platform_settings set value = jsonb_set(value, '{pilot_contas}', coalesce(value->'pilot_contas', '[]'::jsonb) || to_jsonb('<conta uuid>'::text)) where key = 'rewind_enabled';`
+- Release: `update platform_settings set value = jsonb_set(value, '{enabled}', 'true') where key = 'rewind_enabled';` (the list may stay; it is ignored while released).
 Functions before the migration: both answer 500. Frontend before the functions: the card queries fail closed (no card).
 Rollback: switch off (every route answers `rewind_disabled`, the cards disappear), then frontend, then functions. The table can stay.
 Neither session deploys, pushes migrations or merges: each stops at an open PR.

@@ -92,6 +92,8 @@ interface Setup {
   role?: string;
   scope?: ClientScope;
   switchOn?: boolean;
+  /** Raw `platform_settings.rewind_enabled` value; overrides switchOn. */
+  switchValue?: unknown;
   noAuth?: boolean;
   member?: boolean;
   hub?: boolean;
@@ -101,7 +103,15 @@ interface Setup {
 
 function setup(s: Setup = {}) {
   const db = createSupabaseQueryMock();
-  db.queue("platform_settings", "select", s.switchOn === false ? { data: { value: { enabled: false, year: 2026 } }, error: null } : SWITCH_ON);
+  db.queue(
+    "platform_settings",
+    "select",
+    s.switchValue !== undefined
+      ? { data: { value: s.switchValue }, error: null }
+      : s.switchOn === false
+      ? { data: { value: { enabled: false, year: 2026 } }, error: null }
+      : SWITCH_ON,
+  );
   if (!s.noAuth) db.withAuth({ id: USER });
   db.queue("profiles", "select", { data: { active_workspace_id: WS }, error: null });
   db.queue("workspace_members", "select", { data: s.member === false ? null : { role: s.role ?? "owner" }, error: null });
@@ -163,6 +173,63 @@ Deno.test("rewind: OPTIONS answers CORS with PATCH before the switch", async () 
 Deno.test("rewind: no JWT is 401, a non-member 403", async () => {
   assertEquals((await setup().handler(req("GET", "", undefined, false))).status, 401);
   assertEquals((await setup({ member: false }).handler(req("GET", ""))).status, 403);
+});
+
+// ---- pilot gate (pilot_contas) -------------------------------------------------------------
+
+const OTHER_WS = "99999999-9999-4999-8999-999999999999";
+const listOk = (db: ReturnType<typeof createSupabaseQueryMock>) => db.queue("rewinds", "select", { data: [], error: null });
+
+Deno.test("rewind pilot: a pilot workspace is on while the switch is off globally", async () => {
+  const { db, handler } = setup({ switchValue: { enabled: false, year: 2026, pilot_contas: [WS.toUpperCase()] } });
+  listOk(db);
+  const res = await handler(req("GET", ""));
+  assertEquals(res.status, 200);
+  assertEquals((await body(res)).year, 2026);
+});
+
+Deno.test("rewind pilot: a workspace outside the list answers rewind_disabled, with the same bytes", async () => {
+  const off = await setup({ switchOn: false }).handler(req("GET", ""));
+  const { db, handler } = setup({ switchValue: { enabled: false, year: 2026, pilot_contas: [OTHER_WS] } });
+  const res = await handler(req("GET", ""));
+  assertEquals(res.status, 404);
+  assertEquals(await res.text(), await off.text());
+  assertEquals(db.calls.filter((c) => c.table === "rewinds").length, 0);
+});
+
+Deno.test("rewind pilot: with a pilot but no release, auth and membership failures look like the switch being off", async () => {
+  const v = { enabled: false, year: 2026, pilot_contas: [OTHER_WS] };
+  for (const res of [
+    await setup({ switchValue: v }).handler(req("GET", "", undefined, false)),
+    await setup({ switchValue: v, member: false }).handler(req("GET", "")),
+  ]) {
+    assertEquals(res.status, 404);
+    assertEquals(await body(res), { error: "rewind_disabled" });
+  }
+});
+
+Deno.test("rewind pilot: released (enabled true) ignores the list", async () => {
+  const { db, handler } = setup({ switchValue: { enabled: true, year: 2026, pilot_contas: [OTHER_WS] } });
+  listOk(db);
+  assertEquals((await handler(req("GET", ""))).status, 200);
+  // and released keeps the usual auth codes
+  assertEquals((await setup({ switchValue: { enabled: true, year: 2026, pilot_contas: [] } }).handler(req("GET", "", undefined, false))).status, 401);
+});
+
+Deno.test("rewind pilot: a malformed list is empty", async () => {
+  for (const pilot of ["11111111-1111-4111-8111-111111111111", { a: WS }, [42, null, "not-a-uuid"], null]) {
+    const { db, handler } = setup({ switchValue: { enabled: false, year: 2026, pilot_contas: pilot } });
+    const res = await handler(req("GET", "", undefined, false));
+    assertEquals(res.status, 404);
+    assertEquals(await body(res), { error: "rewind_disabled" });
+    // nothing can be on, so the answer comes before any auth work
+    assertEquals(db.calls.filter((c) => c.table !== "platform_settings").length, 0);
+  }
+});
+
+Deno.test("rewind pilot: a pilot without a year is off", async () => {
+  const res = await setup({ switchValue: { enabled: false, pilot_contas: [WS] } }).handler(req("GET", ""));
+  assertEquals(res.status, 404);
 });
 
 // ---- list ----------------------------------------------------------------------------------
