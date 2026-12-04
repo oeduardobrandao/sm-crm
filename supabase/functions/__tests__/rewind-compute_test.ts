@@ -415,7 +415,7 @@ function clienteInput(over: Partial<ClienteInput> = {}): ClienteInput {
     statusEvents: [],
     horizons: { postEventsSince: null, approvalsSince: null },
     cliente: { nome: "Clínica Vila Verde", sigla: "vv", foto_url: null },
-    agency: { name: "Estúdio Aurora", brand_color: "#1a1a2e" },
+    agency: { name: "Estúdio Aurora", brand_color: "#1a1a2e", logo_url: "https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png" },
     gbp: { metrics: [], ratings: [], reviews: [] },
     ...over,
   };
@@ -432,6 +432,7 @@ Deno.test("rewind cliente snapshot: shape, subject, persona, never agency blocks
     agency_name: "Estúdio Aurora",
     brand_color: "#1a1a2e",
     logo_url: null,
+    agency_logo_url: "https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png",
   });
   assertEquals(s.posts!.total, 40);
   assertEquals(s.persona!.id, "educador");

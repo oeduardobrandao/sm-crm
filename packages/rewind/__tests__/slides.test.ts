@@ -223,7 +223,24 @@ describe('buildHeader', () => {
       byline: 'Rewind 2026 · por Estúdio Aurora',
       initials: 'VV',
       logo: null,
+      agencyLogo: null,
     });
+  });
+
+  it('shows the agency logo only on a client rewind with an agency', () => {
+    const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    expect(
+      buildHeader({ ...cl, subject: { ...cl.subject, agency_logo_url: url } }, 'pt').agencyLogo,
+    ).toBe(url);
+    expect(
+      buildHeader({ ...ws, subject: { ...ws.subject, agency_logo_url: url } }, 'pt').agencyLogo,
+    ).toBeNull();
+    expect(
+      buildHeader(
+        { ...cl, subject: { ...cl.subject, agency_name: undefined, agency_logo_url: url } },
+        'pt',
+      ).agencyLogo,
+    ).toBeNull();
   });
 
   it('uses the subject logo only when it is an https URL', () => {

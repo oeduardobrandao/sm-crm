@@ -44,6 +44,7 @@ export function computeClienteSnapshot(input: ClienteInput): RewindSnapshot {
       agency_name: input.agency.name,
       brand_color: input.agency.brand_color ?? null,
       logo_url: input.cliente.foto_url ?? null,
+      agency_logo_url: input.agency.logo_url ?? null,
     },
     posts,
     views,

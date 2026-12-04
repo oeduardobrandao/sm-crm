@@ -273,15 +273,15 @@ export async function loadClienteInput(db: Db, contaId: string, clienteId: numbe
       .maybeSingle(),
   );
   if (!cliente) throw new Error("rewind load: cliente not found");
-  const ws = await single<{ name: string; brand_color: string | null }>(
-    db.from("workspaces").select("name, brand_color").eq("id", contaId).maybeSingle(),
+  const ws = await single<{ name: string; brand_color: string | null; logo_url: string | null }>(
+    db.from("workspaces").select("name, brand_color, logo_url").eq("id", contaId).maybeSingle(),
   );
   const s = { contaId, clienteId };
   const [common, gbp] = await Promise.all([loadCommon(db, s, w, cliente.created_at), loadGbp(db, contaId, clienteId, w)]);
   return {
     ...common,
     cliente: { nome: cliente.nome, sigla: cliente.sigla, foto_url: cliente.foto_url },
-    agency: { name: ws?.name ?? "", brand_color: ws?.brand_color ?? null },
+    agency: { name: ws?.name ?? "", brand_color: ws?.brand_color ?? null, logo_url: ws?.logo_url ?? null },
     gbp,
   };
 }

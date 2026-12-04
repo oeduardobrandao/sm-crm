@@ -126,6 +126,21 @@ export function RewindPlayer(props: RewindPlayerProps) {
   return createPortal(<PlayerBody {...props} />, document.body);
 }
 
+/** The agency's logo before the byline of a client rewind; gone if it fails to load. */
+function BylineLogo({ src }: { src: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) return null;
+  return (
+    <img
+      className="rw-byline-logo"
+      src={src}
+      alt=""
+      crossOrigin="anonymous"
+      onError={() => setFailed(src)}
+    />
+  );
+}
+
 /** The subject's logo in the header ring, or the initials when there is none or it fails. */
 function HeaderAvatar({ logo, initials }: { logo: string | null; initials: string }) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -382,7 +397,10 @@ function PlayerBody({
             </div>
             <div className="rw-who">
               <span>{header.owner}</span>
-              <span>{header.byline}</span>
+              <span>
+                {header.agencyLogo ? <BylineLogo src={header.agencyLogo} /> : null}
+                {header.byline}
+              </span>
             </div>
             {tag ? <span className="rw-tag">{tag}</span> : null}
             {onClose ? (

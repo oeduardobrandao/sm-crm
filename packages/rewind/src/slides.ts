@@ -925,7 +925,13 @@ export function buildSlides(snapshot: RewindSnapshot, opts: BuildOptions): Slide
 export function buildHeader(
   snapshot: RewindSnapshot,
   lang: RewindLang,
-): { owner: string; byline: string; initials: string; logo: string | null } {
+): {
+  owner: string;
+  byline: string;
+  initials: string;
+  logo: string | null;
+  agencyLogo: string | null;
+} {
   const agency = snapshot.subject.agency_name;
   const byline =
     snapshot.scope === 'workspace'
@@ -942,6 +948,9 @@ export function buildHeader(
     byline,
     initials,
     logo: safeLogoUrl(snapshot.subject.logo_url),
+    // The agency's mark next to "por <agência>" on a client rewind (its own avatar is the client).
+    agencyLogo:
+      snapshot.scope === 'cliente' && agency ? safeLogoUrl(snapshot.subject.agency_logo_url) : null,
   };
 }
 

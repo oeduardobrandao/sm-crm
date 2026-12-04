@@ -224,6 +224,17 @@
   display: block;
 }
 
+.rw-byline-logo {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ffffff;
+  vertical-align: -3px;
+}
+
 .rw-who {
   display: flex;
   flex-direction: column;

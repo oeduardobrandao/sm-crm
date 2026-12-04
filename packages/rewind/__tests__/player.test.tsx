@@ -170,6 +170,18 @@ describe('RewindPlayer', () => {
     expect(document.querySelector('.rw-avatar')?.textContent).toBe('EA');
   });
 
+  it('puts the agency logo before the byline of a client rewind, and drops it if it fails', () => {
+    const url = 'https://x.supabase.co/storage/v1/object/public/avatars/w/logo.png';
+    const snap = { ...cl, subject: { ...cl.subject, agency_logo_url: url } } as RewindSnapshot;
+    render(<RewindPlayer snapshot={snap} viewer="client" lang="pt" onClose={() => {}} />);
+    const img = document.querySelector<HTMLImageElement>('.rw-byline-logo')!;
+    expect(img.getAttribute('src')).toBe(url);
+    expect(img.getAttribute('crossorigin')).toBe('anonymous');
+    fireEvent.error(img);
+    expect(document.querySelector('.rw-byline-logo')).toBeNull();
+    expect(document.querySelector('.rw-who')?.textContent).toContain('por Estúdio Aurora');
+  });
+
   it('inline mode renders in place, without a close button or a scroll lock', () => {
     const { container } = render(
       <div>

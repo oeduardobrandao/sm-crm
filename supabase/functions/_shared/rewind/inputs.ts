@@ -129,7 +129,7 @@ export interface CommonInput {
 
 export interface ClienteInput extends CommonInput {
   cliente: { nome: string; sigla: string | null; foto_url: string | null };
-  agency: { name: string; brand_color: string | null };
+  agency: { name: string; brand_color: string | null; logo_url: string | null };
   gbp: { metrics: GbpMetricRow[]; ratings: GbpRatingRow[]; reviews: GbpReviewRow[] };
 }
 
