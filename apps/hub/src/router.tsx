@@ -122,6 +122,14 @@ export const router = createBrowserRouter([
             : { Component: (await import('./pages/MensagensPage')).MensagensPage },
       },
       {
+        // The published client rewind (Mesaas Rewind), full screen over the shell.
+        path: 'rewind',
+        lazy: async () =>
+          isHubAppMode()
+            ? { Component: (await import('./app/pages/RewindAppPage')).RewindAppPage }
+            : { Component: (await import('./pages/RewindPage')).RewindPage },
+      },
+      {
         // App only: outside app mode the page redirects to the Hub home.
         path: 'mais',
         lazy: async () => ({ Component: (await import('./app/pages/MaisPage')).MaisPage }),

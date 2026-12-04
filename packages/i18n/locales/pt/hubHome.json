@@ -83,6 +83,12 @@
       "items_other": "{{count}} itens seus",
       "posts_one": "{{count}} post",
       "posts_other": "{{count}} posts"
+    },
+    "rewind": {
+      "eyebrow": "Rewind {{year}}",
+      "title": "O seu ano nas redes chegou.",
+      "body": "Preparado por {{agency}}.",
+      "cta": "Ver meu ano"
     }
   },
   "calendar": {

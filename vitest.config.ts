@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, 'apps/crm/src'),
       '@mesaas/i18n': path.resolve(__dirname, 'packages/i18n/index.ts'),
+      '@mesaas/rewind': path.resolve(__dirname, 'packages/rewind'),
       '@mesaas/ui': path.resolve(__dirname, 'packages/ui'),
       '@mesaas/ios-kit': path.resolve(__dirname, 'packages/ios-kit'),
       '@mesaas/report-blocks': path.resolve(__dirname, 'packages/report-blocks'),

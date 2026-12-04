@@ -25,6 +25,7 @@ import { clearAppSession, getAppSession } from './app/appSession';
 import type { HubLoginPayload } from './types';
 import {
   fetchAccountHubs,
+  fetchHubRewind,
   fetchPushPrefs,
   fetchAgenda,
   fetchAgendaItem,
@@ -61,6 +62,15 @@ export const hubBootstrapQuery = (workspace: string, token: string) =>
   });
 
 export type DashboardPlatformKey = DashboardPlatform | 'default';
+
+/** The published rewind (Início card and the `rewind` route). Null keeps the card hidden. */
+export const hubRewindQuery = (token: string) =>
+  queryOptions({
+    queryKey: ['hub-rewind', token],
+    queryFn: () => fetchHubRewind(token),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
 
 export const hubDashboardQuery = (
   token: string,

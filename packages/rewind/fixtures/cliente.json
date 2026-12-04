@@ -1,0 +1,123 @@
+{
+ "v": 1,
+ "scope": "cliente",
+ "year": 2026,
+ "generated_at": "2026-12-28T12:00:00Z",
+ "data_through": "2026-12-27",
+ "subject": {
+  "name": "Clínica Vila Verde",
+  "initials": "VV",
+  "agency_name": "Estúdio Aurora",
+  "brand_color": "#1a1a2e",
+  "logo_url": null
+ },
+ "posts": {
+  "total": 148,
+  "by_month": [
+   9,
+   10,
+   12,
+   12,
+   13,
+   11,
+   12,
+   16,
+   13,
+   14,
+   14,
+   12
+  ],
+  "busiest_month": 7,
+  "by_tipo": {
+   "reels": 64,
+   "carrossel": 46,
+   "feed": 24,
+   "stories": 14
+  },
+  "longest_week_streak": 31
+ },
+ "followers": {
+  "start": 11340,
+  "end": 15652,
+  "gained": 4312,
+  "pct": 38,
+  "by_month": [
+   11500,
+   11700,
+   12000,
+   12200,
+   12500,
+   12800,
+   13100,
+   14400,
+   14800,
+   15100,
+   15400,
+   15652
+  ],
+  "best_month": 7
+ },
+ "views": {
+  "total": 1200000,
+  "best_post_views": 312000,
+  "avg_per_post": 8100
+ },
+ "watch": {
+  "minutes": 41800,
+  "sources": [
+   "reels"
+  ]
+ },
+ "top_post": {
+  "title": "3 sinais de que sua postura pede ajuda",
+  "tipo": "reels",
+  "thumbnail_url": null,
+  "permalink": null,
+  "views": 312000,
+  "likes": 48000,
+  "saves": 9300,
+  "multiple_of_avg": 38.5,
+  "posted_at": "2026-08-11T22:00:00Z"
+ },
+ "engagement": {
+  "likes": 212000,
+  "comments": 6400,
+  "saves": 31000,
+  "shares": 18000
+ },
+ "gbp": {
+  "direction_requests": 832,
+  "calls": 1126,
+  "rating": 4.9,
+  "new_reviews": 87
+ },
+ "best_time": {
+  "weekday": 2,
+  "hour": 19,
+  "lift": 2.3
+ },
+ "approvals": {
+  "approved": 131,
+  "first_pass_pct": 82,
+  "median_minutes": 300,
+  "favourite_hour": 22,
+  "since": "2026-06-06"
+ },
+ "persona": {
+  "id": "educador",
+  "traits": [
+   {
+    "key": "saves_per_like",
+    "value": 0.146
+   },
+   {
+    "key": "top_tipo",
+    "value": "reels"
+   },
+   {
+    "key": "week_streak",
+    "value": 31
+   }
+  ]
+ }
+}

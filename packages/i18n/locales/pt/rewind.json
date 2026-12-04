@@ -1,0 +1,403 @@
+{
+  "player": {
+    "watermark": "feito com mesaas",
+    "previous": "Anterior",
+    "next": "Próximo",
+    "close": "Fechar",
+    "position": "Tela {{current}} de {{total}}",
+    "share": "Compartilhar",
+    "preparing": "Preparando imagem",
+    "shareError": "Não foi possível gerar a imagem. Tente de novo.",
+    "restart": "Ver de novo",
+    "tagTeam": "Só para a equipe",
+    "tagOwner": "Só para o dono",
+    "since": "Contado desde {{month}}.",
+    "shareTitle": "Compartilhar o seu Rewind",
+    "shareBody": "Uma imagem no formato de Stories, pronta para postar.",
+    "shareImage": "Compartilhar imagem",
+    "saveImage": "Salvar na galeria",
+    "closeSheet": "Fechar"
+  },
+  "header": {
+    "bylineWorkspace": "Rewind {{year}} da agência",
+    "bylineCliente": "Rewind {{year}} · por {{agency}}",
+    "bylineClienteNoAgency": "Rewind {{year}}"
+  },
+  "tipo": {
+    "reels": "Reels",
+    "carrossel": "Carrossel",
+    "feed": "Feed",
+    "stories": "Stories"
+  },
+  "tipoPlural": {
+    "reels": "Reels",
+    "carrossel": "carrosséis",
+    "feed": "posts de feed",
+    "stories": "Stories"
+  },
+  "ws": {
+    "intro": {
+      "eyebrow": "{{name}} apresenta",
+      "title": "O ano em que vocês não pararam de postar.",
+      "bodyClients": "Um resumo do que a equipe colocou no ar para {{count}} clientes. Toque para avançar.",
+      "bodyClients_one": "Um resumo do que a equipe colocou no ar para 1 cliente. Toque para avançar.",
+      "body": "Um resumo do que a equipe colocou no ar em {{year}}. Toque para avançar."
+    },
+    "posts": {
+      "eyebrow": "Neste ano, a agência publicou",
+      "unit": "posts no ar",
+      "unit_one": "post no ar",
+      "perDay": "São {{n}} por dia.",
+      "perWeek": "São {{n}} por semana, em média.",
+      "busiest": "{{month}} foi o mês mais intenso: {{count}} posts."
+    },
+    "formats": {
+      "title": "O formato do ano foi {{tipo}}.",
+      "bodyMore": "{{count}} {{tipos}} publicados, mais do que todos os outros formatos somados.",
+      "body": "{{count}} {{tipos}} publicados ao longo do ano."
+    },
+    "views": {
+      "eyebrow": "Somando todos os clientes, os posts de vocês tiveram",
+      "unit": "de visualizações",
+      "perDay": "São {{n}} por dia, todos os dias do ano."
+    },
+    "watch": {
+      "eyebrowBoth": "E o público ficou para assistir. Reels e YouTube somaram",
+      "eyebrowReels": "E o público ficou para assistir. Os Reels somaram",
+      "eyebrowYoutube": "E o público ficou para assistir. O YouTube somou",
+      "unit": "de tela",
+      "days": "São {{n}} dias seguidos de vídeo, sem pausa para o café.",
+      "days_one": "É um dia inteiro de vídeo, sem pausa para o café.",
+      "hours": "São {{n}} horas seguidas de vídeo, sem pausa para o café."
+    },
+    "followers": {
+      "eyebrow": "Juntos, os perfis que vocês cuidam ganharam",
+      "unit": "novos seguidores",
+      "stadium": "Daria para lotar o Maracanã {{times}} vezes.",
+      "perDay": "São {{n}} pessoas novas por dia."
+    },
+    "growth": {
+      "title": "Quem mais cresceu com vocês.",
+      "body": "Crescimento de seguidores no Instagram, de {{from}} a {{to}}."
+    },
+    "approvals": {
+      "eyebrow": "Entre enviar ao cliente e receber o aprovado, o tempo típico foi de",
+      "unit": "por post",
+      "eyebrowCount": "Os clientes aprovaram",
+      "unitCount": "posts",
+      "firstPass": "{{pct}}% dos posts foram aprovados de primeira.",
+      "fastest": "O cliente mais rápido respondeu em {{duration}}.",
+      "since": "Contado desde {{month}}, quando o histórico de aprovações começou."
+    },
+    "top": {
+      "title": "O post do ano.",
+      "caption": "{{cliente}} · {{title}}"
+    },
+    "team": {
+      "title": "Quem fez acontecer.",
+      "posts": "{{count}} posts",
+      "posts_one": "1 post",
+      "body": "Posts publicados por responsável.",
+      "onTime": "{{name}} também fechou {{pct}}% das tarefas no prazo."
+    },
+    "portfolio": {
+      "eyebrowGrew": "A carteira também cresceu. Vocês terminam o ano com",
+      "eyebrow": "Vocês terminam o ano com",
+      "unit": "clientes ativos",
+      "unit_one": "cliente ativo",
+      "new": "Foram {{count}} novos em {{year}}.",
+      "new_one": "Foi 1 novo em {{year}}.",
+      "loyal": "{{over}} dos {{active}} estão com vocês há mais de seis meses."
+    },
+    "persona": {
+      "eyebrow": "A agência de {{year}} foi",
+      "maquina_de_reels": {
+        "title": "Máquina de Reels",
+        "body": "Vídeo curto em primeiro lugar, ritmo constante e aprovação rápida."
+      },
+      "carrossel_lovers": {
+        "title": "Carrossel lovers",
+        "body": "Conteúdo para deslizar, salvar e voltar depois. O carrossel foi a assinatura do ano."
+      },
+      "aprovacao_relampago": {
+        "title": "Aprovação relâmpago",
+        "body": "Do envio ao aprovado num piscar de olhos. Os clientes confiaram e responderam rápido."
+      },
+      "ritmo_constante": {
+        "title": "Ritmo constante",
+        "body": "Semana após semana, sem falhar. A constância foi o que mais marcou o ano."
+      }
+    },
+    "summary": {
+      "title": "Nosso ano em números"
+    }
+  },
+  "cl": {
+    "intro": {
+      "title": "O seu ano nas redes.",
+      "bodyAgency": "Preparado por {{agency}}. Toque para avançar.",
+      "body": "Toque para avançar."
+    },
+    "posts": {
+      "eyebrow": "Neste ano, você apareceu no feed",
+      "unit": "vezes",
+      "unit_one": "vez",
+      "perWeek": "São {{n}} posts por semana, em média.",
+      "streak": "A maior sequência foi de {{count}} semanas sem falhar."
+    },
+    "followers": {
+      "eyebrow": "Você começou o ano com {{start}} seguidores. Termina com",
+      "eyebrowSince": "Em {{month}}, você tinha {{start}} seguidores. Termina o ano com",
+      "unit": "+{{pct}}% em {{year}}",
+      "gained": "São {{n}} pessoas novas acompanhando você.",
+      "gained_one": "É 1 pessoa nova acompanhando você.",
+      "best": "{{month}} foi o mês do salto."
+    },
+    "views": {
+      "eyebrow": "Os seus posts foram vistos",
+      "unit": "de vezes",
+      "avg": "Cada post foi visto, em média, {{n}} vezes.",
+      "best": "O melhor deles chegou a {{n}}."
+    },
+    "watch": {
+      "eyebrow": "As pessoas passaram",
+      "unitReels": "minutos assistindo seus Reels",
+      "unitYoutube": "minutos assistindo seus vídeos no YouTube",
+      "unitBoth": "minutos assistindo seus vídeos",
+      "days": "São {{n}} dias seguidos de vídeo.",
+      "days_one": "É um dia inteiro de vídeo.",
+      "hours": "São {{n}} horas seguidas de vídeo.",
+      "month": "Um mês inteiro de gente prestando atenção em você."
+    },
+    "top": {
+      "title": "O seu post do ano.",
+      "multiple": "Ele foi {{n}} vezes mais longe do que a média dos seus posts."
+    },
+    "engagement": {
+      "title": "O que o seu público fez com os posts.",
+      "likes": "Curtiu",
+      "saves": "Salvou",
+      "shares": "Compartilhou",
+      "comments": "Comentou",
+      "savesRatio": "Um salvamento a cada {{n}} curtidas.",
+      "commentsRatio": "Um comentário a cada {{n}} curtidas.",
+      "body": "Cada interação conta como alguém que parou para ver."
+    },
+    "gbp": {
+      "eyebrow": "E saiu da tela. No Google, pediram o caminho até você",
+      "eyebrowCalls": "E saiu da tela. No Google, ligaram para você",
+      "unit": "vezes",
+      "unit_one": "vez",
+      "calls": "Outras {{n}} pessoas ligaram direto do perfil.",
+      "calls_one": "Outra pessoa ligou direto do perfil.",
+      "rating": "A nota fechou o ano em {{rating}}.",
+      "ratingReviews": "A nota fechou o ano em {{rating}}, com {{count}} avaliações novas.",
+      "ratingReviews_one": "A nota fechou o ano em {{rating}}, com 1 avaliação nova."
+    },
+    "bestTime": {
+      "eyebrow": "O seu público está mais ligado {{prep}}",
+      "unit": "às {{hour}}",
+      "body": "Os posts publicados nesse horário alcançaram {{n}} vezes mais gente do que a média."
+    },
+    "approvals": {
+      "eyebrow": "Você também fez a sua parte. Aprovou",
+      "unit": "posts",
+      "unit_one": "post",
+      "firstPass": "{{pct}}% de primeira.",
+      "median": "Em geral, {{duration}} depois de receber.",
+      "hour": "O seu horário preferido para aprovar: {{hour}}.",
+      "since": "Tempo de resposta contado desde {{month}}."
+    },
+    "persona": {
+      "eyebrow": "O seu perfil em {{year}} foi",
+      "educador": {
+        "title": "O Educador",
+        "body": "O público salva o que você posta para ver de novo."
+      },
+      "conversador": {
+        "title": "O Conversador",
+        "body": "Os seus posts puxam conversa. O público responde, pergunta e volta."
+      },
+      "viral": {
+        "title": "O Compartilhável",
+        "body": "O público não guarda só para si: manda para os amigos."
+      },
+      "constante": {
+        "title": "O Constante",
+        "body": "Semana após semana, você esteve lá. A constância foi a marca do ano."
+      }
+    },
+    "summary": {
+      "title": "Meu ano nas redes",
+      "foot": "Preparado por {{agency}}"
+    }
+  },
+  "trait": {
+    "saves_per_like": "1 salvamento a cada {{n}} curtidas",
+    "comments_per_like": "1 comentário a cada {{n}} curtidas",
+    "shares_per_like": "1 compartilhamento a cada {{n}} curtidas",
+    "top_tipo": "{{tipo}} em 1º lugar",
+    "week_streak": "{{count}} semanas seguidas",
+    "video_share_pct": "{{n}}% em vídeo",
+    "carrossel_share_pct": "{{n}}% em carrossel",
+    "approval_median_minutes": "Aprovação em {{duration}}"
+  },
+  "stat": {
+    "posts": "posts no ar",
+    "views": "visualizações",
+    "followersGained": "novos seguidores",
+    "followersPct": "seguidores",
+    "watchWorkspace": "de vídeo assistido",
+    "watchReels": "de Reels assistidos",
+    "watchVideo": "de vídeo assistido",
+    "clients": "clientes",
+    "format": "formato do ano",
+    "persona": "perfil do ano",
+    "bestTime": "melhor horário",
+    "approved": "aprovados",
+    "firstPass": "aprovados de primeira",
+    "bestTimeValue": "{{weekday}}, {{hour}}",
+    "likes": "curtidas",
+    "saves": "salvamentos"
+  },
+  "summaryEyebrow": "{{name}} · Rewind {{year}}",
+  "topBody": "Publicado {{weekday}} de {{month}}, às {{hour}}.",
+  "weekday": [
+    "domingo",
+    "segunda",
+    "terça",
+    "quarta",
+    "quinta",
+    "sexta",
+    "sábado"
+  ],
+  "weekdayIn": [
+    "num domingo",
+    "numa segunda",
+    "numa terça",
+    "numa quarta",
+    "numa quinta",
+    "numa sexta",
+    "num sábado"
+  ],
+  "weekdayOn": [
+    "no domingo",
+    "na segunda",
+    "na terça",
+    "na quarta",
+    "na quinta",
+    "na sexta",
+    "no sábado"
+  ],
+  "month": [
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro"
+  ],
+  "monthInitial": [
+    "J",
+    "F",
+    "M",
+    "A",
+    "M",
+    "J",
+    "J",
+    "A",
+    "S",
+    "O",
+    "N",
+    "D"
+  ],
+  "share": {
+    "filename": "rewind-{{year}}",
+    "credit": "Preparado por {{agency}}"
+  },
+  "crm": {
+    "cardTitle": "O Rewind {{year}} chegou",
+    "cardBody": "Veja o ano da agência em telas, como nos stories.",
+    "cardCta": "Ver o Rewind",
+    "cardDismiss": "Dispensar",
+    "clientAction": "Rewind {{year}}",
+    "back": "Voltar",
+    "noAccess": "O Rewind da agência é só para o dono e os administradores.",
+    "notEnoughData": "Ainda não há posts suficientes neste ano para montar o Rewind.",
+    "loadError": "Não foi possível carregar o Rewind.",
+    "retry": "Tentar de novo",
+    "generate": "Gerar o Rewind",
+    "regenerate": "Gerar de novo",
+    "generating": "Gerando",
+    "notGenerated": "O Rewind {{year}} ainda não foi gerado.",
+    "agencyTitle": "Rewind {{year}} da agência",
+    "clientTitle": "Rewind {{year}} de {{name}}",
+    "generatedAt": "Números até {{date}}",
+    "play": "Assistir",
+    "screens": "Telas",
+    "screensHint": "Desligue as telas que o cliente não deve ver.",
+    "statusDraft": "Rascunho",
+    "statusPublished": "Enviado ao cliente",
+    "publish": "Enviar ao cliente",
+    "unpublish": "Recolher",
+    "copyLink": "Copiar link do Hub",
+    "linkCopied": "Link copiado",
+    "linkUnavailable": "O link do Hub deste cliente não está ativo.",
+    "published": "Rewind enviado ao cliente",
+    "unpublished": "Rewind recolhido",
+    "saveError": "Não foi possível salvar. Tente de novo.",
+    "noHubFeature": "O Hub do cliente não está no seu plano.",
+    "imageSaved": "Imagem salva",
+    "slide": {
+      "intro": "Abertura",
+      "posts": "Posts no ar",
+      "formats": "Formatos",
+      "views": "Visualizações",
+      "watch": "Tempo de vídeo",
+      "followers": "Seguidores",
+      "clients_growth": "Quem mais cresceu",
+      "approvals": "Aprovações",
+      "top_post": "Post do ano",
+      "team": "Equipe",
+      "portfolio": "Carteira",
+      "persona": "Perfil do ano",
+      "engagement": "Interações",
+      "gbp": "Google Meu Negócio",
+      "best_time": "Melhor horário",
+      "summary": "Resumo"
+    },
+    "skipped": "Sem dados suficientes",
+    "notOpen": "O Rewind abre em 1º de dezembro.",
+    "rateLimited": "Muitas tentativas seguidas. Tente de novo em alguns minutos.",
+    "pendingChanges": "Há alterações que o cliente ainda não vê.",
+    "sendChanges": "Enviar alterações",
+    "changesSent": "Alterações enviadas ao cliente.",
+    "bannerTitle": "O ano de {{name}} está pronto.",
+    "bannerBodyPostsClients": "{{posts}} posts, {{clients}} clientes e tudo o que a equipe colocou no ar em {{year}}.",
+    "bannerBodyPosts": "{{posts}} posts e tudo o que a equipe colocou no ar em {{year}}.",
+    "bannerBody": "Tudo o que a equipe colocou no ar em {{year}}, tela por tela.",
+    "bannerCta": "Ver Rewind",
+    "bannerLater": "Agora não",
+    "clientCardBody": "O ano do cliente em telas, para ele ver no Hub e postar.",
+    "statusNone": "Ainda não gerado",
+    "statusChanges": "Alterações não enviadas",
+    "generateCta": "Gerar Rewind",
+    "reviewCta": "Revisar Rewind",
+    "reviewTitle": "Revise antes de enviar",
+    "reviewHint": "Desligue as telas que não quer mostrar. O cliente só vê depois que você enviar.",
+    "skippedHint": "Telas sem dado suficiente já ficam de fora sozinhas.",
+    "noHubLink": "Este cliente não tem um link do Hub ativo. Crie um na aba Acesso para o cliente ver o Rewind.",
+    "noHubLinkCta": "Abrir Acesso",
+    "fullscreen": "Assistir em tela cheia"
+  },
+  "hub": {
+    "title": "Rewind {{year}}",
+    "shareError": "Não foi possível salvar a imagem."
+  }
+}

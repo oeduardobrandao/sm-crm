@@ -4,6 +4,8 @@
     "paths": {
       "@/*": ["./src/*"],
       "@mesaas/i18n": ["../../packages/i18n/index.ts"],
+      "@mesaas/rewind": ["../../packages/rewind/index.ts"],
+      "@mesaas/rewind/*": ["../../packages/rewind/*"],
       "@mesaas/ui/*": ["../../packages/ui/*"],
       "@mesaas/ios-kit": ["../../packages/ios-kit/index.ts"],
       "@mesaas/ios-kit/*": ["../../packages/ios-kit/*"],

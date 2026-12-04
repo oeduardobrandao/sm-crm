@@ -61,7 +61,8 @@
     "paginas": "Páginas",
     "post": "Post",
     "desempenho": "Desempenho",
-    "material": "Pedido de material"
+    "material": "Pedido de material",
+    "rewind": "Rewind"
   },
   "staff": {
     "label": "Modo equipe",
@@ -125,6 +126,12 @@
       "material_other": "{{count}} pedidos de material abertos",
       "linhas_one": "{{count}} linha editorial para decidir",
       "linhas_other": "{{count}} linhas editoriais para decidir"
+    },
+    "rewind": {
+      "eyebrow": "Rewind {{year}}",
+      "title": "O seu ano nas redes chegou.",
+      "body": "Preparado por {{agency}}.",
+      "cta": "Ver meu ano"
     }
   },
   "approvals": {

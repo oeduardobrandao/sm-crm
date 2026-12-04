@@ -25,6 +25,7 @@ vi.mock('../../pages/Relatorios', () => ({ RelatoriosPage: m.web('RelatoriosPage
 vi.mock('../../pages/RelatorioDocPage', () => ({ RelatorioDocPage: m.web('RelatorioDocPage') }));
 vi.mock('../../pages/RelatorioView', () => ({ RelatorioViewPage: m.web('RelatorioViewPage') }));
 vi.mock('../../pages/MensagensPage', () => ({ MensagensPage: m.web('MensagensPage') }));
+vi.mock('../../pages/RewindPage', () => ({ RewindPage: m.web('RewindPage') }));
 // Top-level routes outside the Hub, mocked too so the router scan below finds every web page.
 vi.mock('../../pages/RelatorioPrintPage', () => ({
   RelatorioPrintPage: m.web('RelatorioPrintPage'),
@@ -43,6 +44,7 @@ vi.mock('../pages/AgendaRoute', () => ({ AgendaRoute: m.app('AgendaRoute') }));
 vi.mock('../pages/MarcaAppPage', () => ({ MarcaAppPage: m.app('MarcaAppPage') }));
 vi.mock('../pages/PaginasAppPage', () => ({ PaginasAppPage: m.app('PaginasAppPage') }));
 vi.mock('../pages/PaginaAppPage', () => ({ PaginaAppPage: m.app('PaginaAppPage') }));
+vi.mock('../pages/RewindAppPage', () => ({ RewindAppPage: m.app('RewindAppPage') }));
 vi.mock('../pages/IdeiasRoute', () => ({ IdeiasRoute: m.app('IdeiasRoute') }));
 vi.mock('../pages/BriefingAppPage', () => ({ BriefingAppPage: m.app('BriefingAppPage') }));
 vi.mock('../pages/RelatoriosAppPage', () => ({ RelatoriosAppPage: m.app('RelatoriosAppPage') }));
@@ -108,6 +110,7 @@ const EXPLICIT: [string, string][] = [
   ['relatorios', 'app:RelatoriosAppPage'],
   ['relatorios/doc/:docId', 'app:RelatorioDocAppPage'],
   ['relatorios/:month', 'app:RelatorioLegacyAppPage'],
+  ['rewind', 'app:RewindAppPage'],
   ['mais', 'app:MaisPage'],
   ['desempenho', 'app:DesempenhoAppPage'],
 ];

@@ -21,6 +21,7 @@ import { useHubLook } from '../hooks/useHubLook';
 import { HomePagePauta } from './HomePagePauta';
 import { RESOURCE_LINKS } from './home/resourceLinks';
 import { MaterialBanner } from './home/MaterialBanner';
+import { RewindHomeCard } from './home/RewindHomeCard';
 import { CalendarSkeleton } from '../components/Skeleton';
 import { homeStats } from '../lib/homeStats';
 
@@ -218,6 +219,8 @@ export function HomePage() {
             {t('home.greeting', 'Olá,')} <em className="italic font-normal">{firstName}</em> 👋
           </h1>
         </section>
+
+        <RewindHomeCard base={base} />
 
         {/* Phones: strip above the KPIs. md and up: order-last drops it under them. */}
         <ConnectedAccounts onOpenPlatform={openPlatform} className="md:order-last" />

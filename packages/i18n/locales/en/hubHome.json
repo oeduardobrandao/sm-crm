@@ -83,6 +83,12 @@
       "items_other": "{{count}} items from you",
       "posts_one": "{{count}} post",
       "posts_other": "{{count}} posts"
+    },
+    "rewind": {
+      "eyebrow": "Rewind {{year}}",
+      "title": "Your year on social is here.",
+      "body": "Prepared by {{agency}}.",
+      "cta": "See my year"
     }
   },
   "calendar": {
