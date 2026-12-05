@@ -72,6 +72,12 @@ describe('acquisition capture', () => {
     expect(pagarme.referrer_host).toBeNull();
     const preview = buildTouch('https://mesaas.com.br/', 'https://foo-abc.vercel.app/', T0);
     expect(preview.referrer_host).toBeNull();
+    const cfPreview = buildTouch(
+      'https://mesaas.com.br/',
+      'https://feat-x-mesaas-site.acct.workers.dev/',
+      T0,
+    );
+    expect(cfPreview.referrer_host).toBeNull();
     const page = buildTouch(
       'https://staging-x.example.dev/precos',
       'https://staging-x.example.dev/',

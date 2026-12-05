@@ -91,15 +91,34 @@
     {
       "name": "hub-stg-proxy",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "--config", "node_modules/.cache/hub-stg.vite.config.ts"],
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "node_modules/.cache/hub-stg.vite.config.ts"
+      ],
       "port": 5190
     },
     {
       "name": "crm-env",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:env"],
+      "runtimeArgs": [
+        "run",
+        "dev:env"
+      ],
       "port": 5173,
       "autoPort": true
+    },
+    {
+      "name": "site-worker",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "wrangler",
+        "dev",
+        "--local",
+        "--port",
+        "8787"
+      ],
+      "port": 8787
     }
   ]
 }
