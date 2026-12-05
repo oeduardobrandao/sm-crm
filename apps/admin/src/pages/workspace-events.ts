@@ -32,10 +32,22 @@ const ACTION_MAP: Record<string, EventMeta> = {
   'popup-closed': { label: 'Popup fechado', icon: 'X' },
   'popup-cta': { label: 'Popup: clique no botão', icon: 'MousePointerClick' },
   'popup-ack': { label: 'Popup confirmado', icon: 'CheckCheck' },
+  rewind_generated: { label: 'Rewind gerado', icon: 'Sparkles' },
+  rewind_opened: { label: 'Rewind aberto', icon: 'Play' },
+  rewind_published: { label: 'Rewind publicado no Hub', icon: 'Send' },
+  rewind_unpublished: { label: 'Rewind retirado do Hub', icon: 'Undo2' },
 };
 
 /** Ações gravadas pelo trigger audit_popup_interaction (uma por PopupAction do CRM). */
 export const POPUP_ACTIONS = ['popup-seen', 'popup-closed', 'popup-cta', 'popup-ack'];
+
+/** Ações gravadas pela function `rewind` (gerar, abrir no CRM, publicar e retirar do Hub). */
+export const REWIND_ACTIONS = [
+  'rewind_generated',
+  'rewind_opened',
+  'rewind_published',
+  'rewind_unpublished',
+];
 
 export function eventMeta(action: string): EventMeta {
   return ACTION_MAP[action] ?? { label: action.replace(/[-_.]/g, ' '), icon: 'Activity' };
@@ -60,9 +72,23 @@ export function eventDescription(event: WorkspaceEvent): string {
     case 'popup-cta':
     case 'popup-ack':
       return (meta.title as string) ?? '';
+    case 'rewind_generated':
+    case 'rewind_opened':
+    case 'rewind_published':
+    case 'rewind_unpublished':
+      return rewindDescription(meta);
     default:
       return '';
   }
+}
+
+/** "Agência · 2026" ou "Cliente: Nome · 2026"; linhas antigas de publicação não trazem escopo nem nome. */
+function rewindDescription(meta: Record<string, unknown>): string {
+  const nome = typeof meta.cliente_nome === 'string' ? meta.cliente_nome : '';
+  const isClient = meta.scope === 'cliente' || meta.cliente_id != null;
+  const subject = isClient ? (nome ? `Cliente: ${nome}` : 'Cliente') : 'Agência';
+  const year = typeof meta.year === 'number' ? ` · ${meta.year}` : '';
+  return `${subject}${year}`;
 }
 
 export const FILTERABLE_TYPES = [
@@ -76,9 +102,12 @@ export const FILTERABLE_TYPES = [
   { value: 'update-role', label: 'Cargo alterado' },
   { value: 'remove-user', label: 'Membro removido' },
   { value: 'popups', label: 'Interações com popups' },
+  { value: 'rewind', label: 'Rewind' },
 ] as const;
 
 /** Ações do audit_log que uma opção do filtro cobre (grupos como 'popups' cobrem várias). */
 export function filterActions(value: string): string[] {
-  return value === 'popups' ? POPUP_ACTIONS : [value];
+  if (value === 'popups') return POPUP_ACTIONS;
+  if (value === 'rewind') return REWIND_ACTIONS;
+  return [value];
 }

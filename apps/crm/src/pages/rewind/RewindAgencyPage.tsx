@@ -21,6 +21,7 @@ import {
   useRewindLang,
   generateErrorKey,
   useRewindList,
+  useReportRewindOpened,
 } from './useRewind';
 
 export default function RewindAgencyPage() {
@@ -64,6 +65,7 @@ export default function RewindAgencyPage() {
 
   // Opening the page plays the rewind straight away once it is there.
   const ready = row.data ?? generate.data;
+  useReportRewindOpened(ready?.id);
   const [autoPlayed, setAutoPlayed] = useState(false);
   useEffect(() => {
     if (ready && !autoPlayed) {
