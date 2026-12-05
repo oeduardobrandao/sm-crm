@@ -3,6 +3,7 @@ import {
   eventMeta,
   eventDescription,
   filterActions,
+  REWIND_ACTIONS,
   FILTERABLE_TYPES,
   POPUP_ACTIONS,
 } from '../workspace-events';
@@ -113,6 +114,33 @@ describe('eventDescription', () => {
     );
   });
 
+  it('describes rewind events by subject and year', () => {
+    expect(
+      eventDescription(
+        makeEvent({
+          action: 'rewind_opened',
+          metadata: { scope: 'workspace', cliente_id: null, cliente_nome: null, year: 2026 },
+        }),
+      ),
+    ).toBe('Agência · 2026');
+    expect(
+      eventDescription(
+        makeEvent({
+          action: 'rewind_generated',
+          metadata: { scope: 'cliente', cliente_id: 5, cliente_nome: 'Clínica', year: 2026 },
+        }),
+      ),
+    ).toBe('Cliente: Clínica · 2026');
+  });
+
+  it('describes an older rewind publish row, which has no scope or client name', () => {
+    expect(
+      eventDescription(
+        makeEvent({ action: 'rewind_published', metadata: { cliente_id: 5, year: 2026 } }),
+      ),
+    ).toBe('Cliente · 2026');
+  });
+
   it('returns empty string when metadata is null', () => {
     expect(eventDescription(makeEvent({ metadata: null }))).toBe('');
   });
@@ -138,6 +166,16 @@ describe('FILTERABLE_TYPES', () => {
 });
 
 describe('filterActions', () => {
+  it('expands the rewind group into every rewind action, each with a label', () => {
+    expect(filterActions('rewind')).toEqual(REWIND_ACTIONS);
+    expect(REWIND_ACTIONS.map((a) => eventMeta(a).label)).toEqual([
+      'Rewind gerado',
+      'Rewind aberto',
+      'Rewind publicado no Hub',
+      'Rewind retirado do Hub',
+    ]);
+  });
+
   it('expands the popups group into every popup action', () => {
     expect(filterActions('popups')).toEqual(POPUP_ACTIONS);
   });

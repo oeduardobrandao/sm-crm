@@ -33,6 +33,7 @@ import {
   useRewindLang,
   generateErrorKey,
   useRewindList,
+  useReportRewindOpened,
 } from './useRewind';
 
 export default function RewindClientReviewPage() {
@@ -101,6 +102,7 @@ function Review({ clienteId }: { clienteId: number }) {
   });
   // Until the refreshed list names the new row, the generated one is what there is.
   const data = row.data ?? (generate.data?.cliente_id === clienteId ? generate.data : undefined);
+  useReportRewindOpened(data?.id);
 
   // No rewind for this client yet: generate it by itself, once per visit, and only for someone
   // who can open the client (its row loaded). The ref survives the StrictMode double effect and

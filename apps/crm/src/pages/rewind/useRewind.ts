@@ -1,9 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { normalizeRewindLang, type RewindLang } from '@mesaas/rewind/card';
 import { useAuth } from '@/context/AuthContext';
 import { isClientScoped } from '@/lib/permissions';
-import { listRewinds, rewindSwitchYear } from '@/store/rewind';
+import { listRewinds, reportRewindOpened, rewindSwitchYear } from '@/store/rewind';
 import { getCurrentWorkspace } from '@/store/workspace';
 
 export const REWIND_LIST_KEY = ['rewind', 'list'] as const;
@@ -61,4 +62,17 @@ export function generateErrorKey(code: string | null): string {
   if (code === 'rewind_not_open') return 'crm.notOpen';
   if (code === 'rate_limited') return 'crm.rateLimited';
   return 'crm.loadError';
+}
+
+/**
+ * Reports "opened" once per visit for the rewind a page is showing (its id, undefined until there
+ * is one). The ref survives the StrictMode double effect and a regenerate, which keeps the id.
+ */
+export function useReportRewindOpened(id: string | undefined): void {
+  const reported = useRef<string | null>(null);
+  useEffect(() => {
+    if (!id || reported.current === id) return;
+    reported.current = id;
+    void reportRewindOpened(id);
+  }, [id]);
 }

@@ -75,6 +75,10 @@ const SUMMARY_COLUMNS = "id, conta_id, scope, cliente_id, year, hidden_slides, g
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GENERATE_LIMIT = 20;
 const GENERATE_WINDOW_S = 600;
+// "Opened" only feeds the audit trail (Admin > workspace > Eventos): its own budget, so it can
+// neither flood audit_log nor eat the generate budget.
+const OPENED_LIMIT = 30;
+const OPENED_WINDOW_S = 600;
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -182,6 +186,22 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
         snapshot: stripForViewer(r.data_snapshot, role),
       });
 
+      /** Audit trail entry (never the snapshot): what the Admin's event history shows. */
+      const audit = async (action: string, r: Pick<RewindRow, "id" | "scope" | "cliente_id" | "year">) =>
+        await insertAuditLog(db, {
+          conta_id: contaId,
+          actor_user_id: user.id,
+          action,
+          resource_type: "rewind",
+          resource_id: r.id,
+          metadata: {
+            scope: r.scope,
+            cliente_id: r.cliente_id,
+            cliente_nome: await clienteName(r.cliente_id).catch(() => null),
+            year: r.year,
+          },
+        });
+
       const loadRow = async (id: string): Promise<RewindRow> => {
         if (!UUID_RE.test(id)) throw new HttpError(404, "not_found");
         const { data, error } = await db.from("rewinds").select(ROW_COLUMNS).eq("id", id).eq("conta_id", contaId)
@@ -262,6 +282,7 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
           p_user: user.id,
         });
         if (error || !row) throw new Error(`rewind upsert failed: ${error?.message ?? "no row"}`);
+        await audit("rewind_generated", row as RewindRow);
         return json({ rewind: await detail(row as RewindRow) });
       }
 
@@ -286,6 +307,16 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
           return json({ rewind: await detail(data as RewindRow) });
         }
 
+        // POST /:id/opened -> audit only: someone on the team watched this rewind in the CRM.
+        // Over the budget it still answers ok and writes nothing.
+        if (req.method === "POST" && seg.length === 2 && seg[1] === "opened") {
+          const row = await loadRow(id);
+          if (await deps.rateLimit(db, `rewind-opened:${user.id}`, OPENED_LIMIT, OPENED_WINDOW_S)) {
+            await audit("rewind_opened", row);
+          }
+          return json({ ok: true });
+        }
+
         // POST /:id/publish | /:id/unpublish (client rewind only)
         if (req.method === "POST" && seg.length === 2 && (seg[1] === "publish" || seg[1] === "unpublish")) {
           const row = await loadRow(id);
@@ -307,14 +338,7 @@ export function createRewindHandler(deps: RewindHandlerDeps) {
             .select(ROW_COLUMNS).maybeSingle();
           if (error || !data) throw new Error(`rewind ${seg[1]} failed: ${error?.message ?? "no row"}`);
           if (publish || row.published_at != null) {
-            await insertAuditLog(db, {
-              conta_id: contaId,
-              actor_user_id: user.id,
-              action: publish ? "rewind_published" : "rewind_unpublished",
-              resource_type: "rewind",
-              resource_id: row.id,
-              metadata: { cliente_id: row.cliente_id, year: row.year },
-            });
+            await audit(publish ? "rewind_published" : "rewind_unpublished", row);
           }
           return json({ rewind: await detail(data as RewindRow) });
         }

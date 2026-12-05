@@ -23,6 +23,8 @@ import {
   X,
   MousePointerClick,
   CheckCheck,
+  Sparkles,
+  Play,
   ChevronLeft,
   ChevronRight,
   type LucideIcon,
@@ -76,6 +78,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
   X,
   MousePointerClick,
   CheckCheck,
+  Sparkles,
+  Play,
 };
 
 const PAGE_SIZE = 15;

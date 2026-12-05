@@ -98,6 +98,8 @@ interface Setup {
   noAuth?: boolean;
   member?: boolean;
   hub?: boolean;
+  /** False: the "opened" audit budget is spent. */
+  openedBudget?: boolean;
   now?: Date;
   inputs?: { cliente?: ClienteInput; workspace?: WorkspaceInput };
 }
@@ -129,7 +131,7 @@ function setup(s: Setup = {}) {
       loaded.push("workspace");
       return Promise.resolve(s.inputs?.workspace ?? workspaceInput());
     },
-    rateLimit: () => Promise.resolve(true),
+    rateLimit: (_db, key) => Promise.resolve(key.startsWith("rewind-opened:") ? s.openedBudget ?? true : true),
     planFeature: () => Promise.resolve(s.hub ?? true),
     loadClientScope: () => Promise.resolve(s.scope ?? allClientsScope()),
   };
@@ -309,6 +311,62 @@ Deno.test("rewind generate: agency rewind for the owner upserts the computed sna
   assertEquals(p.p_year, 2026);
   assertEquals((p.p_snapshot as { data_through: string }).data_through, "2026-12-03");
   assertEquals(p.p_user, USER);
+  const audit = db.calls.find((c) => c.table === "audit_log" && c.operation === "insert")!;
+  assertEquals(audit.payload, {
+    conta_id: WS,
+    actor_user_id: USER,
+    action: "rewind_generated",
+    resource_type: "rewind",
+    resource_id: RID,
+    metadata: { scope: "workspace", cliente_id: null, cliente_nome: null, year: 2026 },
+  });
+});
+
+// ---- opened (audit only) -------------------------------------------------------------------
+
+const audits = (db: { calls: { table: string; operation: string; payload?: unknown }[] }) =>
+  db.calls.filter((c) => c.table === "audit_log" && c.operation === "insert").map((c) => c.payload as Record<string, unknown>);
+
+Deno.test("rewind opened: writes one audit entry with the client name and answers ok", async () => {
+  const { db, handler } = setup({ role: "agent", scope: restricted([5]) });
+  db.queue("rewinds", "select", { data: clienteRow(), error: null });
+  db.queue("clientes", "select", { data: { nome: "Clínica" }, error: null });
+  const res = await handler(req("POST", `/${RID}/opened`));
+  assertEquals(res.status, 200);
+  assertEquals(await body(res), { ok: true });
+  assertEquals(audits(db), [{
+    conta_id: WS,
+    actor_user_id: USER,
+    action: "rewind_opened",
+    resource_type: "rewind",
+    resource_id: RID,
+    metadata: { scope: "cliente", cliente_id: 5, cliente_nome: "Clínica", year: 2026 },
+  }]);
+});
+
+Deno.test("rewind opened: a row the caller may not see is not found and writes nothing", async () => {
+  const outside = setup({ role: "agent", scope: restricted([6]) });
+  outside.db.queue("rewinds", "select", { data: clienteRow(), error: null });
+  assertEquals((await outside.handler(req("POST", `/${RID}/opened`))).status, 404);
+  assertEquals(audits(outside.db), []);
+
+  const agency = setup({ role: "agent" });
+  agency.db.queue("rewinds", "select", { data: workspaceRow(), error: null });
+  assertEquals((await agency.handler(req("POST", `/${RID}/opened`))).status, 404);
+  assertEquals(audits(agency.db), []);
+
+  const bad = setup();
+  assertEquals((await bad.handler(req("POST", "/not-a-uuid/opened"))).status, 404);
+  assertEquals(audits(bad.db), []);
+});
+
+Deno.test("rewind opened: over its budget it still answers ok and writes nothing", async () => {
+  const { db, handler } = setup({ openedBudget: false });
+  db.queue("rewinds", "select", { data: workspaceRow(), error: null });
+  const res = await handler(req("POST", `/${RID}/opened`));
+  assertEquals(res.status, 200);
+  assertEquals(await body(res), { ok: true });
+  assertEquals(audits(db), []);
 });
 
 Deno.test("rewind generate: agents and restricted admins cannot generate the agency rewind", async () => {

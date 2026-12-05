@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const listRewinds = vi.fn();
 const generateRewind = vi.fn();
+const reportRewindOpened = vi.fn();
 const auth = {
   workspaceRole: 'owner' as string | null,
   membershipResolved: true,
@@ -20,6 +21,7 @@ vi.mock('@/store/rewind', async (orig) => {
     ...actual,
     listRewinds: () => listRewinds(),
     generateRewind: (input: unknown) => generateRewind(input),
+    reportRewindOpened: (id: string) => reportRewindOpened(id),
   };
 });
 vi.mock('@/store/workspace', () => ({ getCurrentWorkspace: async () => ({ language: 'pt' }) }));
@@ -64,6 +66,7 @@ describe('RewindAgencyPage auto-generation', () => {
   beforeEach(() => {
     listRewinds.mockReset();
     generateRewind.mockReset();
+    reportRewindOpened.mockReset();
     auth.workspaceRole = 'owner';
     listRewinds.mockResolvedValue([]);
   });
@@ -81,6 +84,9 @@ describe('RewindAgencyPage auto-generation', () => {
     resolve(ROW);
     expect(await screen.findByText('player')).toBeInTheDocument();
     expect(generateRewind).toHaveBeenCalledTimes(1);
+    // Reported as opened once per visit, StrictMode's double effect included.
+    expect(reportRewindOpened).toHaveBeenCalledTimes(1);
+    expect(reportRewindOpened).toHaveBeenCalledWith('rw-1');
   });
 
   it('a failure shows the error with a retry, and does not fire again by itself', async () => {
@@ -88,6 +94,7 @@ describe('RewindAgencyPage auto-generation', () => {
     renderPage();
     const retry = await screen.findByRole('button', { name: 'crm.retry' });
     expect(generateRewind).toHaveBeenCalledTimes(1);
+    expect(reportRewindOpened).not.toHaveBeenCalled();
     generateRewind.mockResolvedValue(ROW);
     fireEvent.click(retry);
     expect(await screen.findByText('player')).toBeInTheDocument();

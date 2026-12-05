@@ -174,6 +174,19 @@ export async function unpublishRewind(id: string): Promise<RewindRow | null> {
   return rowOf(await call('POST', `/${encodeURIComponent(id)}/unpublish`));
 }
 
+/**
+ * Tells the backend this rewind was opened in the CRM (audit trail only, shown in the Admin's
+ * workspace events). Best effort: never throws and never blocks the page.
+ */
+export async function reportRewindOpened(id: string): Promise<void> {
+  if (fixtureMode()) return;
+  try {
+    await call('POST', `/${encodeURIComponent(id)}/opened`);
+  } catch {
+    // An older function answers 404; the trail entry is not worth an error.
+  }
+}
+
 /** The current rewind of a subject in a list, if any. */
 export function findRewind(
   list: RewindListItem[] | undefined,
