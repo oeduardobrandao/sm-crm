@@ -9,10 +9,12 @@ vi.mock('@/services/billing', async (importOriginal) => {
   return { ...actual, getReverseTrialOffer: vi.fn(), startReverseTrial: vi.fn() };
 });
 vi.mock('@/lib/analytics', () => ({ captureEvent: vi.fn() }));
+vi.mock('@/lib/openaiAdsLoader', () => ({ trackOpenAiAdsEvent: vi.fn() }));
 
 import { useAuth } from '../../../context/AuthContext';
 import { getReverseTrialOffer, startReverseTrial } from '@/services/billing';
 import { captureEvent } from '@/lib/analytics';
+import { trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
 import { useReverseTrialStart } from '../useReverseTrialStart';
 
 const ENDS_AT = '2026-12-08T17:00:00Z';
@@ -73,6 +75,35 @@ describe('useReverseTrialStart', () => {
 
     act(() => result.current.dismissWelcome());
     expect(result.current.welcomeEndsAt).toBeNull();
+  });
+
+  it('keys the ChatGPT ads trial event on the active workspace, like the server', async () => {
+    // start_reverse_trial starts the trial on get_my_conta_id() (active_workspace_id) and the
+    // Conversions API sends `trial:<that id>`: the pixel must send the same id to deduplicate.
+    vi.mocked(useAuth).mockReturnValue({
+      role: 'owner',
+      workspaceRole: 'owner',
+      profile: { conta_id: 'ws-legacy', active_workspace_id: 'ws-active' },
+    } as never);
+    const { result } = run('/dashboard');
+    await waitFor(() => expect(result.current.welcomeEndsAt).toBe(ENDS_AT));
+    expect(trackOpenAiAdsEvent).toHaveBeenCalledWith(
+      { name: 'trial_started', data: { type: 'plan_enrollment' } },
+      { eventId: 'trial:ws-active' },
+    );
+  });
+
+  it('falls back to conta_id for the trial event id without an active workspace', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      role: 'owner',
+      workspaceRole: 'owner',
+      profile: { conta_id: 'ws-1' },
+    } as never);
+    const { result } = run('/dashboard');
+    await waitFor(() => expect(result.current.welcomeEndsAt).toBe(ENDS_AT));
+    expect(trackOpenAiAdsEvent).toHaveBeenCalledWith(expect.anything(), {
+      eventId: 'trial:ws-1',
+    });
   });
 
   it('runs_on_native', async () => {

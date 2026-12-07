@@ -15,6 +15,7 @@ vi.mock('@/services/billing', async (importOriginal) => {
   };
 });
 vi.mock('@/lib/analytics', () => ({ captureEvent: vi.fn() }));
+vi.mock('@/lib/openaiAdsLoader', () => ({ trackOpenAiAdsEvent: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { useAuth } from '@/context/AuthContext';
@@ -25,6 +26,7 @@ import {
   startReverseTrial,
 } from '@/services/billing';
 import { captureEvent } from '@/lib/analytics';
+import { trackOpenAiAdsEvent } from '@/lib/openaiAdsLoader';
 import { toast } from 'sonner';
 import userEvent from '@testing-library/user-event';
 import { TrialNudgeCard } from '../TrialNudgeCard';
@@ -242,6 +244,30 @@ describe('TrialNudgeCard with the reverse trial switch on', () => {
     );
     expect(toast.success).toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['billing'] });
+  });
+
+  it('keys the ChatGPT ads trial event on the active workspace, like the server', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      role: 'owner',
+      profile: { conta_id: 'ws-legacy', active_workspace_id: 'ws-active' },
+    } as never);
+    vi.mocked(getReverseTrialOffer).mockResolvedValue({
+      enabled: true,
+      eligible: true,
+      auto: false,
+    });
+    vi.mocked(startReverseTrial).mockResolvedValue({
+      started: true,
+      endsAt: '2026-12-08T17:00:00Z',
+    });
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Testar o Pro' }));
+    await waitFor(() =>
+      expect(trackOpenAiAdsEvent).toHaveBeenCalledWith(
+        { name: 'trial_started', data: { type: 'plan_enrollment' } },
+        { eventId: 'trial:ws-active' },
+      ),
+    );
   });
 
   it('shows an error when the server refuses', async () => {
