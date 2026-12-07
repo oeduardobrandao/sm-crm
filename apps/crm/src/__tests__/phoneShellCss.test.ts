@@ -49,6 +49,8 @@ const NOT_SHELL_FILES: Record<string, string> = {
   'apps/crm/src/pages/landing/landing.css': 'public landing (some classes are orphans in JS)',
   'apps/crm/src/pages/landing/landing-v2.css': 'public landing',
   'apps/crm/src/pages/blog/blog.css': 'public blog',
+  'apps/crm/src/pages/imersao-ia/imersao.css':
+    'public event landing (/imersao-ia), outside the CRM shell',
   'apps/crm/src/pages/workspace-setup/workspace-setup.css':
     'standalone onboarding card on the auth backdrop: no AppLayout, no phone shell',
   'apps/crm/src/pages/comecar/comecar.css':

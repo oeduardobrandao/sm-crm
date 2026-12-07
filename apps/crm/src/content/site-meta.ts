@@ -163,6 +163,15 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
     lastmod: '2026-07-24',
   },
   {
+    path: '/imersao-ia',
+    file: 'imersao-ia.html',
+    title: 'Imersão IA para Socials e Agências: ao vivo, 19 de dezembro',
+    description:
+      'Uma manhã ao vivo com Débora Kristin para usar o Claude na estratégia, nos carrosséis e na edição de vídeos dos seus clientes. Sábado, 19/12, 9h às 12h.',
+    lastmod: '2026-12-07',
+    ogImage: `${SITE_URL}/imersao-ia/debora-hero.jpg`,
+  },
+  {
     path: '/en',
     file: 'en.html',
     title: 'Mesaas: Social Media CRM and Client Approvals for Agencies',

@@ -36,6 +36,8 @@
     "apps/crm/src/pages/politica-privacidade/**/*.tsx",
     "apps/crm/src/pages/termos-de-uso/**/*.tsx",
     "apps/crm/src/pages/lgpd/**/*.tsx",
+    "apps/crm/src/pages/imersao-ia/ImersaoContent.tsx",
+    "apps/crm/src/pages/imersao-ia/imersaoData.ts",
     "apps/crm/src/pages/en/PrivacyPageEn.tsx",
     "apps/crm/src/pages/en/TermsPageEn.tsx",
     "apps/crm/src/pages/en/LegalPageShellEn.tsx",

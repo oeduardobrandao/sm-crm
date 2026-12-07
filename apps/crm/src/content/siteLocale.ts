@@ -23,6 +23,7 @@ const PORTUGUESE_SITE_PATHS = new Set([
   '/politica-de-privacidade',
   '/termos-de-uso',
   '/lgpd',
+  '/imersao-ia',
   '/novidades',
   '/blog',
 ]);

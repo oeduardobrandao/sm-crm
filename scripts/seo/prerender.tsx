@@ -71,6 +71,7 @@ import PrivacyPageEn from '../../apps/crm/src/pages/en/PrivacyPageEn';
 import TermsPageEn from '../../apps/crm/src/pages/en/TermsPageEn';
 import TermosPage from '../../apps/crm/src/pages/termos-de-uso/TermosPage';
 import LgpdPage from '../../apps/crm/src/pages/lgpd/LgpdPage';
+import ImersaoContent from '../../apps/crm/src/pages/imersao-ia/ImersaoContent';
 
 const rawChangelog = JSON.parse(readFileSync('apps/crm/src/content/changelog.json', 'utf8'));
 const parsed = changelogSchema.safeParse(rawChangelog);
@@ -122,6 +123,8 @@ function bodyFor(path: string): string | undefined {
   if (path === '/en/privacy') return renderToStaticMarkup(<PrivacyPageEn />);
   if (path === '/en/terms') return renderToStaticMarkup(<TermsPageEn />);
   if (path === '/lgpd') return renderToStaticMarkup(<LgpdPage />);
+  // Lote e contagem do instante do build; a página atualiza ao carregar o JS.
+  if (path === '/imersao-ia') return renderToStaticMarkup(<ImersaoContent now={Date.now()} />);
   const page = marketingPageBySlug(path.slice(1));
   return page ? renderMarketingPageHtml(page) : undefined;
 }
