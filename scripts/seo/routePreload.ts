@@ -25,6 +25,8 @@ export type BuildManifest = Record<string, ManifestChunk>;
 export const ROUTE_CHUNKS: Readonly<Record<string, string>> = {
   '/': 'src/pages/landing/LandingPage.tsx',
   '/precos': 'src/pages/precos/PrecosPage.tsx',
+  // Os estilos da Imersão vêm no chunk da página: sem o preload, o HTML pinta sem CSS.
+  '/imersao-ia': 'src/pages/imersao-ia/ImersaoPage.tsx',
   // The English pages are the same components with `locale="en"`.
   '/en': 'src/pages/landing/LandingPage.tsx',
   '/en/pricing': 'src/pages/precos/PrecosPage.tsx',

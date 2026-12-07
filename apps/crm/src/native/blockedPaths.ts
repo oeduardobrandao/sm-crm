@@ -19,6 +19,7 @@ const BLOCKED_PREFIXES = [
   '/aprovacao-de-post',
   '/portal-do-cliente',
   '/agente-de-conteudo-ia',
+  '/imersao-ia',
   '/afiliados',
   '/blog',
   '/novidades',

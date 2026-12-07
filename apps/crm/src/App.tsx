@@ -65,6 +65,7 @@ const TermosPage = lazy(() => import('./pages/termos-de-uso/TermosPage'));
 const PrivacyPageEn = lazy(() => import('./pages/en/PrivacyPageEn'));
 const TermsPageEn = lazy(() => import('./pages/en/TermsPageEn'));
 const LgpdPage = lazy(() => import('./pages/lgpd/LgpdPage'));
+const ImersaoPage = lazy(() => import('./pages/imersao-ia/ImersaoPage'));
 const LandingPageLazy = lazy(() => import('./pages/landing/LandingPage'));
 // Set by preloadLanding() before the first render on `/` and `/en`, so the hero paints in the same frame
 // as the rest of the shell. A plain lazy() always suspends once: the cookie banner (entry chunk)
@@ -282,6 +283,7 @@ export default function App() {
               <Route path="/politica-de-privacidade" element={<PoliticaPage />} />
               <Route path="/termos-de-uso" element={<TermosPage />} />
               <Route path="/lgpd" element={<LgpdPage />} />
+              <Route path="/imersao-ia" element={<ImersaoPage />} />
               <Route path="/novidades" element={<NovidadesPage />} />
               <Route path="/blog" element={<BlogIndexPage />} />
               <Route path="/blog/:slug" element={<BlogPostPage />} />

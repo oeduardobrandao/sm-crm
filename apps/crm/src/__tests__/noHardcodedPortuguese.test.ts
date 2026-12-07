@@ -38,6 +38,7 @@ const ALLOWED_DIRS = [
   'pages/politica-privacidade',
   'pages/afiliados',
   'pages/reels',
+  'pages/imersao-ia',
   'pages/marketing',
   'pages/en',
 ];
