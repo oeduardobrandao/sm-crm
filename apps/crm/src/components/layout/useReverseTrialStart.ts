@@ -34,7 +34,10 @@ export function useReverseTrialStart(
   opts?: { disabled?: boolean },
 ): ReverseTrialStartState {
   const { role, workspaceRole, profile } = useAuth();
-  const workspaceId = profile?.conta_id;
+  // start_reverse_trial starts the trial on get_my_conta_id(), which reads
+  // profiles.active_workspace_id, and the Conversions API twin is keyed `trial:<that id>`.
+  // The pixel's event id must be the same workspace or OpenAI counts the trial twice.
+  const workspaceId = profile?.active_workspace_id ?? profile?.conta_id;
   const queryClient = useQueryClient();
   const isOwner = (workspaceRole ?? role) === 'owner';
   const exempt = TRIAL_OFFER_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix));

@@ -81,7 +81,9 @@ export function TrialNudgeCard() {
     if (!offer.eligible) return null;
     const handleStartReverseTrial = async () => {
       setStarting(true);
-      const workspaceId = profile?.conta_id;
+      // Same workspace start_reverse_trial uses (get_my_conta_id = active_workspace_id), so the
+      // pixel event id matches the Conversions API's `trial:<workspace>`.
+      const workspaceId = profile?.active_workspace_id ?? profile?.conta_id;
       try {
         const result = await startReverseTrial('nudge');
         if (!result.started) {
