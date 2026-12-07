@@ -38,6 +38,13 @@ describe('ImersaoContent', () => {
     expect(html).toContain('Depois, R$ 97.');
   });
 
+  it('todo CTA de compra leva ao checkout, nunca a uma âncora da página', () => {
+    const html = renderToStaticMarkup(<ImersaoContent now={at('2026-12-08T12:00:00')} />);
+    // Topo, hero, cartão de preço e chamada final.
+    expect(html.split(`href="${CHECKOUT_URL}"`).length - 1).toBe(4);
+    expect(html).not.toContain('href="#inscricao"');
+  });
+
   it('fecha a inscrição depois do último lote', () => {
     const html = renderToStaticMarkup(<ImersaoContent now={at('2026-12-19T10:00:00')} />);
     expect(html).toContain('Inscrições encerradas');

@@ -318,6 +318,8 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
   const open = Boolean(lot && countdown);
   const pct = yearProgress(now);
   const pctLabel = Math.floor(pct * 100);
+  // Todo CTA de compra vai direto ao checkout; com as inscrições fechadas, à seção de inscrição.
+  const buyHref = open ? CHECKOUT_URL : '#inscricao';
 
   const timerLabel = !open
     ? 'Inscrições encerradas'
@@ -352,7 +354,9 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
             <a href="#quem-ensina">Quem ensina</a>
             <a href="#faq">FAQ</a>
           </nav>
-          <CtaLink size="small">Garantir vaga</CtaLink>
+          <CtaLink size="small" href={buyHref}>
+            Garantir vaga
+          </CtaLink>
         </div>
       </header>
 
@@ -382,7 +386,9 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
                 programar.
               </p>
               <div className="imx-hero-cta">
-                <CtaLink size="big">Quero entrar por R$ {price}</CtaLink>
+                <CtaLink size="big" href={buyHref}>
+                  Quero entrar por R$ {price}
+                </CtaLink>
                 <CtaLink variant="ghost" size="big" href="#programa">
                   Ver o programa
                 </CtaLink>
@@ -763,7 +769,9 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
               Não é sobre pedir para a IA escrever uma legenda. É sobre construir uma operação de
               conteúdo muito mais inteligente.
             </p>
-            <CtaLink size="big">Garantir minha vaga por R$ {price}</CtaLink>
+            <CtaLink size="big" href={buyHref}>
+              Garantir minha vaga por R$ {price}
+            </CtaLink>
             <p className="imx-final-check">
               <Check size={16} aria-hidden="true" /> Sábado, 19/12 · 9h às 12h · ao vivo no Zoom
             </p>

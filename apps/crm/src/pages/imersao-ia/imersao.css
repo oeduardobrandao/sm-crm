@@ -400,13 +400,14 @@
 .imx-float svg {
   color: var(--imx-amber);
 }
+/* Fora do rosto: um selo na borda de cima (sobre a parede), outro na borda direita, na altura do ombro. */
 .imx-float--a {
-  right: -28px;
-  top: 22%;
+  right: 24px;
+  top: -18px;
 }
 .imx-float--b {
-  left: -44px;
-  top: 52%;
+  right: -28px;
+  top: 62%;
   animation-delay: -3s;
 }
 @keyframes imx-bob {
@@ -1360,10 +1361,10 @@
     right: 16px;
   }
   .imx-float--a {
-    right: -8px;
+    right: 16px;
   }
   .imx-float--b {
-    left: -8px;
+    right: -8px;
   }
   .imx-day {
     grid-template-columns: 1fr;
