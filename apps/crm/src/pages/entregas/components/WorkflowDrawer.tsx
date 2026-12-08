@@ -160,6 +160,7 @@ import { useMaterialSummary } from '../hooks/useMaterialSummary';
 import { materialBadge, type MaterialBadgeData } from '../materialSummary';
 import { MaterialBadge } from './MaterialBadge';
 import { useSuggestionMoveGuard } from '../hooks/useSuggestionMoveGuard';
+import { requeueFailedPostAfterReschedule } from '../requeueOnReschedule';
 import { PostStatusChip } from './PostStatusChip';
 import { formatPostDate, formatPostDateFull } from '@/utils/postDate';
 import { PostEditorBody } from './PostEditorBody';
@@ -695,14 +696,19 @@ export function WorkflowDrawer({
       }
       return;
     }
+    const before = posts.find((p) => p.id === id);
     try {
       await updateWorkflowPost(id, { [field]: value } as Partial<WorkflowPost>);
       refresh();
-      return true;
     } catch (err) {
       toast.error(scopeErrorOr(err, t('workflowDrawer.updateError')));
       return false;
     }
+    // A failed post is invisible to the publish cron: a new future date puts it back in line.
+    if (field === 'scheduled_at' && before) {
+      if (await requeueFailedPostAfterReschedule(before, value as string | null)) refresh();
+    }
+    return true;
   };
 
   const handleConfirmStatusChange = async () => {

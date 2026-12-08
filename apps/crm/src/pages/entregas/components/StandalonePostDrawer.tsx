@@ -82,6 +82,7 @@ import {
   type StatusKey,
 } from '../statusRegistry';
 import { useSuggestionMoveGuard } from '../hooks/useSuggestionMoveGuard';
+import { requeueFailedPostAfterReschedule } from '../requeueOnReschedule';
 import { CopyPostLinkButton } from '@/components/CopyPostLinkButton';
 import { CopyLinkButton } from '@/components/CopyLinkButton';
 import { PostEditorBody } from './PostEditorBody';
@@ -461,14 +462,19 @@ export function StandalonePostDrawer({
       }
       return;
     }
+    const before = post;
     try {
       await updateWorkflowPost(postId, { [field]: value } as Partial<WorkflowPost>);
       refresh();
-      return true;
     } catch (err) {
       toast.error(scopeErrorOr(err, t('standalonePostDrawer.updatePostError')));
       return false;
     }
+    // A failed post is invisible to the publish cron: a new future date puts it back in line.
+    if (field === 'scheduled_at' && before) {
+      if (await requeueFailedPostAfterReschedule(before, value as string | null)) refresh();
+    }
+    return true;
   };
 
   const handleConfirmStatusChange = async () => {

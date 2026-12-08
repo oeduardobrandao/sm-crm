@@ -200,6 +200,7 @@
   "publishError": {
     "reconnectCta": "Reconnect Instagram",
     "rescheduled": "Post rescheduled. Publishing will be retried.",
+    "requeueFailed": "The new date was saved, but the post is still marked as failed. Use \"Try again\" to put it back in the queue.",
     "retryFailed": "Error while retrying.",
     "retry": "Try again",
     "editCollaborators": "Edit collaborators",
