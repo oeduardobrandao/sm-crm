@@ -35,3 +35,18 @@ insert into plans (
    true, true, true, true, true, true, true, true, true, true, true, true,
    true, true, true, true, true, true, true,
    50, 30, 30, 3, true, false);
+
+-- Point pg_cron at the LOCAL stack. Migration 20260324_schedule_instagram_sync_cron
+-- creates vault `project_url` with the prod URL when it is missing, so without this
+-- every local stack's cron jobs call prod's edge functions every minute.
+do $$
+declare
+  v_id uuid;
+begin
+  select id into v_id from vault.secrets where name = 'project_url';
+  if v_id is null then
+    perform vault.create_secret('http://host.docker.internal:54321', 'project_url');
+  else
+    perform vault.update_secret(v_id, 'http://host.docker.internal:54321');
+  end if;
+end $$;
