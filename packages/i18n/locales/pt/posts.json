@@ -200,6 +200,7 @@
   "publishError": {
     "reconnectCta": "Reconectar Instagram",
     "rescheduled": "Post reagendado. A publicação será tentada novamente.",
+    "requeueFailed": "A nova data foi salva, mas o post continua com falha. Use \"Tentar novamente\" para recolocá-lo na fila.",
     "retryFailed": "Erro ao tentar novamente.",
     "retry": "Tentar novamente",
     "editCollaborators": "Editar colaboradores",
