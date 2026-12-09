@@ -7,7 +7,8 @@ const updateWorkflowPost = vi.fn();
 vi.mock('../../../store', () => ({
   updateWorkflowPost: (...a: unknown[]) => updateWorkflowPost(...a),
 }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+const toastError = vi.fn();
+vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a) } }));
 vi.mock('../../entregas/components/TikTokSettingsPanel', () => ({
   TikTokSettingsPanel: (p: {
     post: { tiktok_settings: unknown };
@@ -28,6 +29,7 @@ import { ExpressPublishProgress } from '../ExpressPublishProgress';
 import { ExpressTikTokSection } from '../ExpressTikTokSection';
 
 beforeEach(() => {
+  toastError.mockReset();
   updateWorkflowPost.mockReset();
   updateWorkflowPost.mockResolvedValue(undefined);
 });
@@ -101,9 +103,11 @@ describe('ExpressTikTokSection', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'panel' }));
-    expect(updateWorkflowPost).toHaveBeenCalledWith(7, {
-      tiktok_settings: { privacy_level: 'SELF_ONLY' },
-    });
+    await waitFor(() =>
+      expect(updateWorkflowPost).toHaveBeenCalledWith(7, {
+        tiktok_settings: { privacy_level: 'SELF_ONLY' },
+      }),
+    );
     expect(onSettingsChange).toHaveBeenCalledWith({ privacy_level: 'SELF_ONLY' });
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'panel' })).toHaveAttribute(
@@ -111,5 +115,55 @@ describe('ExpressTikTokSection', () => {
         '{"privacy_level":"SELF_ONLY"}',
       ),
     );
+  });
+
+  const renderSection = (extra: Record<string, unknown> = {}) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ExpressTikTokSection
+          clientId={1}
+          postId={7}
+          tipo="feed"
+          platform="tiktok"
+          caption="oi"
+          media={undefined}
+          layout="default"
+          onReadinessChange={vi.fn()}
+          onSettingsChange={vi.fn()}
+          {...extra}
+        />
+      </QueryClientProvider>,
+    );
+
+  it('a rejected write toasts, reverts local state and re-reports', async () => {
+    updateWorkflowPost.mockRejectedValueOnce(new Error('boom'));
+    const onSettingsChange = vi.fn();
+    renderSection({ onSettingsChange });
+    fireEvent.click(screen.getByRole('button', { name: 'panel' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('boom'));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'panel' })).toHaveAttribute(
+        'data-settings',
+        'null',
+      ),
+    );
+    expect(onSettingsChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('writes run in order and onSavingChange goes true then false', async () => {
+    let release!: () => void;
+    updateWorkflowPost.mockImplementationOnce(() => new Promise<void>((r) => (release = r)));
+    const onSavingChange = vi.fn();
+    renderSection({ onSavingChange });
+    const btn = screen.getByRole('button', { name: 'panel' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(updateWorkflowPost).toHaveBeenCalledTimes(1);
+    expect(onSavingChange.mock.calls).toEqual([[true]]);
+    release();
+    await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onSavingChange.mock.calls).toEqual([[true], [false]]));
   });
 });
