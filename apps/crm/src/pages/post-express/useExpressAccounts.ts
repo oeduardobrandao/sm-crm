@@ -160,6 +160,15 @@ export function useExpressAccounts({
     void initDestinations(draft, initial);
   }, [draft, accountsSettled, available, destinationsFor, initDestinations]);
 
+  // A failed read for the selected client: nothing starts until a retry succeeds.
+  const igFailed = igQuery.status === 'error';
+  const ttFailed = tiktokFeature && ttQuery.status === 'error';
+  const accountReadError = !!selectedClientId && (igFailed || ttFailed);
+  const retryAccountRead = () => {
+    if (igFailed) void igQuery.refetch();
+    if (ttFailed) void ttQuery.refetch();
+  };
+
   return {
     igAccount,
     ttAccount,
@@ -169,5 +178,7 @@ export function useExpressAccounts({
     accountWarning,
     warningMessage,
     destinationsStarting,
+    accountReadError,
+    retryAccountRead,
   };
 }

@@ -238,6 +238,8 @@ export default function ExpressPostPage() {
     accountWarning,
     warningMessage,
     destinationsStarting,
+    accountReadError,
+    retryAccountRead,
   } = useExpressAccounts({
     selectedClientId,
     clientes,
@@ -248,8 +250,9 @@ export default function ExpressPostPage() {
   });
   const hasIg = destinations.includes('instagram');
   const hasTt = destinations.includes('tiktok');
+  // Fail closed: no Instagram account read (pending, failed or absent) means no Stories.
   const storyDisabledReason =
-    selectedClientId && igRead && !igAccount ? t('format.storiesInstagramOnly') : null;
+    selectedClientId && !igAccount ? t('format.storiesInstagramOnly') : null;
 
   useEffect(() => {
     if (!approvalAllowed && mode === 'approval') setMode('now');
@@ -371,10 +374,12 @@ export default function ExpressPostPage() {
     setTiktokSaving(false);
   }, [hasTt]);
 
-  // Stories are Instagram only: a client without Instagram can't stay on Stories.
+  // Stories are Instagram only: a client known to have no Instagram can't stay on Stories.
+  // Only a successful read flips it, so Stories chosen first survives the client's load.
+  const noInstagram = !!selectedClientId && igRead && !igAccount;
   useEffect(() => {
-    if (storyDisabledReason && isStory) setIsStory(false);
-  }, [storyDisabledReason, isStory]);
+    if (noInstagram && isStory) setIsStory(false);
+  }, [noInstagram, isStory]);
 
   function handleStoryChange(story: boolean) {
     if (story && storyDisabledReason) return;
@@ -647,6 +652,24 @@ export default function ExpressPostPage() {
     </div>
   );
 
+  const accountReadNotice = accountReadError && (
+    <div
+      role="alert"
+      className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs mt-3"
+      style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
+    >
+      <AlertCircle className="h-4 w-4 flex-shrink-0" />
+      <span>{t('warnings.accountReadError')}</span>
+      <button
+        type="button"
+        onClick={retryAccountRead}
+        className="ml-auto underline font-medium whitespace-nowrap"
+      >
+        {t('common:queryError.retry')}
+      </button>
+    </div>
+  );
+
   const approvalNotice = mode === 'approval' && selectedClientId && !hubTokenLoading && (
     <div className="mt-3">
       {hubTokenUsable ? (
@@ -726,6 +749,8 @@ export default function ExpressPostPage() {
         tiktokSection={tiktokSection('phone')}
         tiktokBranded={tiktokBranded}
         warningMessage={warningMessage}
+        accountReadError={accountReadError}
+        onRetryAccountRead={retryAccountRead}
         postId={draft?.postId ?? null}
         mediaList={mediaList}
         maxFiles={mediaMaxFiles}
@@ -849,6 +874,7 @@ export default function ExpressPostPage() {
                 />
               )}
               {accountWarningNotice}
+              {accountReadNotice}
             </section>
 
             <section className="express-vidro__section" aria-labelledby="express-media">
@@ -1111,6 +1137,7 @@ export default function ExpressPostPage() {
               </div>
             )}
             {accountWarningNotice}
+            {accountReadNotice}
           </div>
 
           {/* Step 3: Mídia */}

@@ -219,3 +219,61 @@
   display: flex;
   gap: 10px;
 }
+
+.phone-express__format-hint {
+  margin: -4px 0 12px;
+  font-size: var(--phone-text-footnote);
+  color: var(--phone-label-secondary);
+}
+
+.phone-express__retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---- Bottom bar with the TikTok declaration above the button ---- */
+.phone-express__bar--stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.phone-express__bar--stacked .phone-express__primary {
+  flex: none;
+}
+/* The bar above the tab bar is transparent: the declaration carries its own glass. */
+.phone-express__declaration {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--phone-menu-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+.phone-express__declaration p {
+  margin: 0;
+}
+.phone-express__bar-clearance {
+  height: 72px;
+}
+
+/* ---- Destination chips in the confirm sheet ---- */
+.phone-express__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-express__chips li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--phone-separator);
+  font-size: var(--phone-text-footnote);
+  font-weight: 600;
+  color: var(--phone-label);
+}

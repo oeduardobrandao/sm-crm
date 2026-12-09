@@ -32,8 +32,6 @@
     "publishingDescription": "Aguarde enquanto o post é publicado."
   },
   "progress": {
-    "sending": "Enviando para o Instagram…",
-    "done": "Concluído!",
     "waiting": "Aguardando",
     "publishing": "Publicando",
     "published": "Publicado",
@@ -103,7 +101,8 @@
     "revoked": "Token do Instagram foi revogado. Reconecte a conta nas configurações do cliente.",
     "expired": "Token do Instagram expirou. Reconecte a conta nas configurações do cliente.",
     "missingPermission": "Permissão de publicação não concedida. Reconecte a conta com as permissões necessárias.",
-    "reconnect": "Reconectar"
+    "reconnect": "Reconectar",
+    "accountReadError": "Não foi possível carregar as contas do cliente."
   },
   "mediaGallery": {
     "dropHere": "Soltar aqui",

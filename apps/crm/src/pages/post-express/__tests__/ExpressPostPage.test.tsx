@@ -1047,6 +1047,59 @@ describe('ExpressPostPage with TikTok', () => {
     expect(submit).toBeDisabled();
   });
 
+  it('Stories stays disabled for a TikTok-only client when its Instagram read fails', async () => {
+    tiktokOnly();
+    db.igError = true;
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('button', { name: 'Stories' })).toBeDisabled();
+  });
+
+  it('Stories chosen before the client stays on once an Instagram client loads', async () => {
+    renderWithProviders(<ExpressPostPage />);
+    await waitFor(() => expect(screen.getByText('Client A')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Stories' }));
+    await pickClientA();
+    await screen.findAllByText('@clienta');
+    expect(screen.getByText('Stories não usam legenda.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stories' })).toBeEnabled();
+  });
+
+  it('a failed account read shows an error with Tentar novamente that refetches it', async () => {
+    db.igError = true;
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    await screen.findByText('Não foi possível carregar as contas do cliente.');
+    fillPost();
+    const submit = screen.getByTestId('express-submit');
+    expect(submit).toBeDisabled();
+
+    db.igError = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Não foi possível carregar as contas do cliente.')).toBeNull(),
+    );
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
+  it('a failed TikTok read shows the error in the Vidro shell too', async () => {
+    both();
+    db.ttError = true;
+    renderWithProviders(
+      <VidroToolbarHarness>
+        <ExpressPostPage />
+      </VidroToolbarHarness>,
+    );
+    await screen.findByText('Client A');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '1' } });
+    await screen.findByText('Não foi possível carregar as contas do cliente.');
+    db.ttError = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('button', { name: 'TikTok' })).toBeTruthy();
+    expect(screen.queryByText('Não foi possível carregar as contas do cliente.')).toBeNull();
+  });
+
   it('the confirm buttons stay disabled while the TikTok section saves', async () => {
     both();
     let releaseSave!: () => void;
