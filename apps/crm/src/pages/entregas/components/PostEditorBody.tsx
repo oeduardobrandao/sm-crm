@@ -96,6 +96,7 @@ import { groupOptionsByOwner } from '../statusRegistry';
 import { targetsInstagram as isInstagramPost } from '../platformTargets';
 import { PostVersionHistorySheet } from './PostVersionHistorySheet';
 import { PLATFORM_DEFS, type PlatformId } from '@mesaas/platforms';
+import { setPostPlatformTargets } from '@/store/postTargets';
 import { usePostDestinations } from '../hooks/usePostDestinations';
 import { DestinationToggles } from './DestinationToggles';
 import { TipoToggle } from './TipoToggle';
@@ -699,6 +700,34 @@ export function PostEditorBody({
     </div>
   );
 
+  const applyPlatformChange = (platform: NonNullable<typeof post.platform>) => {
+    onFieldChange('platform', platform);
+    if (platform === 'tiktok' && post.ig_trial_strategy) {
+      onFieldChange('ig_trial_strategy', null);
+    }
+    clearCollaboratorsFor({ platform });
+  };
+
+  // Post Express: o gatilho do banco ignora workflow_posts.platform, então os destinos
+  // mudam em post_targets e só depois o estado local acompanha.
+  const handlePlatformChange = (platform: NonNullable<typeof post.platform>) => {
+    if (post.is_express !== true) {
+      applyPlatformChange(platform);
+      return;
+    }
+    const from = post.platform ?? 'instagram';
+    if (from === 'other' || platform === 'other') return;
+    void setPostPlatformTargets({
+      postId: post.id!,
+      contaId: post.conta_id!,
+      from,
+      to: platform,
+    }).then(
+      () => applyPlatformChange(platform),
+      (err: unknown) => toast.error(err instanceof Error ? err.message : String(err)),
+    );
+  };
+
   const handleDestinationToggle = (platform: PlatformId, on: boolean) => {
     const ownCaption =
       platform === 'instagram'
@@ -1125,7 +1154,6 @@ export function PostEditorBody({
                   tipo: post.tipo,
                   tiktokFeatureEnabled: features?.feature_tiktok === true,
                   hasActiveTikTokAccount,
-                  isExpress: post.is_express === true,
                 })}
                 lockedReason={destinationLockReason}
                 pending={destinations.toggle.isPending || destinations.isLoading}
@@ -1138,14 +1166,7 @@ export function PostEditorBody({
                 tiktokFeatureEnabled={features?.feature_tiktok === true}
                 hasActiveTikTokAccount={hasActiveTikTokAccount}
                 disabled={isScheduleLocked}
-                isExpress={post.is_express === true}
-                onChange={(platform) => {
-                  onFieldChange('platform', platform);
-                  if (platform === 'tiktok' && post.ig_trial_strategy) {
-                    onFieldChange('ig_trial_strategy', null);
-                  }
-                  clearCollaboratorsFor({ platform });
-                }}
+                onChange={handlePlatformChange}
               />
             )}
           </li>
@@ -1522,7 +1543,6 @@ export function PostEditorBody({
               tipo: post.tipo,
               tiktokFeatureEnabled: features?.feature_tiktok === true,
               hasActiveTikTokAccount,
-              isExpress: post.is_express === true,
             })}
             lockedReason={destinationLockReason}
             pending={destinations.toggle.isPending || destinations.isLoading}
@@ -1535,14 +1555,7 @@ export function PostEditorBody({
             tiktokFeatureEnabled={features?.feature_tiktok === true}
             hasActiveTikTokAccount={hasActiveTikTokAccount}
             disabled={isScheduleLocked}
-            isExpress={post.is_express === true}
-            onChange={(platform) => {
-              onFieldChange('platform', platform);
-              if (platform === 'tiktok' && post.ig_trial_strategy) {
-                onFieldChange('ig_trial_strategy', null);
-              }
-              clearCollaboratorsFor({ platform });
-            }}
+            onChange={handlePlatformChange}
           />
         )}
         <div className="drawer-post-field">

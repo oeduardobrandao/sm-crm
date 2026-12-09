@@ -122,6 +122,35 @@ export async function removePostDestination(postId: number, platform: PlatformId
   }
 }
 
+/**
+ * Troca os destinos de um post Express (Instagram / TikTok / Ambas) escrevendo
+ * post_targets direto: o gatilho a2 ignora escritas em workflow_posts.platform
+ * nesses posts, e o banco rederiva platform a cada INSERT/DELETE aqui. Adiciona
+ * primeiro e remove depois, para o post nunca ficar sem destino no meio.
+ */
+export async function setPostPlatformTargets(args: {
+  postId: number;
+  contaId: string;
+  from: 'instagram' | 'tiktok' | 'both';
+  to: 'instagram' | 'tiktok' | 'both';
+}): Promise<void> {
+  const expand = (v: 'instagram' | 'tiktok' | 'both'): PlatformId[] =>
+    v === 'both' ? ['instagram', 'tiktok'] : [v];
+  const before = expand(args.from);
+  const after = expand(args.to);
+  for (const platform of after.filter((p) => !before.includes(p))) {
+    await addPostDestination({
+      postId: args.postId,
+      contaId: args.contaId,
+      platform,
+      seedCaption: null,
+    });
+  }
+  for (const platform of before.filter((p) => !after.includes(p))) {
+    await removePostDestination(args.postId, platform);
+  }
+}
+
 /** O destino publicando ou publicado não pode ser removido (P0409 target_not_removable, migration P4). */
 export class TargetNotRemovableError extends Error {
   constructor() {

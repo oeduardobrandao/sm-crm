@@ -402,11 +402,11 @@ describe('PostEditorBody, feature_multiplatform ON', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Já publicado');
   });
 
-  it('Post Express: no Destinos row', async () => {
+  it('Post Express: shows the Destinos row', async () => {
     vi.mocked(store.getPostTargets).mockResolvedValue([target('instagram')]);
     renderBody({ post: { ...basePost, is_express: true } });
     await screen.findByRole('tab', { name: /Instagram/ });
-    expect(screen.queryByRole('group', { name: 'Destinos' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Destinos' })).toBeTruthy();
   });
 });
 

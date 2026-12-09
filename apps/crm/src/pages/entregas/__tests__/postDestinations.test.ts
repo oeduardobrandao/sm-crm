@@ -161,7 +161,6 @@ describe('destinationToggleOptions', () => {
     tipo: 'feed',
     tiktokFeatureEnabled: true,
     hasActiveTikTokAccount: true,
-    isExpress: false,
   };
   const opts = (over: Partial<Args> = {}) => destinationToggleOptions({ ...base, ...over });
 
@@ -196,8 +195,11 @@ describe('destinationToggleOptions', () => {
     ).toBe('Cliente sem conta TikTok ativa');
   });
 
-  it('Post Express has no Destinos row', () => {
-    expect(opts({ isExpress: true })).toEqual([]);
+  it('lists destinations for an Express post (no isExpress arg)', () => {
+    expect(opts({ boardPlatforms: ['instagram', 'tiktok'] }).map((o) => o.platform)).toEqual([
+      'instagram',
+      'tiktok',
+    ]);
   });
 
   it('a published destination cannot be turned off', () => {
