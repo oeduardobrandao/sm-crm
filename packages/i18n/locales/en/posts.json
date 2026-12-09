@@ -51,7 +51,7 @@
     "tiktokDelay": "TikTok can take a few minutes to show the video.",
     "tiktokQueued": "Published on Instagram. TikTok goes out shortly; follow it in Deliveries.",
     "instagramFailed": "Instagram: {{error}}",
-    "tiktokNotSent": "TikTok was not sent. Retry it in Deliveries.",
+    "tiktokNotSent": "TikTok may not have been sent. Check it in Deliveries.",
     "tiktokFailed": "TikTok: {{error}}",
     "tiktokFailedNote": "Instagram was published. Resend TikTok from Deliveries."
   },

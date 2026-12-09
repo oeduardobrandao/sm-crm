@@ -28,7 +28,7 @@ import { ExpressDestinationChips } from '../ExpressDestinationChips';
 import { ExpressPublishProgress } from '../ExpressPublishProgress';
 import { ExpressTikTokSection } from '../ExpressTikTokSection';
 import { i18n } from '@mesaas/i18n';
-import { expressNetworksLabel } from '../expressCopy';
+import { expressConfirmCopy, expressNetworksLabel } from '../expressCopy';
 
 beforeEach(() => {
   toastError.mockReset();
@@ -188,5 +188,27 @@ describe('expressNetworksLabel', () => {
     expect(en('posts:toast.published', { networks: expressNetworksLabel(['instagram'], en) })).toBe(
       'Post published on Instagram!',
     );
+  });
+});
+
+describe('expressConfirmCopy', () => {
+  it('after an Instagram failure, TikTok "may not have been sent" (the cron may have taken it)', async () => {
+    const r = { kind: 'instagramFailed' as const, error: 'falhou' };
+    const args = { mode: 'now' as const, publishing: false, publishResult: r };
+    expect(
+      expressConfirmCopy(i18n.getFixedT('pt'), { ...args, destinations: ['instagram', 'tiktok'] }),
+    ).toEqual({
+      title: 'Instagram: falhou',
+      description: 'O TikTok pode não ter sido enviado. Confira em Entregas.',
+    });
+    await i18n.loadLanguages('en');
+    expect(
+      expressConfirmCopy(i18n.getFixedT('en'), { ...args, destinations: ['instagram', 'tiktok'] })
+        .description,
+    ).toBe('TikTok may not have been sent. Check it in Deliveries.');
+    expect(
+      expressConfirmCopy(i18n.getFixedT('pt'), { ...args, destinations: ['instagram'] })
+        .description,
+    ).toBeNull();
   });
 });
