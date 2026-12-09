@@ -23,10 +23,14 @@ export function AutoPublishSetting({
   // The switch stays disabled until the stored value is known: never show a guessed one.
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A failed read says so and offers a retry; bumping `reload` re-runs the read.
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const writeStarted = useRef(false);
 
   useEffect(() => {
     setLoaded(false);
+    setLoadError(false);
     writeStarted.current = false;
     if (!visible) return;
     let cancelled = false;
@@ -36,14 +40,18 @@ export function AutoPublishSetting({
       .eq('id', clienteId)
       .single()
       .then(({ data, error }) => {
-        if (cancelled || error || !data || writeStarted.current) return;
+        if (cancelled || writeStarted.current) return;
+        if (error || !data) {
+          setLoadError(true);
+          return;
+        }
         setAutoPublish(!!data.auto_publish_on_approval);
         setLoaded(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [clienteId, visible]);
+  }, [clienteId, visible, reload]);
 
   const handleToggle = async (checked: boolean) => {
     writeStarted.current = true;
@@ -66,9 +74,35 @@ export function AutoPublishSetting({
 
   if (!visible) return null;
 
+  const loadErrorLine = loadError && (
+    <span role="alert" style={{ color: 'var(--danger-text)' }}>
+      {t('common:queryError.title')}{' '}
+      <button
+        type="button"
+        onClick={() => setReload((n) => n + 1)}
+        style={{
+          padding: 0,
+          border: 0,
+          background: 'none',
+          color: 'inherit',
+          font: 'inherit',
+          fontWeight: 600,
+          textDecoration: 'underline',
+          cursor: 'pointer',
+        }}
+      >
+        {t('common:queryError.retry')}
+      </button>
+    </span>
+  );
+
   if (isPhone) {
     return (
-      <GroupedList aria-label={t('detail.autoPublishTitle')} className="phone-cli-wrap">
+      <GroupedList
+        aria-label={t('detail.autoPublishTitle')}
+        className="phone-cli-wrap"
+        footer={loadErrorLine || undefined}
+      >
         <Cell
           label={t('detail.autoPublishTitle')}
           subtitle={t('detail.autoPublishDesc')}
@@ -92,6 +126,9 @@ export function AutoPublishSetting({
           <div style={{ color: 'var(--text-light)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
             {t('detail.autoPublishDesc')}
           </div>
+          {loadErrorLine && (
+            <div style={{ fontSize: '0.75rem', marginTop: '0.5rem' }}>{loadErrorLine}</div>
+          )}
         </div>
         <Switch
           checked={autoPublish}

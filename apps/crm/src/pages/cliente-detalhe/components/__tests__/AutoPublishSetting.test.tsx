@@ -126,16 +126,22 @@ describe('AutoPublishSetting', () => {
     await waitFor(() => expect(toggle.checked).toBe(true));
   });
 
-  it('keeps the switch disabled when the read fails', async () => {
+  it('a failed read keeps the switch disabled and offers Tentar novamente, which reads again', async () => {
     __queueSupabaseResult('clientes', 'select', { data: null, error: { message: 'boom' } });
+    __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: true } });
     render(<AutoPublishSetting clienteId={42} visible />);
     const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
-    await waitFor(() =>
-      expect(__getSupabaseCalls().some((c) => c.table === 'clientes')).toBe(true),
-    );
-    await new Promise((r) => setTimeout(r, 20));
+    expect(await screen.findByText('Não foi possível carregar os dados.')).toBeInTheDocument();
     expect(toggle.disabled).toBe(true);
     expect(toggle.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.checked).toBe(true);
+    expect(screen.queryByText('Não foi possível carregar os dados.')).not.toBeInTheDocument();
+    expect(
+      __getSupabaseCalls().filter((c) => c.table === 'clientes' && c.operation === 'select'),
+    ).toHaveLength(2);
   });
 
   it('renders nothing when not visible', () => {
@@ -149,6 +155,18 @@ describe('AutoPublishSetting', () => {
     });
     afterEach(() => {
       desktop.value = true;
+    });
+
+    it('a failed read shows the message with Tentar novamente', async () => {
+      __queueSupabaseResult('clientes', 'select', { data: null, error: { message: 'boom' } });
+      __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: false } });
+      render(<AutoPublishSetting clienteId={42} visible />);
+      const toggle = screen.getByRole('switch', { name: /Publicar automaticamente/ });
+      expect(await screen.findByText('Não foi possível carregar os dados.')).toBeInTheDocument();
+      expect(toggle).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+      await waitFor(() => expect(toggle).not.toBeDisabled());
+      expect(screen.queryByText('Não foi possível carregar os dados.')).not.toBeInTheDocument();
     });
 
     it('shows the switch cell and writes on toggle', async () => {
