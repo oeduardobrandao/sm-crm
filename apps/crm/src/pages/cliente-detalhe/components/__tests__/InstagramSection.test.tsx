@@ -158,39 +158,6 @@ describe('InstagramSection', () => {
       'connect-link-42-x@y.com',
     );
   });
-
-  describe('auto-publish toggle', () => {
-    it('loads the stored preference on mount and reflects it', async () => {
-      __queueSupabaseResult('clientes', 'select', {
-        data: { auto_publish_on_approval: true },
-      });
-      renderSection({ loadingIg: false, igSummary: IG_SUMMARY_SYNCED });
-      const toggle = await screen.findByRole('switch');
-      await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(true));
-    });
-
-    it('toggling calls supabase.from("clientes").update directly (bypasses the store layer, on purpose)', async () => {
-      __queueSupabaseResult('clientes', 'select', {
-        data: { auto_publish_on_approval: false },
-      });
-      __queueSupabaseResult('clientes', 'update', { data: null });
-      renderSection({ loadingIg: false, igSummary: IG_SUMMARY_SYNCED });
-
-      const toggle = await screen.findByRole('switch');
-      await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(false));
-      fireEvent.click(toggle);
-
-      await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(true));
-      const calls = __getSupabaseCalls();
-      const updateCall = calls.find((c) => c.table === 'clientes' && c.operation === 'update');
-      expect(updateCall?.payload).toEqual({ auto_publish_on_approval: true });
-    });
-
-    it('does not show the auto-publish toggle before the account has synced', () => {
-      renderSection({ loadingIg: false, igSummary: IG_SUMMARY_UNSYNCED });
-      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    });
-  });
 });
 
 describe('InstagramSection no celular', () => {
@@ -208,11 +175,7 @@ describe('InstagramSection no celular', () => {
     expect(screen.queryByTestId('connect-link-row')).not.toBeInTheDocument();
   });
 
-  it('once synced: analytics row and the auto-publish switch row', async () => {
-    __queueSupabaseResult('clientes', 'select', {
-      data: { auto_publish_on_approval: false },
-    });
-    __queueSupabaseResult('clientes', 'update', { data: null });
+  it('once synced: shows the analytics row', async () => {
     const { onNavigateAnalytics } = renderSection({
       loadingIg: false,
       igSummary: IG_SUMMARY_SYNCED,
@@ -221,15 +184,6 @@ describe('InstagramSection no celular', () => {
     expect(screen.getByTestId('latest-instagram-posts')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver Analytics Completo' }));
     expect(onNavigateAnalytics).toHaveBeenCalled();
-
-    const toggle = screen.getByRole('switch', { name: /Publicar automaticamente/ });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(toggle);
-    await waitFor(() => {
-      const update = __getSupabaseCalls().find(
-        (c) => c.table === 'clientes' && c.operation === 'update',
-      );
-      expect(update?.payload).toEqual({ auto_publish_on_approval: true });
-    });
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });

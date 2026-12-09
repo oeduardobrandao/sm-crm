@@ -21,6 +21,8 @@ import { captureEvent } from '@/lib/analytics';
 import { resolveIgError } from '@/lib/instagram-oauth-errors';
 import { isNativeApp } from '@/native/platform';
 import { InstagramSection } from '../components/InstagramSection';
+import { AutoPublishSetting } from '../components/AutoPublishSetting';
+import { useClienteSocialAccounts } from '@/hooks/useClienteSocialAccounts';
 import { AutomationContactsSection } from '../components/AutomationContactsSection';
 import { TikTokSection } from '../TikTokSection';
 import { YouTubeSection } from '../YouTubeSection';
@@ -260,6 +262,11 @@ export default function RedesSociaisTab() {
     enabled: !isNaN(clienteId),
   });
 
+  const { hasActiveTikTokAccount } = useClienteSocialAccounts(clienteId);
+  const autoPublishVisible =
+    !!igSummary?.account?.last_synced_at ||
+    (features?.feature_tiktok === true && hasActiveTikTokAccount);
+
   const igSyncAttempted = useRef(false);
   useEffect(() => {
     if (!igSummary || igSyncAttempted.current) return;
@@ -301,6 +308,12 @@ export default function RedesSociaisTab() {
   return (
     <>
       {tabs}
+
+      <AutoPublishSetting
+        key={`ap-${clienteId}`}
+        clienteId={clienteId}
+        visible={autoPublishVisible}
+      />
 
       {rede === 'instagram' && (
         <>

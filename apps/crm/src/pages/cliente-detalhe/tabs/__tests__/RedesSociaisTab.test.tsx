@@ -78,6 +78,16 @@ vi.mock('../../components/InstagramSection', () => ({
   ),
 }));
 
+let mockHasActiveTikTok = false;
+vi.mock('@/hooks/useClienteSocialAccounts', () => ({
+  useClienteSocialAccounts: () => ({ hasActiveTikTokAccount: mockHasActiveTikTok }),
+}));
+
+vi.mock('../../components/AutoPublishSetting', () => ({
+  AutoPublishSetting: ({ visible }: { visible: boolean }) =>
+    visible ? <div data-testid="auto-publish-setting" /> : null,
+}));
+
 import RedesSociaisTab from '../RedesSociaisTab';
 
 const CLIENTE: Cliente = {
@@ -125,9 +135,29 @@ afterEach(() => {
   mockIsDesktop = true;
   vi.clearAllMocks();
   mockFeatures = { feature_tiktok: false };
+  mockHasActiveTikTok = false;
 });
 
 describe('RedesSociaisTab', () => {
+  describe('auto-publish switch', () => {
+    it('shows the switch on the TikTok tab for a TikTok-only client', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      getTikTokSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: true };
+      mockHasActiveTikTok = true;
+      renderTab('/clientes/42/redes-sociais?rede=tiktok');
+      expect(await screen.findByTestId('auto-publish-setting')).toBeInTheDocument();
+    });
+
+    it('hides the switch without a synced Instagram or an active TikTok account', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: true };
+      renderTab('/clientes/42/redes-sociais');
+      await screen.findByTestId('instagram-section');
+      expect(screen.queryByTestId('auto-publish-setting')).not.toBeInTheDocument();
+    });
+  });
+
   describe('composition', () => {
     it('renders InstagramSection with the outlet-context cliente', async () => {
       getInstagramSummaryMock.mockResolvedValue(null);
