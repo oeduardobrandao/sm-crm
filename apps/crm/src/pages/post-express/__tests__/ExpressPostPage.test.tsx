@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 vi.mock('react-router-dom', async () => {
@@ -39,12 +39,20 @@ vi.mock('../../../services/tiktok', async () => {
 vi.mock('../../entregas/components/TikTokSettingsPanel', () => ({
   TikTokSettingsPanel: ({
     onReadinessChange,
+    onFieldChange,
   }: {
     onReadinessChange?: (r: { complete: boolean; reason?: string }) => void;
+    onFieldChange: (field: string, value: unknown) => void;
   }) => (
     <div data-testid="tiktok-panel">
       <button type="button" onClick={() => onReadinessChange?.({ complete: true })}>
         Completar TikTok
+      </button>
+      <button
+        type="button"
+        onClick={() => onFieldChange('tiktok_settings', { brand_content_toggle: false })}
+      >
+        Sem conteúdo de marca
       </button>
     </div>
   ),
@@ -60,6 +68,10 @@ const { db } = vi.hoisted(() => ({
     ttClients: [] as { client_id: number }[],
     igAccount: null as Record<string, unknown> | null,
     ttAccount: null as Record<string, unknown> | null,
+    igError: false,
+    ttError: false,
+    // Holds the per-client TikTok read open until released.
+    ttGate: null as Promise<void> | null,
     postStatus: 'aprovado_cliente' as string | null,
   },
 }));
@@ -79,7 +91,13 @@ vi.mock('../../../lib/supabase', () => {
         const q: Record<string, unknown> = {};
         q.select = () => q;
         q.eq = () => q;
-        q.maybeSingle = async () => ({ data: single(table) });
+        q.maybeSingle = async () => {
+          if (table === 'tiktok_accounts' && db.ttGate) await db.ttGate;
+          return (table === 'instagram_accounts' && db.igError) ||
+            (table === 'tiktok_accounts' && db.ttError)
+            ? { data: null, error: { message: 'leitura falhou' } }
+            : { data: single(table), error: null };
+        };
         q.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
           Promise.resolve({ data: list(table) }).then(res, rej);
         return q;
@@ -130,11 +148,14 @@ import { VidroToolbarHarness } from '@/test/vidroToolbar';
 
 function renderWithProviders(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={qc}>{ui}</QueryClientProvider>
-    </MemoryRouter>,
-  );
+  return {
+    qc,
+    ...render(
+      <MemoryRouter>
+        <QueryClientProvider client={qc}>{ui}</QueryClientProvider>
+      </MemoryRouter>,
+    ),
+  };
 }
 
 const mockClientes = [
@@ -195,6 +216,9 @@ function resetDb() {
   db.ttClients = [];
   db.igAccount = okIgAccount;
   db.ttAccount = null;
+  db.igError = false;
+  db.ttError = false;
+  db.ttGate = null;
   db.postStatus = 'aprovado_cliente';
 }
 
@@ -657,6 +681,53 @@ describe('ExpressPostPage in the Vidro toolbar', () => {
   });
 });
 
+describe('ExpressPostPage while destinations start (Vidro)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDb();
+    vi.mocked(getClientes).mockResolvedValue(mockClientes);
+    vi.mocked(useWorkspaceLimits).mockReturnValue(workspaceLimitsValue(true, true));
+    vi.mocked(getHubToken).mockResolvedValue(null as any);
+    vi.mocked(createAvulsoPost).mockResolvedValue({
+      id: 30,
+      workflow_id: null,
+      cliente_id: 1,
+      titulo: 'Post Express',
+      conteudo: null,
+      conteudo_plain: '',
+      tipo: 'feed',
+      ordem: 0,
+      status: 'rascunho',
+      is_express: true,
+      conta_id: 'conta-1',
+    });
+    vi.mocked(removeWorkflowPost).mockResolvedValue(undefined);
+  });
+
+  it('shows "preparing" instead of "choose a destination" until destinations start', async () => {
+    let openGate!: () => void;
+    db.ttGate = new Promise<void>((r) => {
+      openGate = r;
+    });
+    renderWithProviders(
+      <VidroToolbarHarness>
+        <ExpressPostPage />
+      </VidroToolbarHarness>,
+    );
+    await screen.findByText('Client A');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '1' } });
+    await screen.findByText('Simulate Upload');
+    expect(screen.getByText('Preparando rascunho...', { selector: 'aside p' })).toBeTruthy();
+    expect(screen.queryByText('Escolha um destino.')).toBeNull();
+    await act(async () => openGate());
+    await waitFor(() =>
+      expect(
+        screen.getByText('Adicione ao menos uma mídia.', { selector: 'aside p' }),
+      ).toBeTruthy(),
+    );
+  });
+});
+
 describe('ExpressPostPage with TikTok', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -682,6 +753,19 @@ describe('ExpressPostPage with TikTok', () => {
     vi.mocked(addPostDestination).mockResolvedValue(undefined as never);
     vi.mocked(removePostDestination).mockResolvedValue(undefined as never);
   });
+
+  const draftRow = {
+    workflow_id: null,
+    cliente_id: 1,
+    titulo: 'Post Express',
+    conteudo: null,
+    conteudo_plain: '',
+    tipo: 'feed' as const,
+    ordem: 0,
+    status: 'rascunho' as const,
+    is_express: true,
+    conta_id: 'conta-1',
+  };
 
   function tiktokOnly() {
     db.igClients = [];
@@ -875,5 +959,121 @@ describe('ExpressPostPage with TikTok', () => {
     fireEvent.click(close);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.getByDisplayValue('Selecionar cliente...')).toBeTruthy();
+  });
+
+  it('a failed Instagram read never drops the seeded Instagram destination', async () => {
+    both();
+    db.igError = true;
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    // Let both reads settle (one with an error).
+    await new Promise((r) => setTimeout(r, 50));
+    expect(addPostDestination).not.toHaveBeenCalled();
+    expect(removePostDestination).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('tiktok-panel')).toBeNull();
+  });
+
+  it('destinations start after a failed Instagram read succeeds on refetch', async () => {
+    db.igError = true;
+    const { qc } = renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    fillPost();
+    await new Promise((r) => setTimeout(r, 50));
+    const submit = screen.getByTestId('express-submit');
+    expect(submit).toBeDisabled();
+
+    db.igError = false;
+    await act(() => qc.refetchQueries({ queryKey: ['ig-account-express'] }));
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
+  it('a client switch never starts destinations on the draft being deleted', async () => {
+    // TikTok-only clients, so an init on the old draft would write add(tiktok).
+    tiktokOnly();
+    db.ttClients = [{ client_id: 1 }, { client_id: 2 }];
+    let openGate!: () => void;
+    db.ttGate = new Promise<void>((r) => {
+      openGate = r;
+    });
+    let releaseDelete!: () => void;
+    vi.mocked(removeWorkflowPost).mockReturnValue(
+      new Promise<void>((r) => {
+        releaseDelete = r;
+      }) as never,
+    );
+    vi.mocked(createAvulsoPost)
+      .mockResolvedValueOnce({ ...draftRow, id: 30 })
+      .mockResolvedValueOnce({ ...draftRow, id: 31, cliente_id: 2 });
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    // Draft 30 exists; its TikTok read is still open. Switch clients: the delete hangs.
+    fireEvent.change(screen.getByDisplayValue('Client A'), { target: { value: '2' } });
+    await waitFor(() => expect(removeWorkflowPost).toHaveBeenCalledWith(30));
+    await act(async () => {
+      openGate();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(addPostDestination).not.toHaveBeenCalledWith(expect.objectContaining({ postId: 30 }));
+    await act(async () => releaseDelete());
+    await waitFor(() =>
+      expect(addPostDestination).toHaveBeenCalledWith(expect.objectContaining({ postId: 31 })),
+    );
+  });
+
+  it('turning TikTok off drops its readiness and declaration flags', async () => {
+    both();
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    fireEvent.click(await screen.findByRole('button', { name: 'TikTok' }));
+    await waitFor(() => expect(addPostDestination).toHaveBeenCalled());
+    fillPost();
+    fireEvent.click(screen.getByRole('button', { name: 'Completar TikTok' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sem conteúdo de marca' }));
+    const submit = screen.getByTestId('express-submit');
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(screen.getByTestId('tiktok-posting-declaration')).not.toHaveTextContent(
+      'Conteúdo de Marca',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'TikTok' }));
+    await waitFor(() => expect(removePostDestination).toHaveBeenCalledWith(30, 'tiktok'));
+    fireEvent.click(screen.getByRole('button', { name: 'TikTok' }));
+    await waitFor(() => expect(addPostDestination).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByTestId('tiktok-posting-declaration')).toHaveTextContent(
+        'Conteúdo de Marca',
+      ),
+    );
+    expect(submit).toBeDisabled();
+  });
+
+  it('the confirm buttons stay disabled while the TikTok section saves', async () => {
+    both();
+    let releaseSave!: () => void;
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    fireEvent.click(await screen.findByRole('button', { name: 'TikTok' }));
+    await waitFor(() => expect(addPostDestination).toHaveBeenCalled());
+    fillPost();
+    fireEvent.click(screen.getByRole('button', { name: 'Completar TikTok' }));
+    const submit = screen.getByTestId('express-submit');
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    const dialog = await screen.findByRole('alertdialog');
+    const publish = within(dialog).getByRole('button', { name: 'Publicar' });
+    expect(publish).toBeEnabled();
+
+    vi.mocked(updateWorkflowPost).mockReturnValueOnce(
+      new Promise((r) => {
+        releaseSave = () => r({} as never);
+      }) as never,
+    );
+    // A save starting under the open dialog (the panel lives outside it).
+    fireEvent.click(screen.getByRole('button', { name: 'Sem conteúdo de marca', hidden: true }));
+    await waitFor(() => expect(publish).toBeDisabled());
+    fireEvent.click(publish);
+    expect(publishInstagramPostNow).not.toHaveBeenCalled();
+    await act(async () => releaseSave());
+    await waitFor(() => expect(publish).toBeEnabled());
   });
 });

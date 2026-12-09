@@ -261,6 +261,33 @@ describe('ExpressPostPage no celular', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('falha no Instagram: a folha mostra o resultado com Fechar e fechar recomeça', async () => {
+    // The status read after the failure is not aprovado_cliente: the post went out to fail.
+    vi.mocked(publishInstagramPostNow).mockRejectedValue(new Error('Mídia recusada'));
+    renderPage();
+    await pickClientA();
+    fireEvent.click(screen.getByText('Simulate Upload'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
+      target: { value: 'legenda' },
+    });
+    fireEvent.click(screen.getByTestId('express-submit'));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Publicar agora?' })).getByRole('button', {
+        name: 'Publicar',
+      }),
+    );
+
+    const sheet = await screen.findByRole('dialog', { name: 'Instagram: Mídia recusada' });
+    expect(within(sheet).queryByText(/Esta ação não pode ser desfeita/)).toBeNull();
+    expect(within(sheet).getByRole('listitem')).toHaveTextContent(/Instagram.*Falhou/);
+    expect(within(sheet).queryByRole('button', { name: 'Publicar' })).toBeNull();
+    const close = within(sheet).getAllByRole('button', { name: 'Fechar' });
+    expect(close).toHaveLength(1);
+    fireEvent.click(close[0]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('express-client')).not.toHaveTextContent('Client A');
+  });
+
   it('Cancelar fecha a confirmação sem publicar', async () => {
     renderPage();
     await pickClientA();

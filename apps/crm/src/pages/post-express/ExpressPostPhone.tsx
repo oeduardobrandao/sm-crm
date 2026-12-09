@@ -20,7 +20,7 @@ import { ExpressPublishProgress } from './ExpressPublishProgress';
 import type { ExpressProgressRow } from './ExpressConfirmDialog';
 import type { ExpressDestination } from './expressDestinations';
 import type { ExpressPublishResult } from './expressPublish';
-import { expressNetworksLabel } from './expressCopy';
+import { expressConfirmCopy, expressNetworksLabel } from './expressCopy';
 import './expressPostPhone.css';
 
 /** Acima disso a lista de clientes ganha busca. */
@@ -109,6 +109,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     destinations,
     progressRows,
     publishResult,
+    onCloseResult,
     onPublishNow,
     onSendForApproval,
   } = props;
@@ -124,16 +125,12 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
   const networks = expressNetworksLabel(destinations);
   const sendNote = mode === 'approval' ? t('approval.note') : t('publish.note', { networks });
   const showRows = publishing || publishResult !== null;
-  const confirmTitle = publishing
-    ? t('publish.publishingTitle')
-    : mode === 'approval'
-      ? t('approval.confirmTitle')
-      : t('publish.confirmTitle');
-  const confirmText = publishing
-    ? t('publish.publishingDescription')
-    : mode === 'approval'
-      ? t('approval.confirmDescription')
-      : t('publish.confirmDescription', { networks });
+  const { title: confirmTitle, description: confirmText } = expressConfirmCopy(t, {
+    mode,
+    publishing,
+    publishResult,
+    destinations,
+  });
 
   const clientFooter =
     warningMessage && selectedClientId ? (
@@ -315,14 +312,19 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
         onOpenChange={onConfirmOpenChange}
         title={confirmTitle}
         detents={['fit']}
-        showClose={!publishing}
+        showClose={!publishing && !publishResult}
         className="phone-express-confirm-sheet"
       >
         <div className="phone-express__confirm">
-          <p className="phone-express__confirm-text">{confirmText}</p>
-          {showRows ? (
-            <ExpressPublishProgress rows={progressRows} />
-          ) : (
+          {confirmText && <p className="phone-express__confirm-text">{confirmText}</p>}
+          {showRows && <ExpressPublishProgress rows={progressRows} />}
+          {publishResult ? (
+            <div className="phone-express__confirm-actions">
+              <button type="button" className="phone-express__primary" onClick={onCloseResult}>
+                {tc('actions.close')}
+              </button>
+            </div>
+          ) : showRows ? null : (
             <div className="phone-express__confirm-actions">
               <button
                 type="button"
@@ -336,7 +338,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
                 <button
                   type="button"
                   className="phone-express__primary"
-                  disabled={loading}
+                  disabled={loading || !canPublish}
                   onClick={onSendForApproval}
                 >
                   {t('approval.sendAction')}
@@ -345,7 +347,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
                 <button
                   type="button"
                   className="phone-express__primary phone-express__primary--publish"
-                  disabled={loading}
+                  disabled={loading || !canPublish}
                   onClick={onPublishNow}
                 >
                   {t('publish_action')}

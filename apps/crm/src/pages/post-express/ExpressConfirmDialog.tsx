@@ -14,7 +14,7 @@ import { TikTokPostingDeclaration } from '../entregas/components/TikTokPostingDe
 import type { ExpressDestination } from './expressDestinations';
 import type { DestinationProgress, ExpressPublishResult } from './expressPublish';
 import { ExpressPublishProgress } from './ExpressPublishProgress';
-import { expressNetworksLabel } from './expressCopy';
+import { expressConfirmCopy } from './expressCopy';
 
 export type ExpressProgressRow = { destination: ExpressDestination; progress: DestinationProgress };
 
@@ -24,6 +24,8 @@ interface ExpressConfirmDialogProps {
   /** A publish call is in flight (or the success pause before closing): nothing closes. */
   publishing: boolean;
   loading: boolean;
+  /** The page's blocker is clear: the send actions stay disabled otherwise. */
+  canSubmit: boolean;
   destinations: ExpressDestination[];
   progressRows: ExpressProgressRow[];
   /** Set only for the partial outcomes that keep the dialog open. */
@@ -41,6 +43,7 @@ export function ExpressConfirmDialog({
   mode,
   publishing,
   loading,
+  canSubmit,
   destinations,
   progressRows,
   publishResult,
@@ -53,28 +56,14 @@ export function ExpressConfirmDialog({
   const { t } = useTranslation('posts');
   const { t: tc } = useTranslation();
   const hasTt = destinations.includes('tiktok');
-  const networks = expressNetworksLabel(destinations);
   const showRows = publishing || publishResult !== null;
 
-  // The partial outcomes reuse the toast copy as the dialog's own summary.
-  let title: string;
-  let description: string | null;
-  if (publishResult?.kind === 'instagramFailed') {
-    title = t('toast.instagramFailed', { error: publishResult.error });
-    description = hasTt ? t('toast.tiktokNotSent') : null;
-  } else if (publishResult?.kind === 'tiktokQueued') {
-    title = t('toast.tiktokQueued');
-    description = null;
-  } else if (publishing) {
-    title = t('publish.publishingTitle');
-    description = t('publish.publishingDescription');
-  } else if (mode === 'approval') {
-    title = t('approval.confirmTitle');
-    description = t('approval.confirmDescription');
-  } else {
-    title = t('publish.confirmTitle');
-    description = t('publish.confirmDescription', { networks });
-  }
+  const { title, description } = expressConfirmCopy(t, {
+    mode,
+    publishing,
+    publishResult,
+    destinations,
+  });
 
   return (
     <AlertDialog
@@ -117,11 +106,15 @@ export function ExpressConfirmDialog({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={loading}>{tc('actions.cancel')}</AlertDialogCancel>
               {mode === 'approval' ? (
-                <Button onClick={onSendForApproval} disabled={loading}>
+                <Button onClick={onSendForApproval} disabled={loading || !canSubmit}>
                   {t('approval.sendAction')}
                 </Button>
               ) : (
-                <Button onClick={onPublishNow} style={{ background: '#E1306C', color: 'white' }}>
+                <Button
+                  onClick={onPublishNow}
+                  disabled={loading || !canSubmit}
+                  style={{ background: '#E1306C', color: 'white' }}
+                >
                   {t('publish_action')}
                 </Button>
               )}

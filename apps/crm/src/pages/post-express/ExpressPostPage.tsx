@@ -40,6 +40,7 @@ import {
   destinationsForFormat,
   expressBlocker,
   expressPlatform,
+  type ExpressBlocker,
 } from './expressDestinations';
 import {
   publishExpressNow,
@@ -215,7 +216,11 @@ export default function ExpressPostPage() {
     flush: flushDestinations,
     reset: resetDestinations,
   } = useExpressDestinations();
-  const initedPostRef = useRef<number | null>(null);
+  // The draft whose destinations started; until then the page reads as busy.
+  const [destinationsFor, setDestinationsFor] = useState<number | null>(null);
+  const destinationsRef = useRef(destinations);
+  const blockerRef = useRef<ExpressBlocker | null>('needClient');
+  const submittingRef = useRef(false);
   const draftRef = useRef<DraftState | null>(null);
   const mediaCountRef = useRef(0);
   const captionRef = useRef('');
@@ -235,17 +240,19 @@ export default function ExpressPostPage() {
     queryFn: getClientes,
   });
 
-  const { data: igAccount, isFetched: igFetched } = useQuery<IgAccount | null>({
+  const { data: igAccount, status: igStatus } = useQuery<IgAccount | null>({
     queryKey: ['ig-account-express', selectedClientId],
     queryFn: async () => {
       if (!selectedClientId) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('instagram_accounts')
         .select(
           'id, username, profile_picture_url, authorization_status, token_expires_at, permissions',
         )
         .eq('client_id', selectedClientId)
         .maybeSingle();
+      // A failed read is not "no account": it must never feed a destination write.
+      if (error) throw error;
       return data;
     },
     enabled: !!selectedClientId,
@@ -268,15 +275,16 @@ export default function ExpressPostPage() {
   // Fail closed, as PostEditorBody does: no TikTok until the flag reads true.
   const tiktokFeature = features?.feature_tiktok === true;
 
-  const { data: ttAccount, isFetched: ttFetched } = useQuery<TtAccount | null>({
+  const { data: ttAccount, status: ttStatus } = useQuery<TtAccount | null>({
     queryKey: ['tt-account-express', selectedClientId],
     queryFn: async () => {
       if (!selectedClientId) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('tiktok_accounts')
         .select('id, username, display_name, avatar_url, authorization_status')
         .eq('client_id', selectedClientId)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
     enabled: !!selectedClientId && tiktokFeature,
@@ -300,11 +308,14 @@ export default function ExpressPostPage() {
     tiktokFeature,
   });
   const hasIg = destinations.includes('instagram');
+  const destinationsStarting = !!draft && destinationsFor !== draft.postId;
   const hasTt = destinations.includes('tiktok');
-  // A disabled query never leaves pending: without the feature there is nothing to wait for.
-  const accountsSettled = !limitsLoading && igFetched && (!tiktokFeature || ttFetched);
+  // Only successful reads count; an errored one waits for a refetch. A disabled query
+  // never leaves pending, so without the feature there is nothing to wait for.
+  const igRead = igStatus === 'success';
+  const accountsSettled = !limitsLoading && igRead && (!tiktokFeature || ttStatus === 'success');
   const storyDisabledReason =
-    selectedClientId && igFetched && !igAccount ? t('format.storiesInstagramOnly') : null;
+    selectedClientId && igRead && !igAccount ? t('format.storiesInstagramOnly') : null;
 
   useEffect(() => {
     if (!approvalAllowed && mode === 'approval') setMode('now');
@@ -364,9 +375,14 @@ export default function ExpressPostPage() {
     tiktokReady: tiktokReadiness.complete,
     mode,
     hubTokenUsable,
-    loading: loading || destinationsPending || tiktokSaving,
+    loading: loading || destinationsPending || tiktokSaving || destinationsStarting,
   });
   const canPublish = blocker === null;
+  // The send handlers re-read these after awaiting the destination writes.
+  useEffect(() => {
+    destinationsRef.current = destinations;
+    blockerRef.current = blocker;
+  }, [destinations, blocker]);
   const networks = expressNetworksLabel(destinations);
   const tiktokBranded = declarationBrandedFlag(tiktokSettings);
 
@@ -419,12 +435,12 @@ export default function ExpressPostPage() {
   }
 
   async function handleClientChange(clientId: number | null) {
+    const old = draft;
+    // Clear the draft before the await, so nothing starts destinations on a post being deleted.
+    setDraft(null);
     resetDestinations();
     resetTikTok();
-    if (draft) {
-      await deleteDraft(draft.postId);
-      setDraft(null);
-    }
+    if (old) await deleteDraft(old.postId);
     setCaption('');
     setMediaList([]);
     setSelectedClientId(clientId);
@@ -446,13 +462,22 @@ export default function ExpressPostPage() {
 
   // Destinations start once per draft, after both account reads for its client settled.
   useEffect(() => {
-    if (!draft || !accountsSettled || initedPostRef.current === draft.postId) return;
-    initedPostRef.current = draft.postId;
+    if (!draft || !accountsSettled || destinationsFor === draft.postId) return;
     const initial = defaultExpressDestinations(available);
-    // Nothing to choose: never write (the hook would drop the seeded Instagram row).
+    // Nothing to choose: never write (the hook would drop the seeded Instagram row). Not
+    // marked as started, so a later successful refetch still starts it.
     if (initial.length === 0) return;
+    setDestinationsFor(draft.postId);
     void initDestinations(draft, initial);
-  }, [draft, accountsSettled, available, initDestinations]);
+  }, [draft, accountsSettled, available, destinationsFor, initDestinations]);
+
+  // TikTok state lives only while TikTok is chosen: a re-added section starts clean.
+  useEffect(() => {
+    if (hasTt) return;
+    setTiktokReadiness(NOT_READY);
+    setTiktokSettings(null);
+    setTiktokSaving(false);
+  }, [hasTt]);
 
   // Stories are Instagram only: a client without Instagram can't stay on Stories.
   useEffect(() => {
@@ -481,9 +506,19 @@ export default function ExpressPostPage() {
   }
 
   const handlePublishNow = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await publishNow();
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const publishNow = async () => {
     await flushDestinations();
-    if (!draft || !effectiveType) return;
-    const chosen = destinations;
+    if (blockerRef.current !== null || !draft || !effectiveType) return;
+    const chosen = destinationsRef.current;
     const label = expressNetworksLabel(chosen);
     const withTikTok = chosen.includes('tiktok');
     const viewDeliveries = {
@@ -553,8 +588,18 @@ export default function ExpressPostPage() {
   // It has no workflow to update; the post's own status is the only signal
   // the approval notification's deep link and the manual-publish path need.
   const handleSendForApproval = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await sendForApproval();
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const sendForApproval = async () => {
     await flushDestinations();
-    if (!draft || !effectiveType || !selectedClientId) return;
+    if (blockerRef.current !== null || !draft || !effectiveType || !selectedClientId) return;
 
     setLoading(true);
     try {
@@ -649,6 +694,7 @@ export default function ExpressPostPage() {
       />
     ) : null;
 
+  const tiktokSectionDefault = tiktokSection('default');
   const declaration = hasTt ? <TikTokPostingDeclaration brandedContent={tiktokBranded} /> : null;
   const ttName = ttAccount ? (ttAccount.display_name ?? ttAccount.username) : null;
   const showTtHeader = available.includes('tiktok') && !!ttName;
@@ -752,6 +798,7 @@ export default function ExpressPostPage() {
       mode={mode}
       publishing={publishing}
       loading={loading}
+      canSubmit={canPublish}
       destinations={destinations}
       progressRows={progressRows}
       publishResult={publishResult}
@@ -832,8 +879,9 @@ export default function ExpressPostPage() {
   if (inToolbar) {
     // TikTok has no preview frame (spec non-goal): only the readiness line stays.
     const showPreview = !draft || hasIg;
-    const readiness =
-      blocker === null
+    const readiness = destinationsStarting
+      ? t('empty.preparingDraft')
+      : blocker === null
         ? t(mode === 'approval' ? 'readiness.readyApproval' : 'readiness.ready')
         : expressBlockerText(blocker, t, tiktokReadiness.reason);
     return (
@@ -954,9 +1002,9 @@ export default function ExpressPostPage() {
               )}
             </section>
 
-            {tiktokSection('default') && (
+            {tiktokSectionDefault && (
               <section className="express-vidro__section" aria-label={t('labels.tiktok')}>
-                {tiktokSection('default')}
+                {tiktokSectionDefault}
               </section>
             )}
 
@@ -1236,12 +1284,12 @@ export default function ExpressPostPage() {
           </div>
 
           {/* TikTok settings, only with TikTok chosen */}
-          {tiktokSection('default') && (
+          {tiktokSectionDefault && (
             <>
               <StepIndicator state={tiktokReadiness.complete ? 'done' : 'todo'} number={5} />
               <div style={STEP_CARD_STYLE}>
                 {stepLabel(5, t('labels.tiktok'))}
-                {tiktokSection('default')}
+                {tiktokSectionDefault}
               </div>
             </>
           )}
