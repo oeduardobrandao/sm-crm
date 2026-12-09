@@ -34,9 +34,8 @@ import { ExpressConfirmDialog, type ExpressProgressRow } from './ExpressConfirmD
 import { ExpressDestinationChips } from './ExpressDestinationChips';
 import { ExpressTikTokSection } from './ExpressTikTokSection';
 import { useExpressDestinations } from './useExpressDestinations';
+import { useExpressAccounts } from './useExpressAccounts';
 import {
-  availableExpressDestinations,
-  defaultExpressDestinations,
   destinationsForFormat,
   expressBlocker,
   expressPlatform,
@@ -55,14 +54,6 @@ interface DraftState {
   contaId: string;
 }
 
-interface TtAccount {
-  id: string;
-  username: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-  authorization_status: string;
-}
-
 const NOT_READY: TikTokReadiness = { complete: false };
 
 const publishDeps: ExpressPublishDeps = {
@@ -79,15 +70,6 @@ const publishDeps: ExpressPublishDeps = {
   },
   now: () => new Date().toISOString(),
 };
-
-interface IgAccount {
-  id: number;
-  username: string | null;
-  profile_picture_url: string | null;
-  authorization_status: string;
-  token_expires_at: string | null;
-  permissions: string[] | null;
-}
 
 function detectPostType(media: PostMedia[]): 'feed' | 'reels' | 'carrossel' | null {
   if (media.length === 0) return null;
@@ -216,8 +198,6 @@ export default function ExpressPostPage() {
     flush: flushDestinations,
     reset: resetDestinations,
   } = useExpressDestinations();
-  // The draft whose destinations started; until then the page reads as busy.
-  const [destinationsFor, setDestinationsFor] = useState<number | null>(null);
   const destinationsRef = useRef(destinations);
   const blockerRef = useRef<ExpressBlocker | null>('needClient');
   const submittingRef = useRef(false);
@@ -240,32 +220,6 @@ export default function ExpressPostPage() {
     queryFn: getClientes,
   });
 
-  const { data: igAccount, status: igStatus } = useQuery<IgAccount | null>({
-    queryKey: ['ig-account-express', selectedClientId],
-    queryFn: async () => {
-      if (!selectedClientId) return null;
-      const { data, error } = await supabase
-        .from('instagram_accounts')
-        .select(
-          'id, username, profile_picture_url, authorization_status, token_expires_at, permissions',
-        )
-        .eq('client_id', selectedClientId)
-        .maybeSingle();
-      // A failed read is not "no account": it must never feed a destination write.
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!selectedClientId,
-  });
-
-  const { data: clientsWithIg = [] } = useQuery({
-    queryKey: ['clients-with-ig'],
-    queryFn: async () => {
-      const { data } = await supabase.from('instagram_accounts').select('client_id');
-      return (data ?? []).map((r: { client_id: number }) => r.client_id);
-    },
-  });
-
   // Fail closed until entitlements RESOLVE: a post sent to a workspace whose
   // hub portal is disabled becomes invisible to the client (resolveHubToken
   // rejects the entitlement), so "loading/error" must not read as "allowed".
@@ -275,45 +229,25 @@ export default function ExpressPostPage() {
   // Fail closed, as PostEditorBody does: no TikTok until the flag reads true.
   const tiktokFeature = features?.feature_tiktok === true;
 
-  const { data: ttAccount, status: ttStatus } = useQuery<TtAccount | null>({
-    queryKey: ['tt-account-express', selectedClientId],
-    queryFn: async () => {
-      if (!selectedClientId) return null;
-      const { data, error } = await supabase
-        .from('tiktok_accounts')
-        .select('id, username, display_name, avatar_url, authorization_status')
-        .eq('client_id', selectedClientId)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!selectedClientId && tiktokFeature,
-  });
-
-  const { data: clientsWithTt = [] } = useQuery({
-    queryKey: ['clients-with-tt'],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('tiktok_accounts')
-        .select('client_id')
-        .eq('authorization_status', 'active');
-      return (data ?? []).map((r: { client_id: number }) => r.client_id);
-    },
-    enabled: tiktokFeature,
-  });
-
-  const available = availableExpressDestinations({
-    hasInstagram: !!igAccount,
-    hasActiveTikTok: ttAccount?.authorization_status === 'active',
+  const {
+    igAccount,
+    ttAccount,
+    igRead,
+    available,
+    eligibleClients,
+    accountWarning,
+    warningMessage,
+    destinationsStarting,
+  } = useExpressAccounts({
+    selectedClientId,
+    clientes,
+    draft,
     tiktokFeature,
+    limitsLoading,
+    initDestinations,
   });
   const hasIg = destinations.includes('instagram');
-  const destinationsStarting = !!draft && destinationsFor !== draft.postId;
   const hasTt = destinations.includes('tiktok');
-  // Only successful reads count; an errored one waits for a refetch. A disabled query
-  // never leaves pending, so without the feature there is nothing to wait for.
-  const igRead = igStatus === 'success';
-  const accountsSettled = !limitsLoading && igRead && (!tiktokFeature || ttStatus === 'success');
   const storyDisabledReason =
     selectedClientId && igRead && !igAccount ? t('format.storiesInstagramOnly') : null;
 
@@ -328,37 +262,6 @@ export default function ExpressPostPage() {
   });
   const hubTokenUsable =
     !!hubToken && hubToken.is_active && new Date(hubToken.expires_at).getTime() > Date.now();
-
-  const eligibleClients = clientes
-    .filter(
-      (c) => clientsWithIg.includes(c.id!) || (tiktokFeature && clientsWithTt.includes(c.id!)),
-    )
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-
-  const igAccountStatus = igAccount
-    ? {
-        revoked: igAccount.authorization_status === 'revoked',
-        expired:
-          igAccount.authorization_status === 'expired' ||
-          (igAccount.token_expires_at ? new Date(igAccount.token_expires_at) < new Date() : false),
-        canPublish:
-          Array.isArray(igAccount.permissions) &&
-          igAccount.permissions.includes('instagram_business_content_publish'),
-      }
-    : null;
-
-  const accountBlocked = igAccountStatus?.revoked || igAccountStatus?.expired;
-  const missingPublishPermission = igAccountStatus ? !igAccountStatus.canPublish : false;
-  const accountWarning = accountBlocked || missingPublishPermission;
-
-  let warningMessage: string | null = null;
-  if (igAccountStatus?.revoked) {
-    warningMessage = t('warnings.revoked');
-  } else if (igAccountStatus?.expired) {
-    warningMessage = t('warnings.expired');
-  } else if (missingPublishPermission) {
-    warningMessage = t('warnings.missingPermission');
-  }
 
   const detectedType = detectPostType(mediaList);
   // Stories override media-shape detection; the rest of the page keys off effectiveType.
@@ -459,17 +362,6 @@ export default function ExpressPostPage() {
       }
     };
   }, []);
-
-  // Destinations start once per draft, after both account reads for its client settled.
-  useEffect(() => {
-    if (!draft || !accountsSettled || destinationsFor === draft.postId) return;
-    const initial = defaultExpressDestinations(available);
-    // Nothing to choose: never write (the hook would drop the seeded Instagram row). Not
-    // marked as started, so a later successful refetch still starts it.
-    if (initial.length === 0) return;
-    setDestinationsFor(draft.postId);
-    void initDestinations(draft, initial);
-  }, [draft, accountsSettled, available, destinationsFor, initDestinations]);
 
   // TikTok state lives only while TikTok is chosen: a re-added section starts clean.
   useEffect(() => {
