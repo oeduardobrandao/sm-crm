@@ -219,30 +219,3 @@
   display: flex;
   gap: 10px;
 }
-.phone-express__progress-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: var(--phone-text-footnote);
-  color: var(--phone-label-secondary);
-}
-.phone-express__progress-pct {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--phone-label);
-}
-.phone-express__progress-track {
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--phone-fill);
-}
-.phone-express__progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--phone-express-ig);
-  transition: width 300ms ease-out;
-}
-.phone-express__progress-fill[data-done] {
-  background: var(--phone-success);
-}

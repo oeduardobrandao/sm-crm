@@ -109,11 +109,14 @@ export function useExpressDestinations() {
     [setBoth, enqueue],
   );
 
+  /** Resolves once every write queued so far for the current draft has settled. */
+  const flush = useCallback(() => queueRef.current, []);
+
   const reset = useCallback(() => {
     draftRef.current = null;
     queueRef.current = Promise.resolve();
     setBoth([]);
   }, [setBoth]);
 
-  return { destinations, pending: inFlight > 0, init, setDestinations, reset };
+  return { destinations, pending: inFlight > 0, init, setDestinations, flush, reset };
 }

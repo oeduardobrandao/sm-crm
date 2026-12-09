@@ -179,6 +179,42 @@ describe('useExpressDestinations', () => {
     expect(result.current.destinations).toEqual(['instagram']);
   });
 
+  it('flush resolves only after the queued writes drained', async () => {
+    let release: () => void = () => {};
+    addPostDestination.mockImplementationOnce(() => new Promise<void>((r) => (release = r)));
+    const { result } = renderHook(() => useExpressDestinations());
+    await act(() => result.current.init({ postId: 7, contaId: 'c1' }, ['instagram']));
+    act(() => {
+      void result.current.setDestinations(['instagram', 'tiktok']);
+      void result.current.setDestinations(['instagram']);
+    });
+    let flushed = false;
+    let f: Promise<void> = Promise.resolve();
+    act(() => {
+      f = result.current.flush().then(() => {
+        flushed = true;
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(flushed).toBe(false);
+    await act(async () => {
+      release();
+      await f;
+    });
+    expect(flushed).toBe(true);
+    expect(removePostDestination).toHaveBeenCalledWith(7, 'tiktok');
+  });
+
+  it('flush with nothing queued resolves right away', async () => {
+    const { result } = renderHook(() => useExpressDestinations());
+    await act(() => result.current.flush());
+    await act(() => result.current.init({ postId: 7, contaId: 'c1' }, ['instagram']));
+    await act(() => result.current.flush());
+    expect(addPostDestination).not.toHaveBeenCalled();
+  });
+
   it('setDestinations([]) writes nothing', async () => {
     const { result } = renderHook(() => useExpressDestinations());
     await act(() => result.current.init({ postId: 7, contaId: 'c1' }, ['instagram']));

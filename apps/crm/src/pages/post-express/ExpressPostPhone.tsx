@@ -2,7 +2,7 @@
 // agrupadas, o envio vai para a barra inferior e a confirmação (com o progresso da
 // publicação) para uma folha. Estado, regras e comandos são todos da página
 // (ExpressPostPage): este componente só desenha e repassa os toques.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getIntlLocale } from '@mesaas/i18n';
@@ -16,6 +16,11 @@ import { BottomActionBar } from '@/components/mobile/BottomActionBar';
 import type { PostMedia } from '../../store';
 import { PostMediaGallery } from '../entregas/components/PostMediaGallery';
 import { ExpressPreview } from './ExpressPreview';
+import { ExpressPublishProgress } from './ExpressPublishProgress';
+import type { ExpressProgressRow } from './ExpressConfirmDialog';
+import type { ExpressDestination } from './expressDestinations';
+import type { ExpressPublishResult } from './expressPublish';
+import { expressNetworksLabel } from './expressCopy';
 import './expressPostPhone.css';
 
 /** Acima disso a lista de clientes ganha busca. */
@@ -31,12 +36,20 @@ export interface ExpressTypeChip {
 export interface ExpressPostPhoneProps {
   isStory: boolean;
   onStoryChange: (story: boolean) => void;
+  /** Set when Stories can't be chosen (client without Instagram). */
+  storyDisabledReason: string | null;
   loading: boolean;
   creatingDraft: boolean;
   clients: { id: number; nome: string }[];
   selectedClientId: number | null;
   onClientChange: (clientId: number | null) => void;
   igAccount: { username: string | null; profile_picture_url: string | null } | null;
+  ttAccount: { name: string | null; avatar: string | null } | null;
+  available: ExpressDestination[];
+  destinations: ExpressDestination[];
+  onDestinationsChange: (next: ExpressDestination[]) => void;
+  tiktokSection: ReactNode | null;
+  tiktokBranded: boolean | undefined;
   warningMessage: string | null;
   postId: number | null;
   mediaList: PostMedia[];
@@ -55,7 +68,10 @@ export interface ExpressPostPhoneProps {
   confirmOpen: boolean;
   onConfirmOpenChange: (open: boolean) => void;
   publishing: boolean;
-  publishPct: number;
+  progressRows: ExpressProgressRow[];
+  /** Partial outcome that keeps the sheet open on its final rows; closing resets the page. */
+  publishResult: ExpressPublishResult | null;
+  onCloseResult: () => void;
   onPublishNow: () => void;
   onSendForApproval: () => void;
 }
@@ -90,7 +106,9 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     confirmOpen,
     onConfirmOpenChange,
     publishing,
-    publishPct,
+    destinations,
+    progressRows,
+    publishResult,
     onPublishNow,
     onSendForApproval,
   } = props;
@@ -103,7 +121,9 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     mode === 'approval'
       ? t('approval.button')
       : t(isStory ? 'publish.buttonStories' : 'publish.button');
-  const sendNote = t(mode === 'approval' ? 'approval.note' : 'publish.note');
+  const networks = expressNetworksLabel(destinations);
+  const sendNote = mode === 'approval' ? t('approval.note') : t('publish.note', { networks });
+  const showRows = publishing || publishResult !== null;
   const confirmTitle = publishing
     ? t('publish.publishingTitle')
     : mode === 'approval'
@@ -113,7 +133,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     ? t('publish.publishingDescription')
     : mode === 'approval'
       ? t('approval.confirmDescription')
-      : t('publish.confirmDescription');
+      : t('publish.confirmDescription', { networks });
 
   const clientFooter =
     warningMessage && selectedClientId ? (
@@ -300,27 +320,8 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
       >
         <div className="phone-express__confirm">
           <p className="phone-express__confirm-text">{confirmText}</p>
-          {publishing ? (
-            <div className="phone-express__progress">
-              <div className="phone-express__progress-row">
-                <span>{publishPct < 100 ? t('progress.sending') : t('progress.done')}</span>
-                <span className="phone-express__progress-pct">{publishPct}%</span>
-              </div>
-              <div
-                className="phone-express__progress-track"
-                role="progressbar"
-                aria-label={t('progress.sending')}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={publishPct}
-              >
-                <div
-                  className="phone-express__progress-fill"
-                  data-done={publishPct >= 100 || undefined}
-                  style={{ width: `${publishPct}%` }}
-                />
-              </div>
-            </div>
+          {showRows ? (
+            <ExpressPublishProgress rows={progressRows} />
           ) : (
             <div className="phone-express__confirm-actions">
               <button

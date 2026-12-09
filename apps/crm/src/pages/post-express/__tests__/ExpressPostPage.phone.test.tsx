@@ -171,7 +171,7 @@ describe('ExpressPostPage no celular', () => {
   it('mostra o cabeçalho de página com o Formato segmentado, sem cabeçalho de desktop', async () => {
     const { container } = renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Post Express' })).toBeInTheDocument();
-    expect(screen.getByText('Publique rapidamente no Instagram')).toBeInTheDocument();
+    expect(screen.getByText('Publique rapidamente no Instagram e no TikTok')).toBeInTheDocument();
     expect(container.querySelector('.phone-large-title')).not.toBeNull();
     expect(container.querySelector('.header')).toBeNull();
     const format = screen.getByRole('radiogroup', { name: 'Formato' });
@@ -202,9 +202,9 @@ describe('ExpressPostPage no celular', () => {
   it('Stories esconde a legenda e libera o envio sem legenda', async () => {
     renderPage();
     await pickClientA();
-    expect(screen.getByRole('textbox', { name: 'Legenda do Instagram' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Legenda' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Stories' }));
-    expect(screen.queryByRole('textbox', { name: 'Legenda do Instagram' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Legenda' })).toBeNull();
     expect(screen.getByText('Stories não usam legenda.')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Simulate Upload'));
     expect(screen.getByTestId('express-submit')).toBeEnabled();
@@ -214,7 +214,7 @@ describe('ExpressPostPage no celular', () => {
   it('a legenda mostra o contador e Preview abre a prévia numa folha', async () => {
     renderPage();
     await pickClientA();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda do Instagram' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'Blend de outono' },
     });
     expect(screen.getByText('15 / 2.200')).toBeInTheDocument();
@@ -234,7 +234,7 @@ describe('ExpressPostPage no celular', () => {
     renderPage();
     await pickClientA();
     fireEvent.click(screen.getByText('Simulate Upload'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda do Instagram' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'legenda' },
     });
     fireEvent.click(screen.getByTestId('express-submit'));
@@ -244,8 +244,9 @@ describe('ExpressPostPage no celular', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Publicar' }));
 
     expect(await screen.findByRole('dialog', { name: 'Publicando…' })).toBeInTheDocument();
-    const bar = screen.getByRole('progressbar');
-    expect(bar).toHaveAttribute('aria-valuenow');
+    const rows = within(screen.getByRole('status')).getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Instagram');
     // Durante a publicação não há como fechar a folha.
     expect(screen.queryByRole('button', { name: 'Fechar' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull();
@@ -264,7 +265,7 @@ describe('ExpressPostPage no celular', () => {
     renderPage();
     await pickClientA();
     fireEvent.click(screen.getByText('Simulate Upload'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda do Instagram' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'legenda' },
     });
     fireEvent.click(screen.getByTestId('express-submit'));
@@ -278,7 +279,7 @@ describe('ExpressPostPage no celular', () => {
     renderPage();
     await pickClientA();
     fireEvent.click(screen.getByText('Simulate Upload'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda do Instagram' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'legenda' },
     });
     const send = screen.getByRole('radiogroup', { name: 'Modo de envio' });
@@ -305,7 +306,7 @@ describe('ExpressPostPage no celular', () => {
     renderPage();
     await pickClientA();
     fireEvent.click(screen.getByText('Simulate Upload'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda do Instagram' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'legenda' },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'Aprovação do cliente' }));
@@ -341,7 +342,9 @@ describe('ExpressPostPage no celular', () => {
   it('sem cliente com Instagram: aviso e atalho Conectar conta', async () => {
     igClientsRef.current = [];
     renderPage();
-    expect(await screen.findByText(/Nenhum cliente com Instagram conectado/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Nenhum cliente com Instagram ou TikTok conectado/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Conectar conta/ })).toHaveAttribute(
       'href',
       '/clientes',

@@ -1,10 +1,10 @@
 {
   "title": "Post Express",
-  "subtitle": "Publique rapidamente no Instagram",
+  "subtitle": "Publique rapidamente no Instagram e no TikTok",
   "labels": {
     "client": "Cliente",
     "media": "Mídia",
-    "caption": "Legenda do Instagram",
+    "caption": "Legenda",
     "preview": "Preview",
     "accountFallback": "conta",
     "tiktok": "TikTok"
@@ -13,23 +13,23 @@
     "client": "Selecionar cliente..."
   },
   "empty": {
-    "noClientsWithIg": "Nenhum cliente com Instagram conectado.",
+    "noClientsWithIg": "Nenhum cliente com Instagram ou TikTok conectado.",
     "connectAccount": "Conectar conta",
     "preparingDraft": "Preparando rascunho...",
     "mediaPlaceholder": "Mídia aparece aqui",
-    "connectDescription": "Conecte uma conta Instagram em um cliente para começar a publicar.",
-    "noneConfiguredTitle": "Nenhum cliente com Instagram configurado",
-    "noneConfiguredDescription": "Para usar o Post Express, conecte uma conta Instagram em pelo menos um cliente.",
+    "connectDescription": "Conecte o Instagram ou o TikTok de um cliente para começar a publicar.",
+    "noneConfiguredTitle": "Nenhum cliente com rede conectada",
+    "noneConfiguredDescription": "Para usar o Post Express, conecte o Instagram ou o TikTok de pelo menos um cliente.",
     "goToClients": "Ir para Clientes →"
   },
   "publish": {
     "button": "Publicar agora",
     "buttonStories": "Publicar Stories",
-    "note": "O post será publicado imediatamente no Instagram",
+    "note": "O post será publicado imediatamente em {{networks}}.",
     "confirmTitle": "Publicar agora?",
     "publishingTitle": "Publicando…",
-    "confirmDescription": "O post será publicado imediatamente no Instagram. Esta ação não pode ser desfeita.",
-    "publishingDescription": "Aguarde enquanto o post é publicado no Instagram."
+    "confirmDescription": "O post será publicado imediatamente em {{networks}}. Esta ação não pode ser desfeita.",
+    "publishingDescription": "Aguarde enquanto o post é publicado."
   },
   "progress": {
     "sending": "Enviando para o Instagram…",
@@ -41,11 +41,15 @@
     "failed": "Falhou"
   },
   "toast": {
-    "published": "Post publicado no Instagram!",
+    "published": "Post publicado em {{networks}}!",
     "processing": "Post sendo processado pelo Instagram. Acompanhe na página de entregas.",
     "draftError": "Erro ao preparar rascunho: {{error}}",
     "viewPost": "Ver post",
-    "viewDeliveries": "Ver entregas"
+    "viewDeliveries": "Ver entregas",
+    "tiktokDelay": "O TikTok pode levar alguns minutos para mostrar o vídeo.",
+    "tiktokQueued": "Instagram publicado. O TikTok sai em instantes; acompanhe em Entregas.",
+    "instagramFailed": "Instagram: {{error}}",
+    "tiktokNotSent": "O TikTok não foi enviado. Reenvie em Entregas."
   },
   "postType": {
     "feed": "Feed",
@@ -71,9 +75,9 @@
   },
   "approval": {
     "button": "Enviar para aprovação",
-    "note": "O post será enviado para o cliente aprovar no portal. Nada será publicado no Instagram agora.",
+    "note": "O post será enviado para o cliente aprovar no portal. Nada será publicado agora.",
     "confirmTitle": "Enviar para aprovação?",
-    "confirmDescription": "O post ficará disponível para o cliente aprovar no portal. Nada será publicado no Instagram agora.",
+    "confirmDescription": "O post ficará disponível para o cliente aprovar no portal. Nada será publicado agora.",
     "sendAction": "Enviar",
     "toastSent": "Post enviado para aprovação do cliente!",
     "hubLinkActive": "Link do portal ativo para este cliente",
@@ -88,7 +92,10 @@
     "ready": "Pronto para publicar",
     "readyApproval": "Pronto para enviar",
     "needMedia": "Adicione ao menos uma mídia.",
-    "needCaption": "Escreva a legenda."
+    "needCaption": "Escreva a legenda.",
+    "needDestination": "Escolha um destino.",
+    "needAccount": "Reconecte a conta do Instagram para publicar.",
+    "needTikTokSettings": "Complete as configurações do TikTok."
   },
   "captionPlaceholder": "Escreva a legenda do post aqui...",
   "publish_action": "Publicar",
