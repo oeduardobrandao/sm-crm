@@ -2009,6 +2009,269 @@ Deno.test("hub-approve approves an avulso post (workflow_id null) via cliente_id
   assert(rpcCall, "status change RPC should be called for an avulso post too");
 });
 
+// --- Auto-publish per destination (Post Express TikTok, spec 2026-12-09 "Approval mode") ---
+
+function tiktokApproveDb(platform: string, isExpress = true) {
+  const db = createSupabaseQueryMock();
+  db.queue("client_hub_tokens", "select", { data: { cliente_id: 14, conta_id: "conta-1", is_active: true }, error: null });
+  db.queue("workflow_posts", "select", {
+    data: { id: 99, workflow_id: 7, status: "enviado_cliente", is_express: isExpress, platform, cliente_id: 14, conta_id: "conta-1" },
+    error: null,
+  });
+  db.queue("clientes", "select", { data: { auto_publish_on_approval: true }, error: null });
+  return db;
+}
+
+type TikTokValidateCall = { postId: number; opts: { skipDateCheck?: boolean } | undefined };
+
+function tiktokApproveHandler(
+  db: ReturnType<typeof createSupabaseQueryMock>,
+  opts: {
+    validate?: () => Promise<{ ok: boolean; errors: string[] }>;
+    features?: Record<string, boolean>;
+    planFeature?: (feature: string) => Promise<boolean>;
+  } = {},
+) {
+  const validateCalls: TikTokValidateCall[] = [];
+  const featureCalls: { contaId: string; feature: string }[] = [];
+  const features = opts.features ?? { feature_post_scheduling: true, feature_tiktok: true };
+  const handler = createHubApproveHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now,
+    rateLimit: async () => true,
+    validateTikTok: (async (_db: unknown, postId: number, validateOpts?: { skipDateCheck?: boolean }) => {
+      validateCalls.push({ postId, opts: validateOpts });
+      return opts.validate ? await opts.validate() : { ok: true, errors: [] };
+    }) as never,
+    planFeature: async (_db, contaId, feature) => {
+      featureCalls.push({ contaId, feature });
+      return opts.planFeature ? await opts.planFeature(feature) : features[feature] === true;
+    },
+  });
+  return { handler, validateCalls, featureCalls };
+}
+
+function approveRequest() {
+  return new Request("https://example.test/hub-approve", {
+    method: "POST",
+    body: JSON.stringify({ token: "hub-123", post_id: 99, action: "aprovado" }),
+  });
+}
+
+function statusRpc(db: ReturnType<typeof createSupabaseQueryMock>) {
+  return db.calls.find((c: { table: string }) => c.table === "rpc:record_post_status_change");
+}
+
+Deno.test("hub-approve auto-publish schedules a TikTok-only Express post", async () => {
+  const db = tiktokApproveDb("tiktok");
+  const { handler, validateCalls, featureCalls } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals(response.status, 200);
+  assertEquals(await readJson(response), { ok: true, scheduled: true });
+  assertEquals(validateCalls, [{ postId: 99, opts: { skipDateCheck: true } }]);
+  assertEquals(featureCalls, [
+    { contaId: "conta-1", feature: "feature_post_scheduling" },
+    { contaId: "conta-1", feature: "feature_tiktok" },
+  ]);
+  const rpcCall = statusRpc(db);
+  assert(rpcCall, "status change RPC should be called");
+  assertEquals(rpcCall.payload, {
+    p_post_id: 99,
+    p_new_status: "agendado",
+    p_source: "system",
+    p_fields: { scheduled_at: now() },
+  });
+});
+
+Deno.test("hub-approve TikTok-only post never runs the Instagram validator", async () => {
+  const db = tiktokApproveDb("tiktok");
+  const { handler } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals(response.status, 200);
+  assertEquals((await readJson(response)).scheduled, true);
+  // validateForScheduling would re-read the post, then post_file_links and instagram_accounts.
+  assertEquals(db.calls.filter((c: { table: string }) => c.table === "workflow_posts").length, 1);
+  assert(!db.calls.some((c: { table: string }) => c.table === "post_file_links"), "no Instagram media read");
+  assert(!db.calls.some((c: { table: string }) => c.table === "instagram_accounts"), "no Instagram account read");
+  assert(!db.calls.some((c: { table: string }) => c.table === "workflow_posts" && c.operation === "update"), "no collaborator write");
+});
+
+Deno.test("hub-approve TikTok-only regular post validates TikTok with its date check", async () => {
+  const db = tiktokApproveDb("tiktok", false);
+  const { handler, validateCalls } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals((await readJson(response)).scheduled, true);
+  assertEquals(validateCalls, [{ postId: 99, opts: undefined }]);
+  assertEquals(statusRpc(db)?.payload, { p_post_id: 99, p_new_status: "agendado", p_source: "system" });
+});
+
+Deno.test("hub-approve auto-publish schedules a both post when Instagram and TikTok pass", async () => {
+  const db = tiktokApproveDb("both");
+  queueValidateForScheduling(db, {
+    id: 99,
+    scheduled_at: null,
+    ig_caption: "legenda",
+    workflow_id: 7,
+    cliente_id: 14,
+    tipo: "feed",
+    platform: "both",
+  });
+  const { handler, validateCalls } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals((await readJson(response)).scheduled, true);
+  assertEquals(validateCalls.length, 1);
+  assert(db.calls.some((c: { table: string }) => c.table === "post_file_links"), "Instagram validator ran");
+  assert(statusRpc(db), "status change RPC should be called");
+});
+
+Deno.test("hub-approve both post with incomplete TikTok settings does not schedule", async () => {
+  const db = tiktokApproveDb("both");
+  queueValidateForScheduling(db, {
+    id: 99,
+    scheduled_at: null,
+    ig_caption: "legenda",
+    workflow_id: 7,
+    cliente_id: 14,
+    tipo: "feed",
+    platform: "both",
+  });
+  const { handler, validateCalls } = tiktokApproveHandler(db, {
+    validate: async () => ({ ok: false, errors: ["x"] }),
+  });
+
+  const response = await handler(approveRequest());
+
+  assertEquals(response.status, 200);
+  assertEquals(await readJson(response), { ok: true, scheduled: false });
+  assertEquals(validateCalls.length, 1);
+  assertEquals(statusRpc(db), undefined);
+});
+
+Deno.test("hub-approve both post failing Instagram never checks TikTok", async () => {
+  // Non-express without a date: the Instagram date check fails.
+  const db = tiktokApproveDb("both", false);
+  queueValidateForScheduling(db, {
+    id: 99,
+    scheduled_at: null,
+    ig_caption: "legenda",
+    workflow_id: 7,
+    cliente_id: 14,
+    tipo: "feed",
+    platform: "both",
+  });
+  const { handler, validateCalls, featureCalls } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals((await readJson(response)).scheduled, false);
+  assertEquals(validateCalls, []);
+  assertEquals(featureCalls, []);
+  assertEquals(statusRpc(db), undefined);
+});
+
+Deno.test("hub-approve TikTok post without feature_tiktok does not schedule", async () => {
+  const db = tiktokApproveDb("tiktok");
+  const { handler, validateCalls } = tiktokApproveHandler(db, {
+    features: { feature_post_scheduling: true, feature_tiktok: false },
+  });
+
+  const response = await handler(approveRequest());
+
+  assertEquals(response.status, 200);
+  assertEquals(await readJson(response), { ok: true, scheduled: false });
+  assertEquals(validateCalls, []);
+  assertEquals(statusRpc(db), undefined);
+});
+
+Deno.test("hub-approve TikTok post without feature_post_scheduling does not schedule", async () => {
+  const db = tiktokApproveDb("tiktok");
+  const { handler, validateCalls } = tiktokApproveHandler(db, {
+    features: { feature_post_scheduling: false, feature_tiktok: true },
+  });
+
+  const response = await handler(approveRequest());
+
+  assertEquals((await readJson(response)).scheduled, false);
+  assertEquals(validateCalls, []);
+  assertEquals(statusRpc(db), undefined);
+});
+
+Deno.test("hub-approve keeps the approval when a TikTok check throws", async () => {
+  for (const failing of ["planFeature", "validateTikTok"] as const) {
+    const db = tiktokApproveDb("tiktok");
+    const { handler } = tiktokApproveHandler(db, {
+      planFeature: failing === "planFeature" ? async () => { throw new Error("rpc down: secret detail"); } : undefined,
+      validate: failing === "validateTikTok" ? async () => { throw new Error("read failed: secret detail"); } : undefined,
+    });
+    const errors: unknown[][] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    let response: Response;
+    try {
+      response = await handler(approveRequest());
+    } finally {
+      console.error = originalError;
+    }
+
+    assertEquals(response.status, 200, failing);
+    const text = await response.text();
+    assertEquals(JSON.parse(text), { ok: true, scheduled: false }, failing);
+    assert(!text.includes("secret detail"), `${failing}: raw error must not reach the client`);
+    assertEquals(statusRpc(db), undefined, failing);
+    assert(
+      errors.some((args) => args[0] === "[hub-approve] tiktok auto-publish check failed:"),
+      `${failing}: logged with the fixed prefix`,
+    );
+  }
+});
+
+Deno.test("hub-approve wires the plan-feature RPC by default for TikTok", async () => {
+  const db = tiktokApproveDb("tiktok");
+  // No validateTikTok/planFeature injected: the production defaults run. The unqueued
+  // effective_plan_feature rpc answers null, which effectivePlanFeature reads as off.
+  const handler = createHubApproveHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now,
+    rateLimit: async () => true,
+  });
+
+  const response = await handler(approveRequest());
+
+  assertEquals(await readJson(response), { ok: true, scheduled: false });
+  // Hub access already asks effective_plan_feature for feature_hub_portal; match the TikTok gate.
+  const featureCalls = db.calls
+    .filter((c: { table: string }) => c.table === "rpc:effective_plan_feature")
+    .map((c: { payload?: unknown }) => c.payload);
+  assert(
+    featureCalls.some((p) => JSON.stringify(p) === JSON.stringify({ ws_id: "conta-1", feature_key: "feature_post_scheduling" })),
+    "the default planFeature calls effective_plan_feature on the post's workspace",
+  );
+  assertEquals(statusRpc(db), undefined);
+});
+
+Deno.test("hub-approve never auto-schedules a post with no Instagram or TikTok destination", async () => {
+  const db = tiktokApproveDb("other");
+  const { handler, validateCalls, featureCalls } = tiktokApproveHandler(db);
+
+  const response = await handler(approveRequest());
+
+  assertEquals((await readJson(response)).scheduled, false);
+  assertEquals(validateCalls, []);
+  assertEquals(featureCalls, []);
+  assert(!db.calls.some((c: { table: string }) => c.table === "post_file_links"), "no Instagram validator");
+  assertEquals(statusRpc(db), undefined);
+});
+
 Deno.test("hub-approve does not auto-schedule while a later client-approval etapa is still open", async () => {
   const db = createSupabaseQueryMock();
   // Ownership is cliente_id/conta_id (matching the post), not a workflows lookup:
