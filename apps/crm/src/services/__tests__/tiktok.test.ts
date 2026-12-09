@@ -10,6 +10,8 @@ import {
   getTikTokCreatorInfo,
   getTikTokPosts,
   getTikTokSummary,
+  isTikTokAlreadyPublishing,
+  PublishNowError,
   publishTikTokPostNow,
   refreshTikTokToken,
   retryTikTokPublish,
@@ -459,6 +461,32 @@ describe('tiktok service', () => {
         ),
       );
       await expect(publishTikTokPostNow(100)).rejects.toThrow('Conta do TikTok não está ativa.');
+    });
+
+    it('throws a PublishNowError carrying the HTTP status and the same message', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        jsonResponse({ error: 'Já está publicando no TikTok.' }, { status: 422 }),
+      );
+      const err = await publishTikTokPostNow(100).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishNowError);
+      expect(err).toMatchObject({ status: 422, message: 'Já está publicando no TikTok.' });
+    });
+  });
+
+  describe('isTikTokAlreadyPublishing', () => {
+    it('is true for a 409', () => {
+      expect(isTikTokAlreadyPublishing(new PublishNowError('x', 409))).toBe(true);
+    });
+    it('is true for the target_publishing message at 422', () => {
+      expect(
+        isTikTokAlreadyPublishing(new PublishNowError('Já está publicando no TikTok.', 422)),
+      ).toBe(true);
+    });
+    it('is false for a generic 500', () => {
+      expect(isTikTokAlreadyPublishing(new PublishNowError('x', 500))).toBe(false);
+    });
+    it('is false for a plain Error', () => {
+      expect(isTikTokAlreadyPublishing(new Error('Já está publicando no TikTok.'))).toBe(false);
     });
   });
 });

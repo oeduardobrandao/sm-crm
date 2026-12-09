@@ -94,6 +94,7 @@ const PUBLISH_NOW_POLL_INTERVAL_MS = 3000;
 
 /** P4 RPC refusals (ERRCODE P0422, MESSAGE = identifier) mapped to curated pt-BR copy. */
 const TARGET_REFUSALS: Record<string, string> = {
+  // Mirrored by TIKTOK_TARGET_PUBLISHING_MESSAGE in apps/crm/src/services/tiktok.ts.
   target_publishing: "Já está publicando no TikTok.",
   target_published: "Já publicado no TikTok.",
   post_not_publishable: "Post precisa estar aprovado pelo cliente para publicar.",
