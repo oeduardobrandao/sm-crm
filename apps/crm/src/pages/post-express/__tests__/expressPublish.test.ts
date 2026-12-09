@@ -73,6 +73,7 @@ describe('publishExpressNow', () => {
     const r = await t.run(['instagram', 'tiktok']);
     expect(r).toEqual({ kind: 'refused', error: 'boom' });
     expect(t.deps.publishInstagram).not.toHaveBeenCalled();
+    expect(t.deps.publishTikTok).not.toHaveBeenCalled();
     expect(t.last('instagram')).toBe('waiting');
     expect(t.last('tiktok')).toBe('waiting');
   });
@@ -87,6 +88,7 @@ describe('publishExpressNow', () => {
     expect(r).toEqual({ kind: 'refused', error: 'Mídia inválida' });
     expect(t.deps.publishTikTok).not.toHaveBeenCalled();
     expect(t.last('instagram')).toBe('waiting');
+    expect(t.last('tiktok')).toBe('waiting');
   });
 
   it('Instagram failed at publish time', async () => {
@@ -121,6 +123,18 @@ describe('publishExpressNow', () => {
     const t = setup({
       publishTikTok: vi.fn(async () => {
         throw new PublishNowError('Já está publicando no TikTok.', status);
+      }),
+    });
+    const r = await t.run(['instagram', 'tiktok']);
+    expect(r).toEqual({ kind: 'done', instagramStatus: 'postado' });
+    expect(t.last('tiktok')).toBe('published');
+    expect(t.last('instagram')).toBe('published');
+  });
+
+  it('TikTok already published counts as published', async () => {
+    const t = setup({
+      publishTikTok: vi.fn(async () => {
+        throw new PublishNowError('Já publicado no TikTok.', 422);
       }),
     });
     const r = await t.run(['instagram', 'tiktok']);

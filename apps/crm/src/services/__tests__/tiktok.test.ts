@@ -482,6 +482,11 @@ describe('tiktok service', () => {
         isTikTokAlreadyPublishing(new PublishNowError('Já está publicando no TikTok.', 422)),
       ).toBe(true);
     });
+    it('is true for the target_published message at 422', () => {
+      expect(isTikTokAlreadyPublishing(new PublishNowError('Já publicado no TikTok.', 422))).toBe(
+        true,
+      );
+    });
     it('is false for a generic 500', () => {
       expect(isTikTokAlreadyPublishing(new PublishNowError('x', 500))).toBe(false);
     });

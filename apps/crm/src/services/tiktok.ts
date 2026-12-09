@@ -299,10 +299,16 @@ export class PublishNowError extends Error {
 /** Mirrors TARGET_REFUSALS.target_publishing in supabase/functions/tiktok-publish/handler.ts. */
 export const TIKTOK_TARGET_PUBLISHING_MESSAGE = 'Já está publicando no TikTok.';
 
+/** Mirrors TARGET_REFUSALS.target_published in supabase/functions/tiktok-publish/handler.ts. */
+export const TIKTOK_TARGET_PUBLISHED_MESSAGE = 'Já publicado no TikTok.';
+
+/** True when the target is already publishing or already published. */
 export function isTikTokAlreadyPublishing(err: unknown): boolean {
   return (
     err instanceof PublishNowError &&
-    (err.status === 409 || err.message === TIKTOK_TARGET_PUBLISHING_MESSAGE)
+    (err.status === 409 ||
+      err.message === TIKTOK_TARGET_PUBLISHING_MESSAGE ||
+      err.message === TIKTOK_TARGET_PUBLISHED_MESSAGE)
   );
 }
 
