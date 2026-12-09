@@ -43,9 +43,12 @@ describe('PlatformSelector', () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it('renders for an Express post', () => {
-    render(<PlatformSelector value="instagram" tipo="feed" {...defaultProps} />);
-    expect(screen.getByText('TikTok')).toBeTruthy();
+  it('self-heals stories + tiktok back to instagram (also for Express posts)', () => {
+    const onChange = vi.fn();
+    render(
+      <PlatformSelector value="tiktok" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    expect(onChange).toHaveBeenCalledWith('instagram');
   });
 
   it('renders all three options when the feature is on', () => {

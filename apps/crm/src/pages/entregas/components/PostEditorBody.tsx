@@ -320,6 +320,8 @@ export function PostEditorBody({
   // Plataformas por fluxo (P2), dark atrás de feature_multiplatform. Desligada ou
   // carregando = a árvore de hoje: PlatformSelector, uma legenda do Instagram só com
   // conta conectada, painel do TikTok com a própria legenda.
+  const [expressPlatformPending, setExpressPlatformPending] = useState(false);
+
   const multiplatform = features?.feature_multiplatform === true;
   const destinations = usePostDestinations(post, multiplatform && isExpanded, onRefresh);
   const [captionTab, setCaptionTab] = useState<PlatformId | null>(null);
@@ -717,15 +719,22 @@ export function PostEditorBody({
     }
     const from = post.platform ?? 'instagram';
     if (from === 'other' || platform === 'other') return;
+    setExpressPlatformPending(true);
     void setPostPlatformTargets({
       postId: post.id!,
       contaId: post.conta_id!,
       from,
       to: platform,
-    }).then(
-      () => applyPlatformChange(platform),
-      (err: unknown) => toast.error(err instanceof Error ? err.message : String(err)),
-    );
+    })
+      .then(
+        () => applyPlatformChange(platform),
+        (err: unknown) => {
+          toast.error(err instanceof Error ? err.message : String(err));
+          // Um add seguido de remove que falhou deixa destinos parciais no banco.
+          onRefresh();
+        },
+      )
+      .finally(() => setExpressPlatformPending(false));
   };
 
   const handleDestinationToggle = (platform: PlatformId, on: boolean) => {
@@ -1165,7 +1174,7 @@ export function PostEditorBody({
                 tipo={post.tipo}
                 tiktokFeatureEnabled={features?.feature_tiktok === true}
                 hasActiveTikTokAccount={hasActiveTikTokAccount}
-                disabled={isScheduleLocked}
+                disabled={isScheduleLocked || expressPlatformPending}
                 onChange={handlePlatformChange}
               />
             )}
@@ -1554,7 +1563,7 @@ export function PostEditorBody({
             tipo={post.tipo}
             tiktokFeatureEnabled={features?.feature_tiktok === true}
             hasActiveTikTokAccount={hasActiveTikTokAccount}
-            disabled={isScheduleLocked}
+            disabled={isScheduleLocked || expressPlatformPending}
             onChange={handlePlatformChange}
           />
         )}

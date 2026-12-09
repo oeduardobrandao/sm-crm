@@ -32,6 +32,11 @@ vi.mock('@/store', async (importOriginal) => ({
   removePostDestination: vi.fn(async () => {}),
   savePostCaption: vi.fn(async () => {}),
 }));
+const platformWrite = vi.hoisted(() => ({ setPostPlatformTargets: vi.fn() }));
+vi.mock('@/store/postTargets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/store/postTargets')>()),
+  setPostPlatformTargets: platformWrite.setPostPlatformTargets,
+}));
 vi.mock('@/services/postMedia', () => ({ listPostMedia: vi.fn(async () => []) }));
 vi.mock('@/services/inlineImage', () => ({
   uploadInlineImage: vi.fn(),
@@ -98,8 +103,14 @@ vi.mock('@/pages/entregas/components/InstagramCaptionField', () => ({
   InstagramCaptionField: () => <div data-testid="ig-caption-stub" />,
 }));
 vi.mock('@/pages/entregas/components/PlatformSelector', () => ({
-  PlatformSelector: ({ onChange }: { onChange: (p: string) => void }) => (
-    <div data-testid="platform-selector-stub">
+  PlatformSelector: ({
+    onChange,
+    disabled,
+  }: {
+    onChange: (p: string) => void;
+    disabled?: boolean;
+  }) => (
+    <div data-testid="platform-selector-stub" data-disabled={String(!!disabled)}>
       <button type="button" onClick={() => onChange('tiktok')}>
         stub-only-tiktok
       </button>
@@ -569,6 +580,58 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
     expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok');
     expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
     expect(toast.info).toHaveBeenCalledWith(NOT_INSTAGRAM_TOAST);
+  });
+
+  describe('Post Express: troca de plataforma grava post_targets', () => {
+    const express = {
+      ...basePost,
+      is_express: true,
+      ig_collaborators: ['dra.julia'],
+    } as WorkflowPost;
+    beforeEach(() => {
+      platformWrite.setPostPlatformTargets.mockReset();
+      platformWrite.setPostPlatformTargets.mockResolvedValue(undefined);
+    });
+
+    it('chama setPostPlatformTargets com from = post.platform e só então muda o estado local', async () => {
+      let resolve!: () => void;
+      platformWrite.setPostPlatformTargets.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+      const onFieldChange = vi.fn();
+      renderBody({ post: express, onFieldChange });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledWith({
+        postId: 42,
+        contaId: 'ws-1',
+        from: 'instagram',
+        to: 'tiktok',
+      });
+      expect(onFieldChange).not.toHaveBeenCalledWith('platform', expect.anything());
+      expect(screen.getByTestId('platform-selector-stub').dataset.disabled).toBe('true');
+      resolve();
+      await waitFor(() => expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok'));
+      await waitFor(() =>
+        expect(screen.getByTestId('platform-selector-stub').dataset.disabled).toBe('false'),
+      );
+    });
+
+    it('em erro: só toast.error e onRefresh, sem onFieldChange nem limpar colaboradores', async () => {
+      platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
+      const onFieldChange = vi.fn();
+      const onRefresh = vi.fn();
+      renderBody({ post: express, onFieldChange, onRefresh, hasInstagramAccount: true });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+      expect(onRefresh).toHaveBeenCalled();
+      expect(onFieldChange).not.toHaveBeenCalled();
+    });
+
+    it('post comum nunca chama setPostPlatformTargets', () => {
+      const onFieldChange = vi.fn();
+      renderBody({ onFieldChange });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      expect(platformWrite.setPostPlatformTargets).not.toHaveBeenCalled();
+      expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok');
+    });
   });
 
   it('Editar colaboradores (bloco de erro) foca o input do campo', async () => {
