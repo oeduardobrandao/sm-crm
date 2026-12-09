@@ -6,7 +6,8 @@
     "media": "Mídia",
     "caption": "Legenda do Instagram",
     "preview": "Preview",
-    "accountFallback": "conta"
+    "accountFallback": "conta",
+    "tiktok": "TikTok"
   },
   "select": {
     "client": "Selecionar cliente..."
@@ -32,7 +33,12 @@
   },
   "progress": {
     "sending": "Enviando para o Instagram…",
-    "done": "Concluído!"
+    "done": "Concluído!",
+    "waiting": "Aguardando",
+    "publishing": "Publicando",
+    "published": "Publicado",
+    "queued": "Na fila",
+    "failed": "Falhou"
   },
   "toast": {
     "published": "Post publicado no Instagram!",
@@ -50,7 +56,8 @@
   "format": {
     "label": "Formato",
     "post": "Publicação",
-    "stories": "Stories"
+    "stories": "Stories",
+    "storiesInstagramOnly": "Stories só no Instagram"
   },
   "steps": {
     "step": "Etapa {{n}}",
@@ -428,5 +435,9 @@
     },
     "current": "Capa atual. {{description}}",
     "change": "Trocar capa"
+  },
+  "destinations": {
+    "label": "Destinos",
+    "lastOne": "Escolha pelo menos um destino."
   }
 }

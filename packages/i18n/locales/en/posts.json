@@ -6,7 +6,8 @@
     "media": "Media",
     "caption": "Instagram Caption",
     "preview": "Preview",
-    "accountFallback": "account"
+    "accountFallback": "account",
+    "tiktok": "TikTok"
   },
   "select": {
     "client": "Select client..."
@@ -32,7 +33,12 @@
   },
   "progress": {
     "sending": "Sending to Instagram…",
-    "done": "Done!"
+    "done": "Done!",
+    "waiting": "Waiting",
+    "publishing": "Publishing",
+    "published": "Published",
+    "queued": "Queued",
+    "failed": "Failed"
   },
   "toast": {
     "published": "Post published on Instagram!",
@@ -50,7 +56,8 @@
   "format": {
     "label": "Format",
     "post": "Post",
-    "stories": "Stories"
+    "stories": "Stories",
+    "storiesInstagramOnly": "Stories are Instagram only"
   },
   "steps": {
     "step": "Step {{n}}",
@@ -428,5 +435,9 @@
     },
     "current": "Current cover. {{description}}",
     "change": "Change cover"
+  },
+  "destinations": {
+    "label": "Destinations",
+    "lastOne": "Choose at least one destination."
   }
 }
