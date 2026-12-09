@@ -1121,6 +1121,24 @@ describe('ExpressPostPage with TikTok', () => {
     await waitFor(() => expect(submit).toBeEnabled());
   });
 
+  it('account notices write their text in the accessible danger colour', async () => {
+    db.igError = true;
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Não foi possível carregar as contas do cliente.');
+    expect(alert.style.color).toBe('var(--danger-text)');
+
+    db.igError = false;
+    db.igAccount = { ...okIgAccount, authorization_status: 'revoked' };
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    const warning = (await screen.findByText(/Token do Instagram foi revogado/)).parentElement!;
+    expect(warning.style.color).toBe('var(--danger-text)');
+    expect(within(warning).getByRole('link', { name: /Reconectar/ }).style.color).toBe(
+      'var(--danger-text)',
+    );
+  });
+
   it('a failed TikTok read shows the error in the Vidro shell too', async () => {
     both();
     db.ttError = true;

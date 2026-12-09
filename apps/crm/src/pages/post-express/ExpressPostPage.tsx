@@ -1,4 +1,11 @@
-import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -165,6 +172,33 @@ function StepIndicator({
       {!isLast && (
         <div style={{ flex: 1, width: 1, background: 'var(--border-color)', margin: '4px 0' }} />
       )}
+    </div>
+  );
+}
+
+const NOTICE_ACTION_CLASS = 'ml-auto underline font-medium whitespace-nowrap';
+
+/** A red notice line with its action. Error copy uses --danger-text (--danger fails AA as text). */
+function DangerNotice({
+  message,
+  action,
+  role,
+  className,
+}: {
+  message: string;
+  action: ReactNode;
+  role?: 'alert';
+  className?: string;
+}) {
+  return (
+    <div
+      role={role}
+      className={`flex items-center gap-2 rounded-lg px-4 py-3 text-xs${className ? ` ${className}` : ''}`}
+      style={{ color: 'var(--danger-text)', background: 'rgba(245, 90, 66, 0.08)' }}
+    >
+      <AlertCircle className="h-4 w-4 flex-shrink-0" />
+      <span>{message}</span>
+      {action}
     </div>
   );
 }
@@ -644,38 +678,32 @@ export default function ExpressPostPage() {
     : null;
 
   const accountWarningNotice = warningMessage && selectedClientId && (
-    <div
-      className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs mt-3"
-      style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
-    >
-      <AlertCircle className="h-4 w-4 flex-shrink-0" />
-      <span>{warningMessage}</span>
-      <a
-        href={`/clientes/${selectedClientId}/redes-sociais`}
-        className="ml-auto underline font-medium whitespace-nowrap"
-        style={{ color: '#f55a42' }}
-      >
-        {t('warnings.reconnect')} →
-      </a>
-    </div>
+    <DangerNotice
+      className="mt-3"
+      message={warningMessage}
+      action={
+        <a
+          href={`/clientes/${selectedClientId}/redes-sociais`}
+          className={NOTICE_ACTION_CLASS}
+          style={{ color: 'var(--danger-text)' }}
+        >
+          {t('warnings.reconnect')} →
+        </a>
+      }
+    />
   );
 
   const accountReadNotice = accountReadError && (
-    <div
+    <DangerNotice
       role="alert"
-      className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs mt-3"
-      style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
-    >
-      <AlertCircle className="h-4 w-4 flex-shrink-0" />
-      <span>{t('warnings.accountReadError')}</span>
-      <button
-        type="button"
-        onClick={retryAccountRead}
-        className="ml-auto underline font-medium whitespace-nowrap"
-      >
-        {t('common:queryError.retry')}
-      </button>
-    </div>
+      className="mt-3"
+      message={t('warnings.accountReadError')}
+      action={
+        <button type="button" onClick={retryAccountRead} className={NOTICE_ACTION_CLASS}>
+          {t('common:queryError.retry')}
+        </button>
+      }
+    />
   );
 
   const approvalNotice = mode === 'approval' && selectedClientId && !hubTokenLoading && (
@@ -686,20 +714,18 @@ export default function ExpressPostPage() {
           <span>{t('approval.hubLinkActive')}</span>
         </div>
       ) : (
-        <div
-          className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs"
-          style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
-        >
-          <AlertCircle className="h-4 w-4 flex-shrink-0" />
-          <span>{t('approval.noHubLink')}</span>
-          <a
-            href={`/clientes/${selectedClientId}`}
-            className="ml-auto underline font-medium whitespace-nowrap"
-            style={{ color: '#f55a42' }}
-          >
-            {t('approval.noHubLinkAction')} →
-          </a>
-        </div>
+        <DangerNotice
+          message={t('approval.noHubLink')}
+          action={
+            <a
+              href={`/clientes/${selectedClientId}`}
+              className={NOTICE_ACTION_CLASS}
+              style={{ color: 'var(--danger-text)' }}
+            >
+              {t('approval.noHubLinkAction')} →
+            </a>
+          }
+        />
       )}
     </div>
   );
