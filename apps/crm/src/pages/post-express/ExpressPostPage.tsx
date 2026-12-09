@@ -1,4 +1,11 @@
-import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -7,15 +14,6 @@ import { Send, AlertCircle, Image, Film, Images, Layers, Check, Link2 } from 'lu
 import { Button } from '@/components/ui/button';
 import { PrerequisiteAlert } from '@/components/help/PrerequisiteAlert';
 import { EmptyStateGuide } from '@/components/help/EmptyStateGuide';
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { supabase } from '@/lib/supabase';
 import {
   getClientes,
@@ -24,27 +22,63 @@ import {
   removeWorkflowPost,
   getHubToken,
   type PostMedia,
+  type WorkflowPost,
 } from '../../store';
 import { useWorkspaceLimits } from '../../hooks/useWorkspaceLimits';
 import { publishInstagramPostNow } from '../../services/instagram';
+import { publishTikTokPostNow } from '../../services/tiktok';
 import { PostMediaGallery } from '../entregas/components/PostMediaGallery';
+import {
+  declarationBrandedFlag,
+  TikTokPostingDeclaration,
+} from '../entregas/components/TikTokPostingDeclaration';
+import { tiktokCarouselMax, type TikTokReadiness } from '../entregas/tiktokComposerRules';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { usePageToolbar } from '@/components/layout/PageToolbarContext';
 import { ExpressPreview } from './ExpressPreview';
 import { ExpressPostPhone } from './ExpressPostPhone';
+import { ExpressConfirmDialog, type ExpressProgressRow } from './ExpressConfirmDialog';
+import { ExpressDestinationChips } from './ExpressDestinationChips';
+import { ExpressTikTokSection } from './ExpressTikTokSection';
+import { useExpressDestinations } from './useExpressDestinations';
+import { useExpressAccounts } from './useExpressAccounts';
+import {
+  destinationsForFormat,
+  expressBlocker,
+  expressDestinationOptions,
+  expressPlatform,
+  hasUnavailableDestination,
+  type ExpressBlocker,
+} from './expressDestinations';
+import {
+  publishExpressNow,
+  type DestinationProgress,
+  type ExpressPublishDeps,
+  type ExpressPublishResult,
+} from './expressPublish';
+import { expressBlockerText, expressNetworksLabel } from './expressCopy';
 
 interface DraftState {
   postId: number;
+  contaId: string;
 }
 
-interface IgAccount {
-  id: number;
-  username: string | null;
-  profile_picture_url: string | null;
-  authorization_status: string;
-  token_expires_at: string | null;
-  permissions: string[] | null;
-}
+const NOT_READY: TikTokReadiness = { complete: false };
+
+const publishDeps: ExpressPublishDeps = {
+  updatePost: (id, fields) => updateWorkflowPost(id, fields as Partial<WorkflowPost>),
+  publishInstagram: publishInstagramPostNow,
+  publishTikTok: publishTikTokPostNow,
+  readPostStatus: async (id) => {
+    const { data } = await supabase
+      .from('workflow_posts')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+    return (data as { status?: string } | null)?.status ?? null;
+  },
+  now: () => new Date().toISOString(),
+};
 
 function detectPostType(media: PostMedia[]): 'feed' | 'reels' | 'carrossel' | null {
   if (media.length === 0) return null;
@@ -144,13 +178,39 @@ function StepIndicator({
   );
 }
 
+const NOTICE_ACTION_CLASS = 'ml-auto underline font-medium whitespace-nowrap';
+
+/** A red notice line with its action. Error copy uses --danger-text (--danger fails AA as text). */
+function DangerNotice({
+  message,
+  action,
+  role,
+  className,
+}: {
+  message: string;
+  action: ReactNode;
+  role?: 'alert';
+  className?: string;
+}) {
+  return (
+    <div
+      role={role}
+      className={`flex items-center gap-2 rounded-lg px-4 py-3 text-xs${className ? ` ${className}` : ''}`}
+      style={{ color: 'var(--danger-text)', background: 'rgba(245, 90, 66, 0.08)' }}
+    >
+      <AlertCircle className="h-4 w-4 flex-shrink-0" />
+      <span>{message}</span>
+      {action}
+    </div>
+  );
+}
+
 export default function ExpressPostPage() {
   // Celular (PLAN F4.5): mesmo estado e mesmos comandos, outro desenho (ExpressPostPhone).
   const isPhone = !useIsDesktop(768);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation('posts');
-  const { t: tc } = useTranslation();
   const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [isStory, setIsStory] = useState(false);
   const [mode, setMode] = useState<'now' | 'approval'>('now');
@@ -161,8 +221,22 @@ export default function ExpressPostPage() {
   const [loading, setLoading] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [publishPct, setPublishPct] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [progressRows, setProgressRows] = useState<ExpressProgressRow[]>([]);
+  const [publishResult, setPublishResult] = useState<ExpressPublishResult | null>(null);
+  const [tiktokReadiness, setTiktokReadiness] = useState<TikTokReadiness>(NOT_READY);
+  const [tiktokSettings, setTiktokSettings] = useState<unknown>(null);
+  const [tiktokSaving, setTiktokSaving] = useState(false);
+  const {
+    destinations,
+    pending: destinationsPending,
+    init: initDestinations,
+    setDestinations,
+    flush: flushDestinations,
+    reset: resetDestinations,
+  } = useExpressDestinations();
+  const destinationsRef = useRef(destinations);
+  const blockerRef = useRef<ExpressBlocker | null>('needClient');
+  const submittingRef = useRef(false);
   const draftRef = useRef<DraftState | null>(null);
   const mediaCountRef = useRef(0);
   const captionRef = useRef('');
@@ -177,49 +251,60 @@ export default function ExpressPostPage() {
     captionRef.current = caption;
   }, [caption]);
 
-  const stopProgressTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-  useEffect(() => stopProgressTimer, [stopProgressTimer]);
-
   const { data: clientes = [] } = useQuery({
     queryKey: ['clientes'],
     queryFn: getClientes,
-  });
-
-  const { data: igAccount } = useQuery<IgAccount | null>({
-    queryKey: ['ig-account-express', selectedClientId],
-    queryFn: async () => {
-      if (!selectedClientId) return null;
-      const { data } = await supabase
-        .from('instagram_accounts')
-        .select(
-          'id, username, profile_picture_url, authorization_status, token_expires_at, permissions',
-        )
-        .eq('client_id', selectedClientId)
-        .maybeSingle();
-      return data;
-    },
-    enabled: !!selectedClientId,
-  });
-
-  const { data: clientsWithIg = [] } = useQuery({
-    queryKey: ['clients-with-ig'],
-    queryFn: async () => {
-      const { data } = await supabase.from('instagram_accounts').select('client_id');
-      return (data ?? []).map((r: { client_id: number }) => r.client_id);
-    },
   });
 
   // Fail closed until entitlements RESOLVE: a post sent to a workspace whose
   // hub portal is disabled becomes invisible to the client (resolveHubToken
   // rejects the entitlement), so "loading/error" must not read as "allowed".
   // isUnlimited is only true after a successful load of an unlimited plan.
-  const { features, isUnlimited } = useWorkspaceLimits();
+  const { features, isUnlimited, isLoading: limitsLoading } = useWorkspaceLimits();
   const approvalAllowed = isUnlimited || features?.feature_hub_portal === true;
+  // Fail closed, as PostEditorBody does: no TikTok until the flag reads true.
+  const tiktokFeature = features?.feature_tiktok === true;
+  // Without TikTok in the plan, nothing on the page names it.
+  const pageCopy = tiktokFeature
+    ? {
+        subtitle: t('subtitle'),
+        noClients: t('empty.noClientsWithIg'),
+        connectDescription: t('empty.connectDescription'),
+        noneConfiguredDescription: t('empty.noneConfiguredDescription'),
+      }
+    : {
+        subtitle: t('subtitleInstagramOnly'),
+        noClients: t('empty.noClientsInstagramOnly'),
+        connectDescription: t('empty.connectDescriptionInstagramOnly'),
+        noneConfiguredDescription: t('empty.noneConfiguredDescriptionInstagramOnly'),
+      };
+
+  const {
+    igAccount,
+    ttAccount,
+    igRead,
+    available,
+    eligibleClients,
+    accountWarning,
+    warningMessage,
+    destinationsStarting,
+    accountReadError,
+    retryAccountRead,
+  } = useExpressAccounts({
+    selectedClientId,
+    clientes,
+    draft,
+    tiktokFeature,
+    limitsLoading,
+    initDestinations,
+  });
+  const hasIg = destinations.includes('instagram');
+  const hasTt = destinations.includes('tiktok');
+  // Fail closed: no Instagram account read (pending, failed or absent) means no Stories.
+  const storyDisabledReason =
+    selectedClientId && !igAccount ? t('format.storiesInstagramOnly') : null;
+  // Known absence (a successful read): the only case that resets Stories or shows the hint.
+  const noInstagram = !!selectedClientId && igRead && !igAccount;
 
   useEffect(() => {
     if (!approvalAllowed && mode === 'approval') setMode('now');
@@ -233,47 +318,32 @@ export default function ExpressPostPage() {
   const hubTokenUsable =
     !!hubToken && hubToken.is_active && new Date(hubToken.expires_at).getTime() > Date.now();
 
-  const eligibleClients = clientes
-    .filter((c) => clientsWithIg.includes(c.id!))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-
-  const igAccountStatus = igAccount
-    ? {
-        revoked: igAccount.authorization_status === 'revoked',
-        expired:
-          igAccount.authorization_status === 'expired' ||
-          (igAccount.token_expires_at ? new Date(igAccount.token_expires_at) < new Date() : false),
-        canPublish:
-          Array.isArray(igAccount.permissions) &&
-          igAccount.permissions.includes('instagram_business_content_publish'),
-      }
-    : null;
-
-  const accountBlocked = igAccountStatus?.revoked || igAccountStatus?.expired;
-  const missingPublishPermission = igAccountStatus ? !igAccountStatus.canPublish : false;
-  const accountWarning = accountBlocked || missingPublishPermission;
-
-  let warningMessage: string | null = null;
-  if (igAccountStatus?.revoked) {
-    warningMessage = t('warnings.revoked');
-  } else if (igAccountStatus?.expired) {
-    warningMessage = t('warnings.expired');
-  } else if (missingPublishPermission) {
-    warningMessage = t('warnings.missingPermission');
-  }
-
   const detectedType = detectPostType(mediaList);
   // Stories override media-shape detection; the rest of the page keys off effectiveType.
   const effectiveType: 'feed' | 'reels' | 'carrossel' | 'stories' | null = isStory
     ? 'stories'
     : detectedType;
-  const canPublish =
-    !!draft &&
-    (isStory || !!caption.trim()) &&
-    mediaList.length > 0 &&
-    !accountWarning &&
-    !loading &&
-    (mode === 'now' || hubTokenUsable);
+  const blocker = expressBlocker({
+    hasDraft: !!draft,
+    available,
+    destinations,
+    mediaCount: mediaList.length,
+    isStory,
+    caption,
+    igAccountWarning: !!accountWarning,
+    tiktokReady: tiktokReadiness.complete,
+    mode,
+    hubTokenUsable,
+    loading: loading || destinationsPending || tiktokSaving || destinationsStarting,
+  });
+  const canPublish = blocker === null;
+  // The send handlers re-read these after awaiting the destination writes.
+  useEffect(() => {
+    destinationsRef.current = destinations;
+    blockerRef.current = blocker;
+  }, [destinations, blocker]);
+  const networks = expressNetworksLabel(destinations, t);
+  const tiktokBranded = declarationBrandedFlag(tiktokSettings);
 
   // Step completion is derived affordance only; steps never block interaction.
   const step2Done = !!draft;
@@ -299,7 +369,7 @@ export default function ExpressPostPage() {
         is_express: true,
       });
 
-      setDraft({ postId: post.id! });
+      setDraft({ postId: post.id!, contaId: post.conta_id! });
     } catch (err: unknown) {
       toast.error(
         t('toast.draftError', { error: err instanceof Error ? err.message : String(err) }),
@@ -317,11 +387,19 @@ export default function ExpressPostPage() {
     }
   }
 
+  function resetTikTok() {
+    setTiktokReadiness(NOT_READY);
+    setTiktokSettings(null);
+    setTiktokSaving(false);
+  }
+
   async function handleClientChange(clientId: number | null) {
-    if (draft) {
-      await deleteDraft(draft.postId);
-      setDraft(null);
-    }
+    const old = draft;
+    // Clear the draft before the await, so nothing starts destinations on a post being deleted.
+    setDraft(null);
+    resetDestinations();
+    resetTikTok();
+    if (old) await deleteDraft(old.postId);
     setCaption('');
     setMediaList([]);
     setSelectedClientId(clientId);
@@ -341,7 +419,34 @@ export default function ExpressPostPage() {
     };
   }, []);
 
+  // TikTok state lives only while TikTok is chosen: a re-added section starts clean.
+  useEffect(() => {
+    if (hasTt) return;
+    setTiktokReadiness(NOT_READY);
+    setTiktokSettings(null);
+    setTiktokSaving(false);
+  }, [hasTt]);
+
+  // Stories are Instagram only: a client known to have no Instagram can't stay on Stories.
+  // Only a successful read flips it, so Stories chosen first survives the client's load.
+  useEffect(() => {
+    if (noInstagram && isStory) setIsStory(false);
+  }, [noInstagram, isStory]);
+
+  function handleStoryChange(story: boolean) {
+    if (story && storyDisabledReason) return;
+    // The chips keep a chosen TikTok chip disabled under Stories; only the page removes it.
+    if (story && destinations.includes('tiktok')) {
+      void setDestinations(destinationsForFormat(destinations, true));
+    }
+    setIsStory(story);
+  }
+
   function resetPage() {
+    resetDestinations();
+    resetTikTok();
+    setProgressRows([]);
+    setPublishResult(null);
     setDraft(null);
     setSelectedClientId(null);
     setCaption('');
@@ -350,59 +455,107 @@ export default function ExpressPostPage() {
   }
 
   const handlePublishNow = async () => {
-    if (!draft || !effectiveType) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await publishNow();
+    } finally {
+      submittingRef.current = false;
+    }
+  };
 
+  const publishNow = async () => {
+    await flushDestinations();
+    if (blockerRef.current !== null || !draft || !effectiveType) return;
+    const chosen = destinationsRef.current;
+    const label = expressNetworksLabel(chosen, t);
+    const withTikTok = chosen.includes('tiktok');
+    const viewDeliveries = {
+      label: t('toast.viewDeliveries'),
+      onClick: () => navigate('/entregas'),
+    };
+
+    setPublishResult(null);
+    setProgressRows(chosen.map((d) => ({ destination: d, progress: 'waiting' })));
     setPublishing(true);
-    setPublishPct(0);
     setLoading(true);
-
-    let pct = 0;
-    timerRef.current = setInterval(() => {
-      pct += (90 - pct) * 0.08;
-      setPublishPct(Math.round(pct));
-    }, 300);
+    const onProgress = (d: (typeof chosen)[number], progress: DestinationProgress) =>
+      setProgressRows((rows) =>
+        rows.map((r) => (r.destination === d ? { destination: d, progress } : r)),
+      );
 
     try {
-      await updateWorkflowPost(draft.postId, {
-        status: 'aprovado_cliente',
-        ig_caption: isStory ? '' : caption.trim(),
-        tipo: effectiveType,
-      });
-
-      const result = await publishInstagramPostNow(draft.postId);
-
-      stopProgressTimer();
-      setPublishPct(100);
-      await new Promise((r) => setTimeout(r, 600));
-      setConfirmOpen(false);
-
-      if (result.status === 'postado') {
-        toast.success(t('toast.published'), {
-          action: { label: t('toast.viewPost'), onClick: () => navigate('/entregas') },
-        });
-      } else {
-        toast.info(t('toast.processing'), {
-          action: { label: t('toast.viewDeliveries'), onClick: () => navigate('/entregas') },
-        });
+      const result = await publishExpressNow(
+        { postId: draft.postId, destinations: chosen, caption, tipo: effectiveType, onProgress },
+        publishDeps,
+      );
+      switch (result.kind) {
+        case 'done': {
+          // Keep `publishing` on through the pause so the dialog can't be closed early.
+          await new Promise((r) => setTimeout(r, 600));
+          setConfirmOpen(false);
+          if (chosen.includes('instagram') && result.instagramStatus !== 'postado') {
+            toast.info(t('toast.processing'), { action: viewDeliveries });
+          } else {
+            toast.success(t('toast.published', { networks: label }), {
+              description: withTikTok ? t('toast.tiktokDelay') : undefined,
+              action: { label: t('toast.viewPost'), onClick: () => navigate('/entregas') },
+            });
+          }
+          resetPage();
+          break;
+        }
+        case 'refused':
+          setConfirmOpen(false);
+          toast.error(result.error);
+          break;
+        case 'instagramFailed':
+          setPublishResult(result);
+          toast.error(t('toast.instagramFailed', { error: result.error }), {
+            description: withTikTok ? t('toast.tiktokNotSent') : undefined,
+            action: viewDeliveries,
+          });
+          break;
+        case 'tiktokQueued':
+          setPublishResult(result);
+          toast.info(t('toast.tiktokQueued'), { action: viewDeliveries });
+          break;
+        case 'tiktokFailed':
+          setPublishResult(result);
+          toast.error(t('toast.tiktokFailed', { error: result.error }), {
+            description: t('toast.tiktokFailedNote'),
+            action: viewDeliveries,
+          });
+          break;
       }
-
-      resetPage();
-    } catch (err: unknown) {
-      stopProgressTimer();
-      setConfirmOpen(false);
-      toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
       setPublishing(false);
-      setPublishPct(0);
     }
+  };
+
+  // Partial outcomes: the post already left, so closing starts over.
+  const handleCloseResult = () => {
+    setConfirmOpen(false);
+    resetPage();
   };
 
   // Approval mode: the post goes to the client's Hub instead of publishing.
   // It has no workflow to update; the post's own status is the only signal
   // the approval notification's deep link and the manual-publish path need.
   const handleSendForApproval = async () => {
-    if (!draft || !effectiveType || !selectedClientId) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await sendForApproval();
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const sendForApproval = async () => {
+    await flushDestinations();
+    if (blockerRef.current !== null || !draft || !effectiveType || !selectedClientId) return;
 
     setLoading(true);
     try {
@@ -453,8 +606,58 @@ export default function ExpressPostPage() {
     </label>
   );
 
+  const isCarousel = detectedType === 'carrossel' || mediaList.length > 1;
   const mediaMaxFiles =
-    isStory || detectedType === 'carrossel' || mediaList.length > 1 ? undefined : 1;
+    !isStory && isCarousel && hasTt
+      ? tiktokCarouselMax(expressPlatform(destinations))
+      : isStory || isCarousel
+        ? undefined
+        : 1;
+
+  const formatButtons = ([false, true] as const).map((story) => ({
+    story,
+    label: story ? t('format.stories') : t('format.post'),
+    disabled: loading || (story && !!storyDisabledReason),
+    title: story ? (storyDisabledReason ?? undefined) : undefined,
+  }));
+
+  // A chosen destination outside `available` (a failed start) keeps the choice on screen,
+  // with that destination, so the user can fix it.
+  const showDestinationChoice =
+    available.length > 1 || hasUnavailableDestination(available, destinations);
+  const destinationChips = (variant: 'vidro' | 'classic') =>
+    showDestinationChoice ? (
+      <ExpressDestinationChips
+        available={expressDestinationOptions(available, destinations)}
+        selected={destinations}
+        isStory={isStory}
+        disabled={loading || !draft}
+        variant={variant}
+        onChange={(next) => void setDestinations(next)}
+      />
+    ) : null;
+
+  const tiktokSection = (layout: 'default' | 'phone') =>
+    draft && selectedClientId && hasTt ? (
+      <ExpressTikTokSection
+        key={draft.postId}
+        clientId={selectedClientId}
+        postId={draft.postId}
+        tipo={effectiveType ?? 'feed'}
+        platform={expressPlatform(destinations) === 'both' ? 'both' : 'tiktok'}
+        caption={caption}
+        media={mediaList}
+        layout={layout}
+        onReadinessChange={setTiktokReadiness}
+        onSettingsChange={setTiktokSettings}
+        onSavingChange={setTiktokSaving}
+      />
+    ) : null;
+
+  const tiktokSectionDefault = tiktokSection('default');
+  const declaration = hasTt ? <TikTokPostingDeclaration brandedContent={tiktokBranded} /> : null;
+  const ttName = ttAccount ? (ttAccount.display_name ?? ttAccount.username) : null;
+  const showTtHeader = available.includes('tiktok') && !!ttName;
 
   const submitLabel =
     mode === 'approval'
@@ -464,7 +667,7 @@ export default function ExpressPostPage() {
   // Under the Vidro shell the submit button is the toolbar's primary action; the classic body keeps its own.
   const inToolbar = usePageToolbar({
     title: t('title'),
-    subtitle: t('subtitle'),
+    subtitle: pageCopy.subtitle,
     primary: (
       <Button
         data-testid="express-submit"
@@ -496,20 +699,32 @@ export default function ExpressPostPage() {
     : null;
 
   const accountWarningNotice = warningMessage && selectedClientId && (
-    <div
-      className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs mt-3"
-      style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
-    >
-      <AlertCircle className="h-4 w-4 flex-shrink-0" />
-      <span>{warningMessage}</span>
-      <a
-        href={`/clientes/${selectedClientId}/redes-sociais`}
-        className="ml-auto underline font-medium whitespace-nowrap"
-        style={{ color: '#f55a42' }}
-      >
-        {t('warnings.reconnect')} →
-      </a>
-    </div>
+    <DangerNotice
+      className="mt-3"
+      message={warningMessage}
+      action={
+        <a
+          href={`/clientes/${selectedClientId}/redes-sociais`}
+          className={NOTICE_ACTION_CLASS}
+          style={{ color: 'var(--danger-text)' }}
+        >
+          {t('warnings.reconnect')} →
+        </a>
+      }
+    />
+  );
+
+  const accountReadNotice = accountReadError && (
+    <DangerNotice
+      role="alert"
+      className="mt-3"
+      message={t('warnings.accountReadError')}
+      action={
+        <button type="button" onClick={retryAccountRead} className={NOTICE_ACTION_CLASS}>
+          {t('common:queryError.retry')}
+        </button>
+      }
+    />
   );
 
   const approvalNotice = mode === 'approval' && selectedClientId && !hubTokenLoading && (
@@ -520,20 +735,18 @@ export default function ExpressPostPage() {
           <span>{t('approval.hubLinkActive')}</span>
         </div>
       ) : (
-        <div
-          className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs"
-          style={{ color: '#f55a42', background: 'rgba(245, 90, 66, 0.08)' }}
-        >
-          <AlertCircle className="h-4 w-4 flex-shrink-0" />
-          <span>{t('approval.noHubLink')}</span>
-          <a
-            href={`/clientes/${selectedClientId}`}
-            className="ml-auto underline font-medium whitespace-nowrap"
-            style={{ color: '#f55a42' }}
-          >
-            {t('approval.noHubLinkAction')} →
-          </a>
-        </div>
+        <DangerNotice
+          message={t('approval.noHubLink')}
+          action={
+            <a
+              href={`/clientes/${selectedClientId}`}
+              className={NOTICE_ACTION_CLASS}
+              style={{ color: 'var(--danger-text)' }}
+            >
+              {t('approval.noHubLinkAction')} →
+            </a>
+          }
+        />
       )}
     </div>
   );
@@ -542,7 +755,7 @@ export default function ExpressPostPage() {
     <div className="mb-4">
       <PrerequisiteAlert
         title={t('empty.noneConfiguredTitle')}
-        description={t('empty.noneConfiguredDescription')}
+        description={pageCopy.noneConfiguredDescription}
         actionLabel={t('empty.goToClients')}
         actionHref="/clientes"
       />
@@ -550,79 +763,52 @@ export default function ExpressPostPage() {
   );
 
   const confirmDialog = (
-    <AlertDialog
+    <ExpressConfirmDialog
       open={confirmOpen}
-      onOpenChange={(o) => {
-        if (!publishing) setConfirmOpen(o);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {publishing
-              ? t('publish.publishingTitle')
-              : mode === 'approval'
-                ? t('approval.confirmTitle')
-                : t('publish.confirmTitle')}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {publishing
-              ? t('publish.publishingDescription')
-              : mode === 'approval'
-                ? t('approval.confirmDescription')
-                : t('publish.confirmDescription')}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {publishing && (
-          <div className="px-1">
-            <div className="flex items-center justify-between text-xs text-stone-500 dark:text-[color:var(--text-muted)] mb-1.5">
-              <span>{publishPct < 100 ? t('progress.sending') : t('progress.done')}</span>
-              <span className="tabular-nums font-medium text-stone-900 dark:text-[color:var(--text-main)]">
-                {publishPct}%
-              </span>
-            </div>
-            <div className="h-2 rounded-lg bg-stone-200 dark:bg-[var(--surface-3)] overflow-hidden">
-              <div
-                className="h-full rounded-lg transition-all duration-300 ease-out"
-                style={{
-                  width: `${publishPct}%`,
-                  background: publishPct < 100 ? '#E1306C' : '#3ecf8e',
-                }}
-              />
-            </div>
-          </div>
-        )}
-        {!publishing && (
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={loading}>{tc('actions.cancel')}</AlertDialogCancel>
-            {mode === 'approval' ? (
-              <Button onClick={handleSendForApproval} disabled={loading}>
-                {t('approval.sendAction')}
-              </Button>
-            ) : (
-              <Button onClick={handlePublishNow} style={{ background: '#E1306C', color: 'white' }}>
-                {t('publish_action')}
-              </Button>
-            )}
-          </AlertDialogFooter>
-        )}
-      </AlertDialogContent>
-    </AlertDialog>
+      mode={mode}
+      publishing={publishing}
+      loading={loading}
+      canSubmit={canPublish}
+      destinations={destinations}
+      progressRows={progressRows}
+      publishResult={publishResult}
+      tiktokBranded={tiktokBranded}
+      onOpenChange={setConfirmOpen}
+      onPublishNow={handlePublishNow}
+      onSendForApproval={handleSendForApproval}
+      onCloseResult={handleCloseResult}
+    />
   );
 
   if (isPhone) {
     const typeInfo = effectiveType ? getTypeLabel(effectiveType, t) : null;
     return (
       <ExpressPostPhone
+        subtitle={pageCopy.subtitle}
+        emptyClientsText={`${pageCopy.noClients} ${pageCopy.connectDescription}`}
         isStory={isStory}
-        onStoryChange={setIsStory}
+        onStoryChange={handleStoryChange}
+        storyDisabledReason={storyDisabledReason}
+        showStoryReason={noInstagram}
         loading={loading}
         creatingDraft={creatingDraft}
         clients={eligibleClients.map((c) => ({ id: c.id!, nome: c.nome }))}
         selectedClientId={selectedClientId}
         onClientChange={handleClientChange}
         igAccount={igAccount ?? null}
+        ttAccount={
+          ttAccount && available.includes('tiktok')
+            ? { name: ttName, avatar: ttAccount.avatar_url }
+            : null
+        }
+        available={available}
+        destinations={destinations}
+        onDestinationsChange={(next) => void setDestinations(next)}
+        tiktokSection={tiktokSection('phone')}
+        tiktokBranded={tiktokBranded}
         warningMessage={warningMessage}
+        accountReadError={accountReadError}
+        onRetryAccountRead={retryAccountRead}
         postId={draft?.postId ?? null}
         mediaList={mediaList}
         maxFiles={mediaMaxFiles}
@@ -651,10 +837,14 @@ export default function ExpressPostPage() {
         canPublish={canPublish}
         confirmOpen={confirmOpen}
         onConfirmOpenChange={(o) => {
-          if (!publishing) setConfirmOpen(o);
+          if (publishing) return;
+          if (!o && publishResult) handleCloseResult();
+          else setConfirmOpen(o);
         }}
         publishing={publishing}
-        publishPct={publishPct}
+        progressRows={progressRows}
+        publishResult={publishResult}
+        onCloseResult={handleCloseResult}
         onPublishNow={handlePublishNow}
         onSendForApproval={handleSendForApproval}
       />
@@ -662,15 +852,16 @@ export default function ExpressPostPage() {
   }
 
   if (inToolbar) {
-    const readiness = canPublish
-      ? t(mode === 'approval' ? 'readiness.readyApproval' : 'readiness.ready')
-      : !draft
-        ? t('steps.needClient')
-        : mediaList.length === 0
-          ? t('readiness.needMedia')
-          : !step4Done
-            ? t('readiness.needCaption')
-            : null;
+    // TikTok has no preview frame (spec non-goal): only the readiness line stays.
+    const showPreview = !draft || hasIg;
+    // A failed account read has its own line under the client, with the retry.
+    const readiness = destinationsStarting
+      ? accountReadError
+        ? null
+        : t('empty.preparingDraft')
+      : blocker === null
+        ? t(mode === 'approval' ? 'readiness.readyApproval' : 'readiness.ready')
+        : expressBlockerText(blocker, t, tiktokReadiness.reason);
     return (
       <div className="animate-up express-vidro">
         {prerequisiteNotice}
@@ -681,27 +872,41 @@ export default function ExpressPostPage() {
                 <h2 id="express-format">{t('format.label')}</h2>
               </div>
               <div data-slot="toggle-group" role="group" aria-labelledby="express-format">
-                {([false, true] as const).map((story) => (
+                {formatButtons.map(({ story, label, disabled, title }) => (
                   <button
                     key={String(story)}
                     type="button"
                     aria-pressed={isStory === story}
                     data-slot="toggle-group-item"
                     data-state={isStory === story ? 'on' : 'off'}
-                    onClick={() => setIsStory(story)}
-                    disabled={loading}
+                    onClick={() => handleStoryChange(story)}
+                    disabled={disabled}
+                    title={title}
                   >
-                    {story ? t('format.stories') : t('format.post')}
+                    {label}
                   </button>
                 ))}
               </div>
             </section>
 
+            {showDestinationChoice && (
+              <section className="express-vidro__section" aria-labelledby="express-destinations">
+                <div className="express-vidro__head">
+                  <h2 id="express-destinations">{t('destinations.label')}</h2>
+                </div>
+                {destinationChips('vidro')}
+              </section>
+            )}
+
             <section className="express-vidro__section" aria-labelledby="express-client">
               <div className="express-vidro__head">
                 <h2 id="express-client">{t('labels.client')}</h2>
-                {igAccount && (
-                  <span className="express-vidro__hint">@{igAccount.username ?? 'conta'}</span>
+                {(igAccount || showTtHeader) && (
+                  <span className="express-vidro__hint">
+                    {[igAccount && `@${igAccount.username ?? 'conta'}`, showTtHeader && ttName]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 )}
               </div>
               <select
@@ -723,13 +928,14 @@ export default function ExpressPostPage() {
               {eligibleClients.length === 0 && (
                 <EmptyStateGuide
                   icon="📸"
-                  title={t('empty.noClientsWithIg')}
-                  description={t('empty.connectDescription')}
+                  title={pageCopy.noClients}
+                  description={pageCopy.connectDescription}
                   actionLabel={t('empty.connectAccount')}
                   actionHref="/clientes"
                 />
               )}
               {accountWarningNotice}
+              {accountReadNotice}
             </section>
 
             <section className="express-vidro__section" aria-labelledby="express-media">
@@ -775,6 +981,15 @@ export default function ExpressPostPage() {
               )}
             </section>
 
+            {tiktokSectionDefault && (
+              <section className="express-vidro__section" aria-labelledby="express-tiktok">
+                <div className="express-vidro__head">
+                  <h2 id="express-tiktok">{t('labels.tiktok')}</h2>
+                </div>
+                {tiktokSectionDefault}
+              </section>
+            )}
+
             <section className="express-vidro__section" aria-labelledby="express-send">
               <div className="express-vidro__head">
                 <h2 id="express-send">{t('steps.send')}</h2>
@@ -797,17 +1012,25 @@ export default function ExpressPostPage() {
                 </div>
               )}
               {approvalNotice}
-              <p className="express-vidro__note">
-                {t(mode === 'approval' ? 'approval.note' : 'publish.note')}
-              </p>
+              {(mode === 'approval' || destinations.length > 0) && (
+                <p className="express-vidro__note">
+                  {mode === 'approval' ? t('approval.note') : t('publish.note', { networks })}
+                </p>
+              )}
+              {declaration}
             </section>
           </div>
 
-          <aside className="express-vidro__preview" aria-labelledby="express-preview">
-            <div id="express-preview" className="express-vidro__preview-label">
-              {t('labels.preview')}
-            </div>
-            {draft && igAccount ? (
+          <aside
+            className="express-vidro__preview"
+            aria-labelledby={showPreview ? 'express-preview' : undefined}
+          >
+            {showPreview && (
+              <div id="express-preview" className="express-vidro__preview-label">
+                {t('labels.preview')}
+              </div>
+            )}
+            {draft && igAccount && hasIg ? (
               <ExpressPreview
                 igAccount={igAccount}
                 isStory={isStory}
@@ -816,9 +1039,9 @@ export default function ExpressPostPage() {
                 emptyLabel={t('empty.mediaPlaceholder')}
                 fill
               />
-            ) : (
+            ) : showPreview ? (
               <div className="express-vidro__preview-empty">{t('empty.mediaPlaceholder')}</div>
-            )}
+            ) : null}
             {readiness && (
               <p className="express-vidro__readiness" data-ready={canPublish ? 'true' : 'false'}>
                 {canPublish ? (
@@ -856,7 +1079,7 @@ export default function ExpressPostPage() {
               {t('title')}
             </h1>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
-              {t('subtitle')}
+              {pageCopy.subtitle}
             </p>
           </div>
         )}
@@ -875,26 +1098,38 @@ export default function ExpressPostPage() {
               className="grid grid-cols-2 gap-1 p-1 rounded-lg"
               style={{ background: 'var(--surface-darker)', maxWidth: '360px' }}
             >
-              {([false, true] as const).map((story) => {
+              {formatButtons.map(({ story, label, disabled, title }) => {
                 const active = isStory === story;
                 return (
                   <button
                     key={String(story)}
                     type="button"
-                    onClick={() => setIsStory(story)}
-                    disabled={loading}
-                    className="py-2 text-sm font-semibold rounded-md transition-colors"
+                    onClick={() => handleStoryChange(story)}
+                    disabled={disabled}
+                    title={title}
+                    className="py-2 text-sm font-semibold rounded-md transition-colors disabled:opacity-45"
                     style={
                       active
                         ? { background: 'var(--cta-bg)', color: 'var(--cta-fg)' }
                         : { background: 'transparent', color: 'var(--text-muted)' }
                     }
                   >
-                    {story ? t('format.stories') : t('format.post')}
+                    {label}
                   </button>
                 );
               })}
             </div>
+            {showDestinationChoice && (
+              <div className="mt-4">
+                <span
+                  className="block text-xs font-semibold uppercase tracking-wider mb-2"
+                  style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}
+                >
+                  {t('destinations.label')}
+                </span>
+                {destinationChips('classic')}
+              </div>
+            )}
           </div>
 
           {/* Step 2: Cliente */}
@@ -933,8 +1168,8 @@ export default function ExpressPostPage() {
               <div className="mt-2">
                 <EmptyStateGuide
                   icon="📸"
-                  title={t('empty.noClientsWithIg')}
-                  description={t('empty.connectDescription')}
+                  title={pageCopy.noClients}
+                  description={pageCopy.connectDescription}
                   actionLabel={t('empty.connectAccount')}
                   actionHref="/clientes"
                 />
@@ -955,7 +1190,18 @@ export default function ExpressPostPage() {
                 </span>
               </div>
             )}
+            {showTtHeader && (
+              <div className="flex items-center gap-2 mt-2">
+                {ttAccount?.avatar_url && (
+                  <img src={ttAccount.avatar_url} alt="" className="w-5 h-5 rounded-full" />
+                )}
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {ttName}
+                </span>
+              </div>
+            )}
             {accountWarningNotice}
+            {accountReadNotice}
           </div>
 
           {/* Step 3: Mídia */}
@@ -1020,10 +1266,25 @@ export default function ExpressPostPage() {
             )}
           </div>
 
-          {/* Step 5: Envio */}
-          <StepIndicator state={currentStep === 5 ? 'active' : 'todo'} number={5} isLast />
+          {/* TikTok settings, only with TikTok chosen */}
+          {tiktokSectionDefault && (
+            <>
+              <StepIndicator state={tiktokReadiness.complete ? 'done' : 'todo'} number={5} />
+              <div style={STEP_CARD_STYLE}>
+                {stepLabel(5, t('labels.tiktok'))}
+                {tiktokSectionDefault}
+              </div>
+            </>
+          )}
+
+          {/* Step 5 (6 with TikTok): Envio */}
+          <StepIndicator
+            state={currentStep === 5 ? 'active' : 'todo'}
+            number={hasTt ? 6 : 5}
+            isLast
+          />
           <div style={{ ...STEP_CARD_STYLE, marginBottom: 0 }}>
-            {stepLabel(5, t('steps.send'))}
+            {stepLabel(hasTt ? 6 : 5, t('steps.send'))}
 
             {approvalAllowed && (
               <div
@@ -1055,7 +1316,7 @@ export default function ExpressPostPage() {
             {approvalNotice}
 
             {/* Compact Instagram preview */}
-            {draft && igAccount && (
+            {draft && igAccount && hasIg && (
               <div className="mt-4">
                 <label
                   className="block text-xs font-semibold uppercase tracking-wider mb-2"
@@ -1082,11 +1343,12 @@ export default function ExpressPostPage() {
             >
               <Send className="h-4 w-4 mr-2" /> {submitLabel}
             </Button>
-            {draft && (
+            {draft && (mode === 'approval' || destinations.length > 0) && (
               <p className="text-center text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-                {t(mode === 'approval' ? 'approval.note' : 'publish.note')}
+                {mode === 'approval' ? t('approval.note') : t('publish.note', { networks })}
               </p>
             )}
+            {declaration && <div className="mt-2">{declaration}</div>}
           </div>
         </div>
       </div>

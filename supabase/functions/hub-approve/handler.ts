@@ -1,5 +1,7 @@
 import { createJsonResponder } from "../_shared/http.ts";
 import { validateForScheduling } from "../_shared/instagram-publish-utils.ts";
+import { validateForTikTokScheduling } from "../_shared/tiktok-publish-utils.ts";
+import { effectivePlanFeature } from "../_shared/entitlements-rpc.ts";
 import { recordRefusedCollaborators } from "../_shared/instagram-collaborators.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
 import { MAX_REFERENCES_PER_POST } from "../_shared/post-references.ts";
@@ -130,9 +132,36 @@ interface HubApproveHandlerDeps {
   createDb: () => DbClient;
   now: () => string;
   rateLimit: (db: DbClient, key: string, max: number, windowSeconds: number) => Promise<boolean>;
+  /** Seams for tests; default to the shared TikTok validator and plan-feature RPC. */
+  validateTikTok?: typeof validateForTikTokScheduling;
+  planFeature?: (db: DbClient, contaId: string, feature: string) => Promise<boolean>;
+}
+
+/** TikTok side of the auto-publish: both plan flags on the post's workspace, then the
+ * TikTok validator. Any throw counts as "not ready" (logged, never sent to the client). */
+async function tiktokReadyToSchedule(
+  db: DbClient,
+  post: { id: number; conta_id: string },
+  isExpress: boolean,
+  validateTikTok: typeof validateForTikTokScheduling,
+  planFeature: (db: DbClient, contaId: string, feature: string) => Promise<boolean>,
+): Promise<boolean> {
+  try {
+    if (!(await planFeature(db, post.conta_id, "feature_post_scheduling"))) return false;
+    if (!(await planFeature(db, post.conta_id, "feature_tiktok"))) return false;
+    const result = await validateTikTok(db, post.id, isExpress ? { skipDateCheck: true } : undefined);
+    return result.ok;
+  } catch (err) {
+    console.error("[hub-approve] tiktok auto-publish check failed:", err);
+    return false;
+  }
 }
 
 export function createHubApproveHandler(deps: HubApproveHandlerDeps) {
+  const validateTikTok = deps.validateTikTok ?? validateForTikTokScheduling;
+  const planFeature = deps.planFeature ??
+    ((db: DbClient, contaId: string, feature: string) => effectivePlanFeature(db as never, contaId, feature));
+
   return async (req: Request): Promise<Response> => {
     const cors = deps.buildCorsHeaders(req);
     const json = createJsonResponder(cors);
@@ -196,7 +225,7 @@ export function createHubApproveHandler(deps: HubApproveHandlerDeps) {
 
     const { data: post } = await db
       .from("workflow_posts")
-      .select("id, workflow_id, status, is_express, cliente_id, conta_id")
+      .select("id, workflow_id, status, is_express, platform, cliente_id, conta_id")
       .eq("id", post_id)
       .maybeSingle();
     if (!post) return json({ error: "Post não encontrado." }, 404);
@@ -286,17 +315,30 @@ export function createHubApproveHandler(deps: HubApproveHandlerDeps) {
         // Express posts have no scheduled_at: approval IS the publish moment, so the
         // min-future date check is skipped and the post is stamped to publish now.
         const isExpress = post.is_express === true;
-        // Express publica na hora (o container sai em seguida e a recusa
-        // aparece logo); só o agendamento com data paga o teste de colaboradores.
-        const validation = await validateForScheduling(
-          db,
-          post_id,
-          isExpress ? { skipDateCheck: true } : { probeCollaborators: true },
-        );
-        // Recusa no teste: a aprovação vale e o post fica sem agendar, como em
-        // qualquer falha de validação; os chips ficam vermelhos para a agência.
-        await recordRefusedCollaborators(db, post_id, validation.refusedCollaborators);
-        if (validation.ok) {
+        // Each destination the post has must pass before anything is scheduled
+        // (spec 2026-12-09 "Approval mode"). A null platform is a legacy Instagram post;
+        // "other" has neither destination and is never auto-scheduled.
+        const platform = post.platform as string | null | undefined;
+        const igOn = platform == null || platform === "instagram" || platform === "both";
+        const ttOn = platform === "tiktok" || platform === "both";
+        let ready = igOn || ttOn;
+        if (igOn) {
+          // Express publica na hora (o container sai em seguida e a recusa
+          // aparece logo); só o agendamento com data paga o teste de colaboradores.
+          const validation = await validateForScheduling(
+            db,
+            post_id,
+            isExpress ? { skipDateCheck: true } : { probeCollaborators: true },
+          );
+          // Recusa no teste: a aprovação vale e o post fica sem agendar, como em
+          // qualquer falha de validação; os chips ficam vermelhos para a agência.
+          await recordRefusedCollaborators(db, post_id, validation.refusedCollaborators);
+          ready = validation.ok;
+        }
+        if (ready && ttOn) {
+          ready = await tiktokReadyToSchedule(db, post, isExpress, validateTikTok, planFeature);
+        }
+        if (ready) {
           const { error: scheduleErr } = await db.rpc("record_post_status_change", {
             p_post_id: post_id,
             p_new_status: "agendado",

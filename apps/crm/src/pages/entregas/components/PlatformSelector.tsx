@@ -17,9 +17,6 @@ interface PlatformSelectorProps {
    * the Instagram container, so retargeting the platform would desync it. Disables the
    * whole group and suspends the stories self-heal (no writes to a locked post). */
   disabled?: boolean;
-  /** Post Express (`is_express`) is Instagram-only and the DB ignores legacy platform
-   * writes on it, so the selector renders nothing and never self-heals. */
-  isExpress?: boolean;
   /** Writes through the same optimistic-update path `tipo` already uses
    * (WorkflowDrawer's onFieldChange -> updateWorkflowPost) — no dedicated save button. */
   onChange: (platform: Platform) => void;
@@ -42,7 +39,6 @@ export function PlatformSelector({
   tiktokFeatureEnabled,
   hasActiveTikTokAccount,
   disabled = false,
-  isExpress = false,
   onChange,
 }: PlatformSelectorProps) {
   const { t } = useTranslation('postPanels');
@@ -50,30 +46,29 @@ export function PlatformSelector({
   // 'other' (só Geral): destinos vêm do quadro; nada aqui deve reescrevê-lo.
   const isOther = value === 'other';
 
-  // Guards against re-firing on every render while the parent's async write is still
-  // in flight (value prop hasn't caught up to 'instagram' yet) — the effect's deps
-  // already skip re-runs when [isStories, value] are unchanged, but StrictMode/dev
-  // double-invoke and slow round-trips make an explicit guard worth the extra safety.
-  const revertingRef = useRef(false);
+  // The value the self-heal already tried to fix. It attempts at most once per mismatch: a
+  // failing write must not loop (the parent disables the control while it writes, and a
+  // failure re-enables it with the value unchanged). Cleared only once the mismatch is gone.
+  const healedForRef = useRef<Platform | null>(null);
   useEffect(() => {
-    // While schedule-locked, the self-heal must not write either — it re-runs (and
-    // heals if still needed) once the lock lifts, via `disabled` in the deps.
-    if (isStories && !isOther && !isExpress && value !== 'instagram' && !disabled) {
-      if (!revertingRef.current) {
-        revertingRef.current = true;
-        onChange('instagram');
-        toast.info(t('platformSelector.reverted'));
-      }
-    } else {
-      revertingRef.current = false;
+    const mismatch = isStories && !isOther && value !== 'instagram';
+    if (!mismatch) {
+      healedForRef.current = null;
+      return;
     }
+    // While schedule-locked the self-heal must not write either; it heals once the lock
+    // lifts, via `disabled` in the deps.
+    if (disabled || healedForRef.current === value) return;
+    healedForRef.current = value;
+    onChange('instagram');
+    toast.info(t('platformSelector.reverted'));
     // onChange is expected to be referentially stable enough per post (WorkflowDrawer
     // passes an inline closure, but re-running only on isStories/value change is the
     // whole point of this guard — including onChange would defeat it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isStories, value, disabled, isExpress]);
+  }, [isStories, value, disabled]);
 
-  if (!tiktokFeatureEnabled || isOther || isExpress) return null;
+  if (!tiktokFeatureEnabled || isOther) return null;
 
   const disabledReason = isStories
     ? t('platformSelector.storiesUnsupported')

@@ -1,45 +1,59 @@
 {
   "title": "Express Post",
-  "subtitle": "Quickly publish to Instagram",
+  "subtitle": "Publish quickly to Instagram and TikTok",
+  "subtitleInstagramOnly": "Publish quickly to Instagram",
   "labels": {
     "client": "Client",
     "media": "Media",
-    "caption": "Instagram Caption",
+    "caption": "Caption",
     "preview": "Preview",
-    "accountFallback": "account"
+    "accountFallback": "account",
+    "tiktok": "TikTok"
   },
   "select": {
     "client": "Select client..."
   },
   "empty": {
-    "noClientsWithIg": "No clients with Instagram connected.",
+    "noClientsWithIg": "No client with Instagram or TikTok connected.",
+    "noClientsInstagramOnly": "No client with Instagram connected.",
     "connectAccount": "Connect account",
     "preparingDraft": "Preparing draft...",
     "mediaPlaceholder": "Media appears here",
-    "connectDescription": "Connect an Instagram account to a client to start publishing.",
-    "noneConfiguredTitle": "No client with Instagram set up",
-    "noneConfiguredDescription": "To use Post Express, connect an Instagram account to at least one client.",
+    "connectDescription": "Connect a client's Instagram or TikTok to start publishing.",
+    "connectDescriptionInstagramOnly": "Connect a client's Instagram to start publishing.",
+    "noneConfiguredTitle": "No client with a connected network",
+    "noneConfiguredDescription": "To use Post Express, connect Instagram or TikTok for at least one client.",
+    "noneConfiguredDescriptionInstagramOnly": "To use Post Express, connect Instagram for at least one client.",
     "goToClients": "Go to Clients →"
   },
   "publish": {
     "button": "Publish now",
     "buttonStories": "Publish Story",
-    "note": "The post will be published immediately on Instagram",
+    "note": "The post will be published right away {{networks}}.",
     "confirmTitle": "Publish now?",
     "publishingTitle": "Publishing…",
-    "confirmDescription": "The post will be published immediately on Instagram. This action cannot be undone.",
-    "publishingDescription": "Please wait while the post is published on Instagram."
+    "confirmDescription": "The post will be published right away {{networks}}. This can't be undone.",
+    "publishingDescription": "Please wait while the post is published."
   },
   "progress": {
-    "sending": "Sending to Instagram…",
-    "done": "Done!"
+    "waiting": "Waiting",
+    "publishing": "Publishing",
+    "published": "Published",
+    "queued": "Queued",
+    "failed": "Failed"
   },
   "toast": {
-    "published": "Post published on Instagram!",
+    "published": "Post published {{networks}}!",
     "processing": "Post being processed by Instagram. Track on the deliveries page.",
     "draftError": "Error preparing draft: {{error}}",
     "viewPost": "View post",
-    "viewDeliveries": "View deliveries"
+    "viewDeliveries": "View deliveries",
+    "tiktokDelay": "TikTok can take a few minutes to show the video.",
+    "tiktokQueued": "Published on Instagram. TikTok goes out shortly; follow it in Deliveries.",
+    "instagramFailed": "Instagram: {{error}}",
+    "tiktokNotSent": "TikTok may not have been sent. Check it in Deliveries.",
+    "tiktokFailed": "TikTok: {{error}}",
+    "tiktokFailedNote": "Instagram was published. Resend TikTok from Deliveries."
   },
   "postType": {
     "feed": "Feed",
@@ -50,7 +64,8 @@
   "format": {
     "label": "Format",
     "post": "Post",
-    "stories": "Stories"
+    "stories": "Stories",
+    "storiesInstagramOnly": "Stories are Instagram only"
   },
   "steps": {
     "step": "Step {{n}}",
@@ -64,9 +79,9 @@
   },
   "approval": {
     "button": "Send for approval",
-    "note": "The post will be sent for the client to approve in the portal. Nothing will be published on Instagram now.",
+    "note": "The post goes to the client to approve in the portal. Nothing is published now.",
     "confirmTitle": "Send for approval?",
-    "confirmDescription": "The post will be available for the client to approve in the portal. Nothing will be published on Instagram now.",
+    "confirmDescription": "The post will be available for the client to approve in the portal. Nothing is published now.",
     "sendAction": "Send",
     "toastSent": "Post sent for client approval!",
     "hubLinkActive": "Portal link active for this client",
@@ -81,7 +96,10 @@
     "ready": "Ready to publish",
     "readyApproval": "Ready to send",
     "needMedia": "Add at least one media file.",
-    "needCaption": "Write the caption."
+    "needCaption": "Write the caption.",
+    "needDestination": "Choose a destination.",
+    "needAccount": "Reconnect the Instagram account to publish.",
+    "needTikTokSettings": "Complete the TikTok settings."
   },
   "captionPlaceholder": "Write the post caption here...",
   "publish_action": "Publish",
@@ -89,7 +107,8 @@
     "revoked": "Instagram token has been revoked. Reconnect the account in the client settings.",
     "expired": "Instagram token has expired. Reconnect the account in the client settings.",
     "missingPermission": "Publish permission not granted. Reconnect the account with the required permissions.",
-    "reconnect": "Reconnect"
+    "reconnect": "Reconnect",
+    "accountReadError": "Couldn't load the client's accounts."
   },
   "mediaGallery": {
     "dropHere": "Drop here",
@@ -428,5 +447,14 @@
     },
     "current": "Current cover. {{description}}",
     "change": "Change cover"
+  },
+  "destinations": {
+    "label": "Destinations",
+    "lastOne": "Choose at least one destination.",
+    "on": {
+      "instagram": "on Instagram",
+      "tiktok": "on TikTok",
+      "both": "on Instagram and TikTok"
+    }
   }
 }

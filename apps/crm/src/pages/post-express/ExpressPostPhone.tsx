@@ -2,10 +2,11 @@
 // agrupadas, o envio vai para a barra inferior e a confirmação (com o progresso da
 // publicação) para uma folha. Estado, regras e comandos são todos da página
 // (ExpressPostPage): este componente só desenha e repassa os toques.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getIntlLocale } from '@mesaas/i18n';
+import { PLATFORM_DEFS } from '@mesaas/platforms';
 import { AlertCircle, Eye, Link2, Send, type LucideIcon } from 'lucide-react';
 import { PhonePageHeader } from '@/components/mobile/PhonePageHeader';
 import { SegmentedControl } from '@/components/mobile/SegmentedControl';
@@ -15,7 +16,18 @@ import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { BottomActionBar } from '@/components/mobile/BottomActionBar';
 import type { PostMedia } from '../../store';
 import { PostMediaGallery } from '../entregas/components/PostMediaGallery';
+import { TikTokPostingDeclaration } from '../entregas/components/TikTokPostingDeclaration';
 import { ExpressPreview } from './ExpressPreview';
+import { ExpressPublishProgress } from './ExpressPublishProgress';
+import type { ExpressProgressRow } from './ExpressConfirmDialog';
+import {
+  expressDestinationOptions,
+  hasUnavailableDestination,
+  toggleExpressDestination,
+  type ExpressDestination,
+} from './expressDestinations';
+import type { ExpressPublishResult } from './expressPublish';
+import { expressConfirmCopy, expressNetworksLabel } from './expressCopy';
 import './expressPostPhone.css';
 
 /** Acima disso a lista de clientes ganha busca. */
@@ -29,15 +41,32 @@ export interface ExpressTypeChip {
 }
 
 export interface ExpressPostPhoneProps {
+  /** Page subtitle, Instagram-only without TikTok in the plan (as is the empty text). */
+  subtitle: string;
+  /** Shown under the client picker when no client can use Post Express. */
+  emptyClientsText: string;
   isStory: boolean;
   onStoryChange: (story: boolean) => void;
+  /** Set when Stories can't be chosen (client without Instagram). */
+  storyDisabledReason: string | null;
+  /** The client is known to have no Instagram: the reason shows under the format control. */
+  showStoryReason: boolean;
   loading: boolean;
   creatingDraft: boolean;
   clients: { id: number; nome: string }[];
   selectedClientId: number | null;
   onClientChange: (clientId: number | null) => void;
   igAccount: { username: string | null; profile_picture_url: string | null } | null;
+  ttAccount: { name: string | null; avatar: string | null } | null;
+  available: ExpressDestination[];
+  destinations: ExpressDestination[];
+  onDestinationsChange: (next: ExpressDestination[]) => void;
+  tiktokSection: ReactNode | null;
+  tiktokBranded: boolean | undefined;
   warningMessage: string | null;
+  /** An account read for the selected client failed; the retry refetches it. */
+  accountReadError: boolean;
+  onRetryAccountRead: () => void;
   postId: number | null;
   mediaList: PostMedia[];
   maxFiles: number | undefined;
@@ -55,7 +84,10 @@ export interface ExpressPostPhoneProps {
   confirmOpen: boolean;
   onConfirmOpenChange: (open: boolean) => void;
   publishing: boolean;
-  publishPct: number;
+  progressRows: ExpressProgressRow[];
+  /** Partial outcome that keeps the sheet open on its final rows; closing resets the page. */
+  publishResult: ExpressPublishResult | null;
+  onCloseResult: () => void;
   onPublishNow: () => void;
   onSendForApproval: () => void;
 }
@@ -64,15 +96,26 @@ const formatCount = (n: number) => n.toLocaleString(getIntlLocale());
 
 export function ExpressPostPhone(props: ExpressPostPhoneProps) {
   const {
+    subtitle,
+    emptyClientsText,
     isStory,
     onStoryChange,
+    storyDisabledReason,
+    showStoryReason,
     loading,
     creatingDraft,
     clients,
     selectedClientId,
     onClientChange,
     igAccount,
+    ttAccount,
+    available,
+    onDestinationsChange,
+    tiktokSection,
+    tiktokBranded,
     warningMessage,
+    accountReadError,
+    onRetryAccountRead,
     postId,
     mediaList,
     maxFiles,
@@ -90,7 +133,10 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     confirmOpen,
     onConfirmOpenChange,
     publishing,
-    publishPct,
+    destinations,
+    progressRows,
+    publishResult,
+    onCloseResult,
     onPublishNow,
     onSendForApproval,
   } = props;
@@ -103,34 +149,70 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     mode === 'approval'
       ? t('approval.button')
       : t(isStory ? 'publish.buttonStories' : 'publish.button');
-  const sendNote = t(mode === 'approval' ? 'approval.note' : 'publish.note');
-  const confirmTitle = publishing
-    ? t('publish.publishingTitle')
-    : mode === 'approval'
-      ? t('approval.confirmTitle')
-      : t('publish.confirmTitle');
-  const confirmText = publishing
-    ? t('publish.publishingDescription')
-    : mode === 'approval'
-      ? t('approval.confirmDescription')
-      : t('publish.confirmDescription');
+  const networks = expressNetworksLabel(destinations, t);
+  const hasIg = destinations.includes('instagram');
+  const hasTt = destinations.includes('tiktok');
+  // Same guard as desktop: no "publish on <nothing>" while destinations start.
+  const sendNote =
+    hasDraft && (mode === 'approval' || destinations.length > 0)
+      ? mode === 'approval'
+        ? t('approval.note')
+        : t('publish.note', { networks })
+      : undefined;
+  const showPreview = hasDraft && !!igAccount && hasIg;
+  const accountName = (d: ExpressDestination) =>
+    d === 'instagram'
+      ? igAccount && `@${igAccount.username ?? t('labels.accountFallback')}`
+      : ttAccount?.name;
+  // With a Destinos group the accounts sit on its rows; without one, on the client row.
+  // A chosen destination outside `available` (a failed start) keeps the group, so it can be fixed.
+  const showDestinations =
+    available.length > 1 || hasUnavailableDestination(available, destinations);
+  const clientSubtitle = showDestinations
+    ? undefined
+    : available.map(accountName).filter(Boolean).join(' · ') || undefined;
+  const declaration = hasTt ? <TikTokPostingDeclaration brandedContent={tiktokBranded} /> : null;
+  const showRows = publishing || publishResult !== null;
+  const { title: confirmTitle, description: confirmText } = expressConfirmCopy(t, {
+    mode,
+    publishing,
+    publishResult,
+    destinations,
+  });
 
-  const clientFooter =
-    warningMessage && selectedClientId ? (
-      <span className="phone-express__warning" role="alert">
-        <AlertCircle aria-hidden="true" />
-        <span>
-          {warningMessage}{' '}
-          <Link to={`/clientes/${selectedClientId}/redes-sociais`}>{t('warnings.reconnect')}</Link>
-        </span>
+  const warning = warningMessage && selectedClientId && (
+    <span className="phone-express__warning" role="alert">
+      <AlertCircle aria-hidden="true" />
+      <span>
+        {warningMessage}{' '}
+        <Link to={`/clientes/${selectedClientId}/redes-sociais`}>{t('warnings.reconnect')}</Link>
       </span>
+    </span>
+  );
+  const readError = accountReadError && (
+    <span className="phone-express__warning" role="alert">
+      <AlertCircle aria-hidden="true" />
+      <span>
+        {t('warnings.accountReadError')}{' '}
+        <button type="button" className="phone-express__retry" onClick={onRetryAccountRead}>
+          {tc('queryError.retry')}
+        </button>
+      </span>
+    </span>
+  );
+  const clientFooter =
+    warning || readError ? (
+      <>
+        {warning}
+        {readError}
+      </>
     ) : clients.length === 0 ? (
-      `${t('empty.noClientsWithIg')} ${t('empty.connectDescription')}`
+      emptyClientsText
     ) : undefined;
 
   return (
     <div className="phone-express">
-      <PhonePageHeader title={t('title')} subtitle={t('subtitle')}>
+      <PhonePageHeader title={t('title')} subtitle={subtitle}>
         <SegmentedControl
           aria-label={t('format.label')}
           className="phone-express__format"
@@ -138,9 +220,16 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
           onChange={(v) => onStoryChange(v === 'stories')}
           options={[
             { value: 'post', label: t('format.post'), disabled: loading },
-            { value: 'stories', label: t('format.stories'), disabled: loading },
+            {
+              value: 'stories',
+              label: t('format.stories'),
+              disabled: loading || !!storyDisabledReason,
+            },
           ]}
         />
+        {showStoryReason && storyDisabledReason && (
+          <p className="phone-express__format-hint">{storyDisabledReason}</p>
+        )}
       </PhonePageHeader>
 
       <GroupedList aria-label={t('labels.client')} footer={clientFooter}>
@@ -152,11 +241,37 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
           placeholder={t('select.client')}
           searchable={clients.length > SEARCHABLE_FROM}
           disabled={loading || creatingDraft || clients.length === 0}
-          subtitle={igAccount ? `@${igAccount.username ?? t('labels.accountFallback')}` : undefined}
+          subtitle={clientSubtitle}
           data-testid="express-client"
         />
         {clients.length === 0 && <Cell label={t('empty.connectAccount')} to="/clientes" />}
       </GroupedList>
+
+      {showDestinations && (
+        <GroupedList header={t('destinations.label')}>
+          {expressDestinationOptions(available, destinations).map((d) => {
+            const on = destinations.includes(d);
+            const storiesBlocked = isStory && d === 'tiktok';
+            const isLast = on && destinations.length === 1;
+            return (
+              <Cell
+                key={d}
+                label={PLATFORM_DEFS[d].label}
+                subtitle={
+                  storiesBlocked ? t('entregas:destinationToggle.storiesTikTok') : accountName(d)
+                }
+                disabled={loading || !hasDraft || storiesBlocked || isLast}
+                title={isLast ? t('destinations.lastOne') : undefined}
+                switch={{
+                  checked: on,
+                  onCheckedChange: (v) =>
+                    onDestinationsChange(toggleExpressDestination(destinations, d, v)),
+                }}
+              />
+            );
+          })}
+        </GroupedList>
+      )}
 
       {hasDraft ? (
         <section className="phone-express__card" aria-label={t('labels.media')}>
@@ -210,6 +325,13 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
         )}
       </section>
 
+      {tiktokSection && (
+        <section className="phone-kit phone-group">
+          <h2 className="phone-group__header">{t('labels.tiktok')}</h2>
+          <div className="phone-express__card">{tiktokSection}</div>
+        </section>
+      )}
+
       <section className="phone-kit phone-group phone-express__send">
         <h2 className="phone-group__header">{t('steps.send')}</h2>
         {approvalAllowed && (
@@ -243,8 +365,8 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
           ))}
       </section>
 
-      {/* Mesmas condições do desktop: prévia com rascunho e conta; nota com rascunho. */}
-      {hasDraft && igAccount && (
+      {/* Mesmas condições do desktop: prévia com rascunho, conta e Instagram escolhido. */}
+      {showPreview && (
         <GroupedList aria-label={t('labels.preview')} footer={sendNote}>
           <Cell
             icon={<Eye />}
@@ -255,9 +377,15 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
           />
         </GroupedList>
       )}
-      {hasDraft && !igAccount && <p className="phone-express__note">{sendNote}</p>}
+      {!showPreview && sendNote && <p className="phone-express__note">{sendNote}</p>}
 
-      <BottomActionBar aboveTabBar className="phone-express__bar">
+      {/* The stacked bar is taller than the kit's spacer: keep the page end clear of it. */}
+      {declaration && <div className="phone-express__bar-clearance" aria-hidden="true" />}
+      <BottomActionBar
+        aboveTabBar
+        className={`phone-express__bar${declaration ? ' phone-express__bar--stacked' : ''}`}
+      >
+        {declaration && <div className="phone-express__declaration">{declaration}</div>}
         <button
           type="button"
           data-testid="express-submit"
@@ -295,33 +423,30 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
         onOpenChange={onConfirmOpenChange}
         title={confirmTitle}
         detents={['fit']}
-        showClose={!publishing}
+        showClose={!publishing && !publishResult}
         className="phone-express-confirm-sheet"
       >
         <div className="phone-express__confirm">
-          <p className="phone-express__confirm-text">{confirmText}</p>
-          {publishing ? (
-            <div className="phone-express__progress">
-              <div className="phone-express__progress-row">
-                <span>{publishPct < 100 ? t('progress.sending') : t('progress.done')}</span>
-                <span className="phone-express__progress-pct">{publishPct}%</span>
-              </div>
-              <div
-                className="phone-express__progress-track"
-                role="progressbar"
-                aria-label={t('progress.sending')}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={publishPct}
-              >
-                <div
-                  className="phone-express__progress-fill"
-                  data-done={publishPct >= 100 || undefined}
-                  style={{ width: `${publishPct}%` }}
-                />
-              </div>
-            </div>
+          {confirmText && <p className="phone-express__confirm-text">{confirmText}</p>}
+          {showRows ? (
+            <ExpressPublishProgress rows={progressRows} />
           ) : (
+            <>
+              <ul className="phone-express__chips" aria-label={t('destinations.label')}>
+                {destinations.map((d) => (
+                  <li key={d}>{PLATFORM_DEFS[d].label}</li>
+                ))}
+              </ul>
+              {declaration}
+            </>
+          )}
+          {publishResult ? (
+            <div className="phone-express__confirm-actions">
+              <button type="button" className="phone-express__primary" onClick={onCloseResult}>
+                {tc('actions.close')}
+              </button>
+            </div>
+          ) : showRows ? null : (
             <div className="phone-express__confirm-actions">
               <button
                 type="button"
@@ -335,7 +460,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
                 <button
                   type="button"
                   className="phone-express__primary"
-                  disabled={loading}
+                  disabled={loading || !canPublish}
                   onClick={onSendForApproval}
                 >
                   {t('approval.sendAction')}
@@ -344,7 +469,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
                 <button
                   type="button"
                   className="phone-express__primary phone-express__primary--publish"
-                  disabled={loading}
+                  disabled={loading || !canPublish}
                   onClick={onPublishNow}
                 >
                   {t('publish_action')}

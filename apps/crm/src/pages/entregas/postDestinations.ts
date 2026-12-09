@@ -154,12 +154,9 @@ export function destinationToggleOptions(args: {
   tipo: ContentFormat;
   tiktokFeatureEnabled: boolean;
   hasActiveTikTokAccount: boolean;
-  isExpress: boolean;
 }): DestinationToggleOption[] {
   const { boardPlatforms, current, published, tipo, tiktokFeatureEnabled, hasActiveTikTokAccount } =
     args;
-  // Post Express é só Instagram (P1 desvio 8): sem linha de Destinos.
-  if (args.isExpress) return [];
   return PLATFORM_IDS.filter((p) => {
     if (current.includes(p)) return true;
     if (!boardPlatforms.includes(p)) return false;

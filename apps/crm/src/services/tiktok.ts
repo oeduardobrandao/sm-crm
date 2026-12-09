@@ -286,6 +286,32 @@ export async function cancelTikTokSchedule(postId: number): Promise<{ ok: boolea
   return data;
 }
 
+/** Carries the HTTP status of a refused publish-now so callers can tell a race from a failure. */
+export class PublishNowError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'PublishNowError';
+    this.status = status;
+  }
+}
+
+/** Mirrors TARGET_REFUSALS.target_publishing in supabase/functions/tiktok-publish/handler.ts. */
+export const TIKTOK_TARGET_PUBLISHING_MESSAGE = 'Já está publicando no TikTok.';
+
+/** Mirrors TARGET_REFUSALS.target_published in supabase/functions/tiktok-publish/handler.ts. */
+export const TIKTOK_TARGET_PUBLISHED_MESSAGE = 'Já publicado no TikTok.';
+
+/** True when the target is already publishing or already published. */
+export function isTikTokAlreadyPublishing(err: unknown): boolean {
+  return (
+    err instanceof PublishNowError &&
+    (err.status === 409 ||
+      err.message === TIKTOK_TARGET_PUBLISHING_MESSAGE ||
+      err.message === TIKTOK_TARGET_PUBLISHED_MESSAGE)
+  );
+}
+
 export async function publishTikTokPostNow(
   postId: number,
 ): Promise<{ ok: boolean; status: string; message?: string }> {
@@ -295,7 +321,12 @@ export async function publishTikTokPostNow(
     headers,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.details?.join('; ') ?? data.error ?? 'Erro ao publicar');
+  if (!res.ok) {
+    throw new PublishNowError(
+      data.details?.join('; ') ?? data.error ?? 'Erro ao publicar',
+      res.status,
+    );
+  }
   return data;
 }
 

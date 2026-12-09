@@ -78,6 +78,9 @@ vi.mock('../../components/InstagramSection', () => ({
   ),
 }));
 
+vi.mock('@/lib/supabase');
+import { __queueSupabaseResult, __resetSupabaseMock, __getSupabaseCalls } from '@/lib/supabase';
+
 import RedesSociaisTab from '../RedesSociaisTab';
 
 const CLIENTE: Cliente = {
@@ -125,9 +128,47 @@ afterEach(() => {
   mockIsDesktop = true;
   vi.clearAllMocks();
   mockFeatures = { feature_tiktok: false };
+  __resetSupabaseMock();
 });
 
 describe('RedesSociaisTab', () => {
+  describe('auto-publish switch', () => {
+    it('shows the switch on the TikTok tab for a TikTok-only client', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      getTikTokSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: true };
+      __queueSupabaseResult('tiktok_accounts', 'select', {
+        data: { authorization_status: 'active' },
+      });
+      __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: false } });
+      renderTab('/clientes/42/redes-sociais?rede=tiktok');
+      expect(await screen.findByRole('switch')).toBeInTheDocument();
+    });
+
+    it('hides the switch and reads nothing for an Instagram-only client with no sync', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: false };
+      const { queryClient } = renderTab('/clientes/42/redes-sociais');
+      await screen.findByTestId('instagram-section');
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(__getSupabaseCalls()).toEqual([]);
+      expect(queryClient.getQueryState(['tt-account-active', 42])?.fetchStatus).toBe('idle');
+    });
+
+    it('hides the switch for a TikTok account that is not active', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: true };
+      __queueSupabaseResult('tiktok_accounts', 'select', {
+        data: { authorization_status: 'revoked' },
+      });
+      const { queryClient } = renderTab('/clientes/42/redes-sociais');
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['tt-account-active', 42])?.status).toBe('success'),
+      );
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    });
+  });
+
   describe('composition', () => {
     it('renders InstagramSection with the outlet-context cliente', async () => {
       getInstagramSummaryMock.mockResolvedValue(null);
@@ -206,7 +247,7 @@ describe('RedesSociaisTab', () => {
   });
 
   describe('query isolation', () => {
-    it('the Instagram tab fires only igSummary: other platforms wait for their tab', async () => {
+    it('the Instagram tab fires igSummary and the TikTok account probe: other platforms wait for their tab', async () => {
       getInstagramSummaryMock.mockResolvedValue(null);
       mockFeatures = { feature_tiktok: true };
       const { queryClient } = renderTab('/clientes/42/redes-sociais');
@@ -216,7 +257,7 @@ describe('RedesSociaisTab', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.queryKey[0]);
-      expect(new Set(keys)).toEqual(new Set(['igSummary']));
+      expect(new Set(keys)).toEqual(new Set(['igSummary', 'tt-account-active']));
       expect(getTikTokSummaryMock).not.toHaveBeenCalled();
     });
 
@@ -231,7 +272,7 @@ describe('RedesSociaisTab', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.queryKey[0]);
-      expect(new Set(keys)).toEqual(new Set(['igSummary', 'ttSummary']));
+      expect(new Set(keys)).toEqual(new Set(['igSummary', 'tt-account-active', 'ttSummary']));
     });
   });
 

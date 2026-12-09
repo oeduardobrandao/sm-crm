@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,6 +31,11 @@ vi.mock('@/store', async (importOriginal) => ({
   addPostDestination: vi.fn(async () => {}),
   removePostDestination: vi.fn(async () => {}),
   savePostCaption: vi.fn(async () => {}),
+}));
+const platformWrite = vi.hoisted(() => ({ setPostPlatformTargets: vi.fn() }));
+vi.mock('@/store/postTargets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/store/postTargets')>()),
+  setPostPlatformTargets: platformWrite.setPostPlatformTargets,
 }));
 vi.mock('@/services/postMedia', () => ({ listPostMedia: vi.fn(async () => []) }));
 vi.mock('@/services/inlineImage', () => ({
@@ -97,15 +102,23 @@ vi.mock('@/pages/entregas/components/PostMediaGallery', () => ({
 vi.mock('@/pages/entregas/components/InstagramCaptionField', () => ({
   InstagramCaptionField: () => <div data-testid="ig-caption-stub" />,
 }));
-vi.mock('@/pages/entregas/components/PlatformSelector', () => ({
-  PlatformSelector: ({ onChange }: { onChange: (p: string) => void }) => (
-    <div data-testid="platform-selector-stub">
-      <button type="button" onClick={() => onChange('tiktok')}>
-        stub-only-tiktok
-      </button>
-    </div>
-  ),
-}));
+// The stub by default; `selectorMode.real` mounts the real one (its Stories self-heal).
+const selectorMode = vi.hoisted(() => ({ real: false }));
+vi.mock('@/pages/entregas/components/PlatformSelector', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../PlatformSelector')>();
+  return {
+    PlatformSelector: (props: import('react').ComponentProps<typeof actual.PlatformSelector>) =>
+      selectorMode.real ? (
+        <actual.PlatformSelector {...props} />
+      ) : (
+        <div data-testid="platform-selector-stub" data-disabled={String(!!props.disabled)}>
+          <button type="button" onClick={() => props.onChange('tiktok')}>
+            stub-only-tiktok
+          </button>
+        </div>
+      ),
+  };
+});
 vi.mock('@/pages/entregas/components/TikTokSettingsPanel', () => ({
   TikTokSettingsPanel: ({ hideCaption }: { hideCaption?: boolean }) => (
     <div data-testid="tiktok-settings-stub" data-hide-caption={String(!!hideCaption)} />
@@ -402,11 +415,11 @@ describe('PostEditorBody, feature_multiplatform ON', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Já publicado');
   });
 
-  it('Post Express: no Destinos row', async () => {
+  it('Post Express: shows the Destinos row', async () => {
     vi.mocked(store.getPostTargets).mockResolvedValue([target('instagram')]);
     renderBody({ post: { ...basePost, is_express: true } });
     await screen.findByRole('tab', { name: /Instagram/ });
-    expect(screen.queryByRole('group', { name: 'Destinos' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Destinos' })).toBeTruthy();
   });
 });
 
@@ -569,6 +582,77 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
     expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok');
     expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
     expect(toast.info).toHaveBeenCalledWith(NOT_INSTAGRAM_TOAST);
+  });
+
+  describe('Post Express: troca de plataforma grava post_targets', () => {
+    const express = {
+      ...basePost,
+      is_express: true,
+      ig_collaborators: ['dra.julia'],
+    } as WorkflowPost;
+    beforeEach(() => {
+      selectorMode.real = false;
+      platformWrite.setPostPlatformTargets.mockReset();
+      platformWrite.setPostPlatformTargets.mockResolvedValue(undefined);
+    });
+
+    it('chama setPostPlatformTargets com from = post.platform e só então muda o estado local', async () => {
+      let resolve!: () => void;
+      platformWrite.setPostPlatformTargets.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+      const onFieldChange = vi.fn();
+      renderBody({ post: express, onFieldChange });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledWith({
+        postId: 42,
+        contaId: 'ws-1',
+        from: 'instagram',
+        to: 'tiktok',
+      });
+      expect(onFieldChange).not.toHaveBeenCalledWith('platform', expect.anything());
+      expect(screen.getByTestId('platform-selector-stub').dataset.disabled).toBe('true');
+      resolve();
+      await waitFor(() => expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok'));
+      await waitFor(() =>
+        expect(screen.getByTestId('platform-selector-stub').dataset.disabled).toBe('false'),
+      );
+    });
+
+    it('em erro: só toast.error e onRefresh, sem onFieldChange nem limpar colaboradores', async () => {
+      platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
+      const onFieldChange = vi.fn();
+      const onRefresh = vi.fn();
+      renderBody({ post: express, onFieldChange, onRefresh, hasInstagramAccount: true });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+      expect(onRefresh).toHaveBeenCalled();
+      expect(onFieldChange).not.toHaveBeenCalled();
+    });
+
+    it('Stories + TikTok com a gravação sempre recusada: a autocorreção tenta uma vez só', async () => {
+      selectorMode.real = true;
+      platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
+      const onRefresh = vi.fn();
+      renderBody({
+        post: { ...express, tipo: 'stories', platform: 'tiktok' } as WorkflowPost,
+        onRefresh,
+        hasActiveTikTokAccount: true,
+      });
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+      // Long enough for several laps of write, reject and re-enable.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100));
+      });
+      expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('post comum nunca chama setPostPlatformTargets', () => {
+      const onFieldChange = vi.fn();
+      renderBody({ onFieldChange });
+      fireEvent.click(screen.getByRole('button', { name: 'stub-only-tiktok' }));
+      expect(platformWrite.setPostPlatformTargets).not.toHaveBeenCalled();
+      expect(onFieldChange).toHaveBeenCalledWith('platform', 'tiktok');
+    });
   });
 
   it('Editar colaboradores (bloco de erro) foca o input do campo', async () => {
