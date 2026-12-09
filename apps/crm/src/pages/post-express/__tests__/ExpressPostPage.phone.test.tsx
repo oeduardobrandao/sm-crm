@@ -515,6 +515,7 @@ describe('ExpressPostPage no celular com TikTok', () => {
     renderPage();
     await pickClientA();
     expect(await screen.findByText('@clienta')).toBeInTheDocument();
+    expect(screen.queryByText('Stories só no Instagram')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Destinos' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
   });

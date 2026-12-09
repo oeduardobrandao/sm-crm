@@ -40,6 +40,8 @@ export interface ExpressPostPhoneProps {
   onStoryChange: (story: boolean) => void;
   /** Set when Stories can't be chosen (client without Instagram). */
   storyDisabledReason: string | null;
+  /** The client is known to have no Instagram: the reason shows under the format control. */
+  showStoryReason: boolean;
   loading: boolean;
   creatingDraft: boolean;
   clients: { id: number; nome: string }[];
@@ -88,6 +90,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     isStory,
     onStoryChange,
     storyDisabledReason,
+    showStoryReason,
     loading,
     creatingDraft,
     clients,
@@ -211,7 +214,9 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
             },
           ]}
         />
-        {storyDisabledReason && <p className="phone-express__format-hint">{storyDisabledReason}</p>}
+        {showStoryReason && storyDisabledReason && (
+          <p className="phone-express__format-hint">{storyDisabledReason}</p>
+        )}
       </PhonePageHeader>
 
       <GroupedList aria-label={t('labels.client')} footer={clientFooter}>

@@ -1094,6 +1094,7 @@ describe('ExpressPostPage with TikTok', () => {
     await screen.findByText('Client A');
     fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '1' } });
     await screen.findByText('Não foi possível carregar as contas do cliente.');
+    expect(screen.queryByText('Preparando rascunho...', { selector: 'aside p' })).toBeNull();
     db.ttError = false;
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
     expect(await screen.findByRole('button', { name: 'TikTok' })).toBeTruthy();

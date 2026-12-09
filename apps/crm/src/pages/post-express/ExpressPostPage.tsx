@@ -253,6 +253,8 @@ export default function ExpressPostPage() {
   // Fail closed: no Instagram account read (pending, failed or absent) means no Stories.
   const storyDisabledReason =
     selectedClientId && !igAccount ? t('format.storiesInstagramOnly') : null;
+  // Known absence (a successful read): the only case that resets Stories or shows the hint.
+  const noInstagram = !!selectedClientId && igRead && !igAccount;
 
   useEffect(() => {
     if (!approvalAllowed && mode === 'approval') setMode('now');
@@ -376,7 +378,6 @@ export default function ExpressPostPage() {
 
   // Stories are Instagram only: a client known to have no Instagram can't stay on Stories.
   // Only a successful read flips it, so Stories chosen first survives the client's load.
-  const noInstagram = !!selectedClientId && igRead && !igAccount;
   useEffect(() => {
     if (noInstagram && isStory) setIsStory(false);
   }, [noInstagram, isStory]);
@@ -732,6 +733,7 @@ export default function ExpressPostPage() {
         isStory={isStory}
         onStoryChange={handleStoryChange}
         storyDisabledReason={storyDisabledReason}
+        showStoryReason={noInstagram}
         loading={loading}
         creatingDraft={creatingDraft}
         clients={eligibleClients.map((c) => ({ id: c.id!, nome: c.nome }))}
@@ -796,8 +798,11 @@ export default function ExpressPostPage() {
   if (inToolbar) {
     // TikTok has no preview frame (spec non-goal): only the readiness line stays.
     const showPreview = !draft || hasIg;
+    // A failed account read has its own line under the client, with the retry.
     const readiness = destinationsStarting
-      ? t('empty.preparingDraft')
+      ? accountReadError
+        ? null
+        : t('empty.preparingDraft')
       : blocker === null
         ? t(mode === 'approval' ? 'readiness.readyApproval' : 'readiness.ready')
         : expressBlockerText(blocker, t, tiktokReadiness.reason);
