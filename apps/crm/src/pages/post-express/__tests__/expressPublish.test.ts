@@ -154,6 +154,58 @@ describe('publishExpressNow', () => {
     expect(t.last('instagram')).toBe('published');
   });
 
+  it('TikTok failed after Instagram went out (post in falha_publicacao) is tiktokFailed', async () => {
+    const t = setup({
+      publishTikTok: vi.fn(async () => {
+        throw new PublishNowError('Vídeo curto demais.', 422);
+      }),
+      readPostStatus: vi.fn(async () => 'falha_publicacao'),
+    });
+    const r = await t.run(['instagram', 'tiktok']);
+    expect(r).toEqual({ kind: 'tiktokFailed', error: 'Vídeo curto demais.' });
+    expect(t.deps.readPostStatus).toHaveBeenCalledWith(7);
+    expect(t.last('tiktok')).toBe('failed');
+    expect(t.last('instagram')).toBe('published');
+  });
+
+  it('TikTok still pending after Instagram went out (post agendado) is queued', async () => {
+    const t = setup({
+      publishTikTok: vi.fn(async () => {
+        throw new PublishNowError('x', 500);
+      }),
+      readPostStatus: vi.fn(async () => 'agendado'),
+    });
+    const r = await t.run(['instagram', 'tiktok']);
+    expect(r).toEqual({ kind: 'tiktokQueued' });
+    expect(t.last('tiktok')).toBe('queued');
+  });
+
+  it('an unreadable status after a TikTok throw keeps Instagram-out as queued', async () => {
+    const t = setup({
+      publishTikTok: vi.fn(async () => {
+        throw new PublishNowError('x', 500);
+      }),
+      readPostStatus: vi.fn(async () => {
+        throw new Error('net');
+      }),
+    });
+    const r = await t.run(['instagram', 'tiktok']);
+    expect(r).toEqual({ kind: 'tiktokQueued' });
+    expect(t.last('tiktok')).toBe('queued');
+  });
+
+  it('TikTok-only failure carries the TikTok error text, even with the post in falha_publicacao', async () => {
+    const t = setup({
+      publishTikTok: vi.fn(async () => {
+        throw new PublishNowError('Vídeo curto demais.', 422);
+      }),
+      readPostStatus: vi.fn(async () => 'falha_publicacao'),
+    });
+    const r = await t.run(['tiktok']);
+    expect(r).toEqual({ kind: 'refused', error: 'Vídeo curto demais.' });
+    expect(t.last('tiktok')).toBe('waiting');
+  });
+
   it('TikTok-only refusal keeps state', async () => {
     const t = setup({
       publishTikTok: vi.fn(async () => {

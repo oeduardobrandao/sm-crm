@@ -469,6 +469,13 @@ export default function ExpressPostPage() {
           setPublishResult(result);
           toast.info(t('toast.tiktokQueued'), { action: viewDeliveries });
           break;
+        case 'tiktokFailed':
+          setPublishResult(result);
+          toast.error(t('toast.tiktokFailed', { error: result.error }), {
+            description: t('toast.tiktokFailedNote'),
+            action: viewDeliveries,
+          });
+          break;
       }
     } finally {
       setLoading(false);

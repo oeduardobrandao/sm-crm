@@ -961,6 +961,44 @@ describe('ExpressPostPage with TikTok', () => {
     expect(screen.getByDisplayValue('Selecionar cliente...')).toBeTruthy();
   });
 
+  it('TikTok failed after Instagram went out keeps the dialog open with the TikTok error', async () => {
+    both();
+    db.postStatus = 'falha_publicacao';
+    vi.mocked(publishInstagramPostNow).mockResolvedValue({ status: 'postado' } as never);
+    vi.mocked(publishTikTokPostNow).mockRejectedValue(new Error('Vídeo curto demais.'));
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    fireEvent.click(await screen.findByRole('button', { name: 'TikTok' }));
+    await waitFor(() => expect(addPostDestination).toHaveBeenCalled());
+    fillPost();
+    fireEvent.click(screen.getByRole('button', { name: 'Completar TikTok' }));
+    const submit = screen.getByTestId('express-submit');
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publicar' }),
+    );
+
+    const close = await screen.findByRole('button', { name: 'Fechar' });
+    const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).getByText('TikTok: Vídeo curto demais.')).toBeTruthy();
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/Instagram.*Publicado/);
+    expect(rows[1]).toHaveTextContent(/TikTok.*Falhou/);
+    expect(within(dialog).queryByRole('button', { name: 'Cancelar' })).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(
+      'TikTok: Vídeo curto demais.',
+      expect.objectContaining({
+        description: 'O Instagram foi publicado. Reenvie o TikTok em Entregas.',
+      }),
+    );
+    expect(toast.info).not.toHaveBeenCalled();
+
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByDisplayValue('Selecionar cliente...')).toBeTruthy();
+  });
+
   it('a failed Instagram read never drops the seeded Instagram destination', async () => {
     both();
     db.igError = true;

@@ -7,7 +7,9 @@ export type ExpressPublishResult =
   | { kind: 'done'; instagramStatus?: string }
   | { kind: 'refused'; error: string }
   | { kind: 'instagramFailed'; error: string }
-  | { kind: 'tiktokQueued' };
+  | { kind: 'tiktokQueued' }
+  /** Instagram went out and TikTok failed for good (post in falha_publicacao). */
+  | { kind: 'tiktokFailed'; error: string };
 
 export interface ExpressPublishArgs {
   postId: number;
@@ -79,9 +81,23 @@ export async function publishExpressNow(
       if (isTikTokAlreadyPublishing(e)) {
         onProgress('tiktok', 'published');
       } else if (hasIg) {
+        // Instagram already left: a claimed-and-failed TikTok moves the post to
+        // falha_publicacao (mark_target_failed); otherwise it is still pending.
+        let current: string | null = null;
+        try {
+          current = await deps.readPostStatus(postId);
+        } catch {
+          current = null;
+        }
+        if (current === 'falha_publicacao') {
+          onProgress('tiktok', 'failed');
+          return { kind: 'tiktokFailed', error: message(e) };
+        }
         onProgress('tiktok', 'queued');
         return { kind: 'tiktokQueued' };
       } else {
+        // Nothing went out: the page keeps its state, and a retry resets the TikTok row
+        // (workflow_posts_z9_reset_tiktok_target), so the status read changes nothing.
         onProgress('tiktok', 'waiting');
         return { kind: 'refused', error: message(e) };
       }

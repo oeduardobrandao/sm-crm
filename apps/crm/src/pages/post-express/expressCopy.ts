@@ -61,6 +61,12 @@ export function expressConfirmCopy(
   }
   if (r?.kind === 'tiktokQueued')
     return { title: t('posts:toast.tiktokQueued'), description: null };
+  if (r?.kind === 'tiktokFailed') {
+    return {
+      title: t('posts:toast.tiktokFailed', { error: r.error }),
+      description: t('posts:toast.tiktokFailedNote'),
+    };
+  }
   if (i.publishing) {
     return {
       title: t('posts:publish.publishingTitle'),

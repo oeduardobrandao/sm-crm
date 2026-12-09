@@ -636,6 +636,40 @@ describe('ExpressPostPage no celular com TikTok', () => {
     expect(screen.getByTestId('express-client')).not.toHaveTextContent('Client A');
   });
 
+  it('TikTok failed: the sheet shows the final rows with Fechar and closing starts over', async () => {
+    both();
+    db.postStatus = 'falha_publicacao';
+    vi.mocked(publishInstagramPostNow).mockResolvedValue({ status: 'postado' } as never);
+    vi.mocked(publishTikTokPostNow).mockRejectedValue(new Error('Vídeo curto demais.'));
+    renderPage();
+    await pickClientA();
+    await turnTikTokOn();
+    fillPost();
+    fireEvent.click(screen.getByRole('button', { name: 'Completar TikTok' }));
+    const submit = screen.getByTestId('express-submit');
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Publicar agora?' })).getByRole('button', {
+        name: 'Publicar',
+      }),
+    );
+
+    const sheet = await screen.findByRole('dialog', { name: 'TikTok: Vídeo curto demais.' });
+    expect(
+      within(sheet).getByText('O Instagram foi publicado. Reenvie o TikTok em Entregas.'),
+    ).toBeInTheDocument();
+    const rows = within(sheet).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/Instagram.*Publicado/);
+    expect(rows[1]).toHaveTextContent(/TikTok.*Falhou/);
+    const close = within(sheet).getAllByRole('button', { name: 'Fechar' });
+    expect(close).toHaveLength(1);
+    expect(toast.error).toHaveBeenCalledWith('TikTok: Vídeo curto demais.', expect.anything());
+    fireEvent.click(close[0]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('express-client')).not.toHaveTextContent('Client A');
+  });
+
   it('Stories stays disabled for a TikTok-only client when its Instagram read fails', async () => {
     tiktokOnly();
     db.igError = true;
