@@ -131,6 +131,15 @@ builder check):
    cron retries per step 1; page resets.
 4. All OK → published toast; page resets.
 
+**Progress (approved in the mockups, `Confirm` board):** while publishing, the confirm dialog shows one
+row per chosen destination: network icon, name, a thin progress bar and a status word ("Aguardando",
+"Publicando", "Publicado", "Na fila" for the cron-retry case, "Falhou"). The bars are indeterminate,
+because neither publish call reports progress. A row switches to its final state when its call settles.
+The dialog cannot be closed while a call is in flight. It closes itself on step 4; in the partial cases
+it shows the final rows next to the toast. The phone shell shows the same rows in its confirm sheet.
+Approved mockups (owner-only link): https://claude.ai/artifact/GJNhQ3AqLfWTK36fZcBVQW, boards `Main`,
+`Phone`, `Confirm` and `ClientRedes`.
+
 The shared helper between Express and `ScheduleButton` stays the builder's call. `ScheduleButton`'s
 own `'both'` publish-now has the same latent gap when the post has no `scheduled_at`; fixing it there
 is out of scope here (follow-up).
