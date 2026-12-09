@@ -1141,7 +1141,7 @@ describe('ExpressPostPage with TikTok', () => {
     db.igError = true;
     renderWithProviders(<ExpressPostPage />);
     await pickClientA();
-    await new Promise((r) => setTimeout(r, 50));
+    await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Stories' })).toBeDisabled();
   });
 
@@ -1188,6 +1188,24 @@ describe('ExpressPostPage with TikTok', () => {
     expect(within(warning).getByRole('link', { name: /Reconectar/ }).style.color).toBe(
       'var(--danger-text)',
     );
+  });
+
+  it('the Vidro TikTok section has its own titled heading like the others', async () => {
+    both();
+    renderWithProviders(
+      <VidroToolbarHarness>
+        <ExpressPostPage />
+      </VidroToolbarHarness>,
+    );
+    await screen.findByText('Client A');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'TikTok' }));
+    const panel = await screen.findByTestId('tiktok-panel');
+    const heading = screen.getByRole('heading', { level: 2, name: 'TikTok' });
+    expect(heading.closest('.express-vidro__head')).not.toBeNull();
+    const section = panel.closest('section')!;
+    expect(section).toHaveAttribute('aria-labelledby', heading.id);
+    expect(section.contains(heading)).toBe(true);
   });
 
   it('a failed TikTok read shows the error in the Vidro shell too', async () => {

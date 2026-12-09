@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -79,7 +79,10 @@ describe('ExpressPublishProgress', () => {
         ]}
       />,
     );
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    // The live region wraps the list (a list keeps its own role).
+    const status = screen.getByRole('status');
+    expect(status.tagName).toBe('DIV');
+    expect(within(status).getByRole('list')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('Publicado')).toBeInTheDocument();
     expect(screen.getByText('Publicando')).toBeInTheDocument();
@@ -167,6 +170,22 @@ describe('ExpressTikTokSection', () => {
     release();
     await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onSavingChange.mock.calls).toEqual([[true], [false]]));
+  });
+
+  it('a throw inside the failure handler never stalls the chain or the saving flag', async () => {
+    updateWorkflowPost.mockRejectedValueOnce(new Error('boom'));
+    toastError.mockImplementationOnce(() => {
+      throw new Error('toast quebrou');
+    });
+    const onSavingChange = vi.fn();
+    renderSection({ onSavingChange });
+    fireEvent.click(screen.getByRole('button', { name: 'panel' }));
+    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(false));
+    fireEvent.click(screen.getByRole('button', { name: 'panel' }));
+    await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(onSavingChange.mock.calls).toEqual([[true], [false], [true], [false]]),
+    );
   });
 });
 

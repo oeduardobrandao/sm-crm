@@ -982,7 +982,10 @@ export default function ExpressPostPage() {
             </section>
 
             {tiktokSectionDefault && (
-              <section className="express-vidro__section" aria-label={t('labels.tiktok')}>
+              <section className="express-vidro__section" aria-labelledby="express-tiktok">
+                <div className="express-vidro__head">
+                  <h2 id="express-tiktok">{t('labels.tiktok')}</h2>
+                </div>
                 {tiktokSectionDefault}
               </section>
             )}

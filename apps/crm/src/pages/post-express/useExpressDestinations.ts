@@ -77,7 +77,9 @@ export function useExpressDestinations() {
           setInFlight((n) => n - 1);
         }
       };
-      const task = queueRef.current.then(run);
+      // A throw from inside run's own catch must not reject the queue: every later write
+      // chains on it and would be skipped.
+      const task = queueRef.current.then(run).catch(() => {});
       queueRef.current = task;
       return task;
     },

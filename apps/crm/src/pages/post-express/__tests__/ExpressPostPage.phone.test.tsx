@@ -679,7 +679,7 @@ describe('ExpressPostPage no celular com TikTok', () => {
     db.igError = true;
     renderPage();
     await pickClientA();
-    await new Promise((r) => setTimeout(r, 50));
+    await screen.findByRole('alert');
     expect(screen.getByRole('radio', { name: 'Stories' })).toBeDisabled();
   });
 

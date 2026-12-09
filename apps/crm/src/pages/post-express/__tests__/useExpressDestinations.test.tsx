@@ -72,6 +72,26 @@ describe('useExpressDestinations', () => {
     expect(result.current.destinations).toEqual(['instagram']);
   });
 
+  it('a throw inside the failure handler never stalls the queue', async () => {
+    addPostDestination.mockRejectedValueOnce(new Error('falhou'));
+    toastError.mockImplementationOnce(() => {
+      throw new Error('toast quebrou');
+    });
+    const { result } = renderHook(() => useExpressDestinations());
+    await act(() => result.current.init({ postId: 7, contaId: 'c1' }, ['instagram']));
+    await act(async () => {
+      await result.current.setDestinations(['instagram', 'tiktok']).catch(() => {});
+    });
+    await act(async () => {
+      await result.current.setDestinations(['tiktok']).catch(() => {});
+    });
+    expect(removePostDestination).toHaveBeenCalledWith(7, 'instagram');
+    expect(result.current.pending).toBe(false);
+    await act(async () => {
+      await result.current.flush();
+    });
+  });
+
   it('ignores a settle for a stale postId', async () => {
     let rejectOld: (e: Error) => void = () => {};
     addPostDestination.mockImplementationOnce(

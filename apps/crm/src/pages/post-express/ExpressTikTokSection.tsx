@@ -79,10 +79,12 @@ export function ExpressTikTokSection({
           }
         },
       )
-      .then(() => {
+      .finally(() => {
         pending.current -= 1;
         if (pending.current === 0) onSavingChange?.(false);
-      });
+      })
+      // A throw in the failure handler must not reject the chain (later writes would skip).
+      .catch(() => {});
   };
 
   return (
