@@ -591,6 +591,7 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
       ig_collaborators: ['dra.julia'],
     } as WorkflowPost;
     beforeEach(() => {
+      selectorMode.real = false;
       platformWrite.setPostPlatformTargets.mockReset();
       platformWrite.setPostPlatformTargets.mockResolvedValue(undefined);
     });
@@ -629,25 +630,20 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
 
     it('Stories + TikTok com a gravação sempre recusada: a autocorreção tenta uma vez só', async () => {
       selectorMode.real = true;
-      limitsMock.features = { feature_tiktok: true };
-      try {
-        platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
-        const onRefresh = vi.fn();
-        renderBody({
-          post: { ...express, tipo: 'stories', platform: 'tiktok' } as WorkflowPost,
-          onRefresh,
-          hasActiveTikTokAccount: true,
-        });
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
-        // Long enough for several laps of write, reject and re-enable.
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 100));
-        });
-        expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledTimes(1);
-        expect(onRefresh).toHaveBeenCalledTimes(1);
-      } finally {
-        selectorMode.real = false;
-      }
+      platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
+      const onRefresh = vi.fn();
+      renderBody({
+        post: { ...express, tipo: 'stories', platform: 'tiktok' } as WorkflowPost,
+        onRefresh,
+        hasActiveTikTokAccount: true,
+      });
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+      // Long enough for several laps of write, reject and re-enable.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100));
+      });
+      expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('post comum nunca chama setPostPlatformTargets', () => {
