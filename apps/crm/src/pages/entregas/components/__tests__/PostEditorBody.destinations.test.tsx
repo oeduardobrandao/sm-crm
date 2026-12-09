@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -102,21 +102,23 @@ vi.mock('@/pages/entregas/components/PostMediaGallery', () => ({
 vi.mock('@/pages/entregas/components/InstagramCaptionField', () => ({
   InstagramCaptionField: () => <div data-testid="ig-caption-stub" />,
 }));
-vi.mock('@/pages/entregas/components/PlatformSelector', () => ({
-  PlatformSelector: ({
-    onChange,
-    disabled,
-  }: {
-    onChange: (p: string) => void;
-    disabled?: boolean;
-  }) => (
-    <div data-testid="platform-selector-stub" data-disabled={String(!!disabled)}>
-      <button type="button" onClick={() => onChange('tiktok')}>
-        stub-only-tiktok
-      </button>
-    </div>
-  ),
-}));
+// The stub by default; `selectorMode.real` mounts the real one (its Stories self-heal).
+const selectorMode = vi.hoisted(() => ({ real: false }));
+vi.mock('@/pages/entregas/components/PlatformSelector', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../PlatformSelector')>();
+  return {
+    PlatformSelector: (props: import('react').ComponentProps<typeof actual.PlatformSelector>) =>
+      selectorMode.real ? (
+        <actual.PlatformSelector {...props} />
+      ) : (
+        <div data-testid="platform-selector-stub" data-disabled={String(!!props.disabled)}>
+          <button type="button" onClick={() => props.onChange('tiktok')}>
+            stub-only-tiktok
+          </button>
+        </div>
+      ),
+  };
+});
 vi.mock('@/pages/entregas/components/TikTokSettingsPanel', () => ({
   TikTokSettingsPanel: ({ hideCaption }: { hideCaption?: boolean }) => (
     <div data-testid="tiktok-settings-stub" data-hide-caption={String(!!hideCaption)} />
@@ -623,6 +625,29 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
       expect(onRefresh).toHaveBeenCalled();
       expect(onFieldChange).not.toHaveBeenCalled();
+    });
+
+    it('Stories + TikTok com a gravação sempre recusada: a autocorreção tenta uma vez só', async () => {
+      selectorMode.real = true;
+      limitsMock.features = { feature_tiktok: true };
+      try {
+        platformWrite.setPostPlatformTargets.mockRejectedValue(new Error('falhou'));
+        const onRefresh = vi.fn();
+        renderBody({
+          post: { ...express, tipo: 'stories', platform: 'tiktok' } as WorkflowPost,
+          onRefresh,
+          hasActiveTikTokAccount: true,
+        });
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+        // Long enough for several laps of write, reject and re-enable.
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 100));
+        });
+        expect(platformWrite.setPostPlatformTargets).toHaveBeenCalledTimes(1);
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      } finally {
+        selectorMode.real = false;
+      }
     });
 
     it('post comum nunca chama setPostPlatformTargets', () => {

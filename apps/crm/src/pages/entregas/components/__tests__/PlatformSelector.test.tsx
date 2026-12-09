@@ -226,6 +226,56 @@ describe('PlatformSelector', () => {
     expect(toast.info).toHaveBeenCalledTimes(1);
   });
 
+  it('heals at most once per mismatch, even when the pending write disables and re-enables it', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <PlatformSelector value="tiktok" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // The parent disables the control while its write is in flight...
+    rerender(
+      <PlatformSelector
+        value="tiktok"
+        tipo="stories"
+        {...defaultProps}
+        disabled
+        onChange={onChange}
+      />,
+    );
+    // ...and the write fails: re-enabled with the value unchanged. No second attempt.
+    rerender(
+      <PlatformSelector value="tiktok" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    rerender(
+      <PlatformSelector
+        value="tiktok"
+        tipo="stories"
+        {...defaultProps}
+        disabled
+        onChange={onChange}
+      />,
+    );
+    rerender(
+      <PlatformSelector value="tiktok" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('heals again once the mismatch cleared and came back', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <PlatformSelector value="tiktok" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    rerender(
+      <PlatformSelector value="instagram" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    rerender(
+      <PlatformSelector value="both" tipo="stories" {...defaultProps} onChange={onChange} />,
+    );
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
   it('does not re-fire the revert if the value prop has not yet caught up on re-render', () => {
     const onChange = vi.fn();
     const { rerender } = render(
