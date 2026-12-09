@@ -30,11 +30,17 @@ vi.mock('@/components/ui/switch', () => ({
 
 vi.mock('@/lib/supabase');
 
-import { __queueSupabaseResult, __resetSupabaseMock, __getSupabaseCalls } from '@/lib/supabase';
+import {
+  __queueSupabaseResult,
+  __resetSupabaseMock,
+  __getSupabaseCalls,
+  supabase,
+} from '@/lib/supabase';
 import { AutoPublishSetting } from '../AutoPublishSetting';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   __resetSupabaseMock();
 });
@@ -46,7 +52,7 @@ describe('AutoPublishSetting', () => {
     render(<AutoPublishSetting clienteId={42} visible />);
 
     const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
-    await waitFor(() => expect(toggle.checked).toBe(false));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
     fireEvent.click(toggle);
 
     await waitFor(() => expect(toggle.checked).toBe(true));
@@ -63,17 +69,69 @@ describe('AutoPublishSetting', () => {
     await waitFor(() => expect(toggle.checked).toBe(true));
   });
 
-  it('reverts and toasts on a failed write', async () => {
+  it('keeps the stored value and toasts when the write returns an error', async () => {
     __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: false } });
     __queueSupabaseResult('clientes', 'update', { data: null, error: { message: 'boom' } });
     render(<AutoPublishSetting clienteId={42} visible />);
 
     const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
+    await waitFor(() => expect(toggle.disabled).toBe(false));
     fireEvent.click(toggle);
 
     await waitFor(() =>
       expect(toastErrorMock).toHaveBeenCalledWith('Não foi possível salvar. Tente de novo.'),
     );
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.checked).toBe(false);
+  });
+
+  it('keeps the stored value and toasts when the write throws, disabled while saving', async () => {
+    __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: true } });
+    render(<AutoPublishSetting clienteId={42} visible />);
+    const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
+    await waitFor(() => expect(toggle.checked).toBe(true));
+
+    let rejectWrite: (e: Error) => void = () => {};
+    const realFrom = supabase.from.bind(supabase);
+    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => ({
+      update: () => ({
+        eq: () =>
+          new Promise((_, reject) => {
+            rejectWrite = reject;
+          }),
+      }),
+      select: realFrom(table).select,
+    })) as never);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.disabled).toBe(true));
+    rejectWrite(new Error('network'));
+
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith('Não foi possível salvar. Tente de novo.'),
+    );
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.checked).toBe(true);
+  });
+
+  it('does not read clientes while not visible, and reads once it becomes visible', async () => {
+    __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: true } });
+    const { rerender } = render(<AutoPublishSetting clienteId={42} visible={false} />);
+    expect(__getSupabaseCalls().filter((c) => c.table === 'clientes')).toEqual([]);
+    rerender(<AutoPublishSetting clienteId={42} visible />);
+    const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
+    await waitFor(() => expect(toggle.checked).toBe(true));
+  });
+
+  it('keeps the switch disabled when the read fails', async () => {
+    __queueSupabaseResult('clientes', 'select', { data: null, error: { message: 'boom' } });
+    render(<AutoPublishSetting clienteId={42} visible />);
+    const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
+    await waitFor(() =>
+      expect(__getSupabaseCalls().some((c) => c.table === 'clientes')).toBe(true),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(toggle.disabled).toBe(true);
     expect(toggle.checked).toBe(false);
   });
 
@@ -96,6 +154,7 @@ describe('AutoPublishSetting', () => {
       render(<AutoPublishSetting clienteId={42} visible />);
 
       const toggle = screen.getByRole('switch', { name: /Publicar automaticamente/ });
+      await waitFor(() => expect(toggle).not.toBeDisabled());
       expect(toggle).toHaveAttribute('aria-checked', 'false');
       fireEvent.click(toggle);
       await waitFor(() => {

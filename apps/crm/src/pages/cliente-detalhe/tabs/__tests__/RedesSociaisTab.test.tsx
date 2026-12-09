@@ -78,15 +78,8 @@ vi.mock('../../components/InstagramSection', () => ({
   ),
 }));
 
-let mockHasActiveTikTok = false;
-vi.mock('@/hooks/useClienteSocialAccounts', () => ({
-  useClienteSocialAccounts: () => ({ hasActiveTikTokAccount: mockHasActiveTikTok }),
-}));
-
-vi.mock('../../components/AutoPublishSetting', () => ({
-  AutoPublishSetting: ({ visible }: { visible: boolean }) =>
-    visible ? <div data-testid="auto-publish-setting" /> : null,
-}));
+vi.mock('@/lib/supabase');
+import { __queueSupabaseResult, __resetSupabaseMock, __getSupabaseCalls } from '@/lib/supabase';
 
 import RedesSociaisTab from '../RedesSociaisTab';
 
@@ -135,7 +128,7 @@ afterEach(() => {
   mockIsDesktop = true;
   vi.clearAllMocks();
   mockFeatures = { feature_tiktok: false };
-  mockHasActiveTikTok = false;
+  __resetSupabaseMock();
 });
 
 describe('RedesSociaisTab', () => {
@@ -144,17 +137,35 @@ describe('RedesSociaisTab', () => {
       getInstagramSummaryMock.mockResolvedValue(null);
       getTikTokSummaryMock.mockResolvedValue(null);
       mockFeatures = { feature_tiktok: true };
-      mockHasActiveTikTok = true;
+      __queueSupabaseResult('tiktok_accounts', 'select', {
+        data: { authorization_status: 'active' },
+      });
+      __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: false } });
       renderTab('/clientes/42/redes-sociais?rede=tiktok');
-      expect(await screen.findByTestId('auto-publish-setting')).toBeInTheDocument();
+      expect(await screen.findByRole('switch')).toBeInTheDocument();
     });
 
-    it('hides the switch without a synced Instagram or an active TikTok account', async () => {
+    it('hides the switch and reads nothing for an Instagram-only client with no sync', async () => {
+      getInstagramSummaryMock.mockResolvedValue(null);
+      mockFeatures = { feature_tiktok: false };
+      const { queryClient } = renderTab('/clientes/42/redes-sociais');
+      await screen.findByTestId('instagram-section');
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(__getSupabaseCalls()).toEqual([]);
+      expect(queryClient.getQueryState(['tt-account-active', 42])?.fetchStatus).toBe('idle');
+    });
+
+    it('hides the switch for a TikTok account that is not active', async () => {
       getInstagramSummaryMock.mockResolvedValue(null);
       mockFeatures = { feature_tiktok: true };
-      renderTab('/clientes/42/redes-sociais');
-      await screen.findByTestId('instagram-section');
-      expect(screen.queryByTestId('auto-publish-setting')).not.toBeInTheDocument();
+      __queueSupabaseResult('tiktok_accounts', 'select', {
+        data: { authorization_status: 'revoked' },
+      });
+      const { queryClient } = renderTab('/clientes/42/redes-sociais');
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['tt-account-active', 42])?.status).toBe('success'),
+      );
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     });
   });
 
@@ -236,7 +247,7 @@ describe('RedesSociaisTab', () => {
   });
 
   describe('query isolation', () => {
-    it('the Instagram tab fires only igSummary: other platforms wait for their tab', async () => {
+    it('the Instagram tab fires igSummary and the TikTok account probe: other platforms wait for their tab', async () => {
       getInstagramSummaryMock.mockResolvedValue(null);
       mockFeatures = { feature_tiktok: true };
       const { queryClient } = renderTab('/clientes/42/redes-sociais');
@@ -246,7 +257,7 @@ describe('RedesSociaisTab', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.queryKey[0]);
-      expect(new Set(keys)).toEqual(new Set(['igSummary']));
+      expect(new Set(keys)).toEqual(new Set(['igSummary', 'tt-account-active']));
       expect(getTikTokSummaryMock).not.toHaveBeenCalled();
     });
 
@@ -261,7 +272,7 @@ describe('RedesSociaisTab', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.queryKey[0]);
-      expect(new Set(keys)).toEqual(new Set(['igSummary', 'ttSummary']));
+      expect(new Set(keys)).toEqual(new Set(['igSummary', 'tt-account-active', 'ttSummary']));
     });
   });
 

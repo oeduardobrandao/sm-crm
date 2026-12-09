@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
@@ -20,20 +20,31 @@ export function AutoPublishSetting({
   const { t } = useTranslation('clients');
   const isPhone = !useIsDesktop(768);
   const [autoPublish, setAutoPublish] = useState(false);
+  // The switch stays disabled until the stored value is known: never show a guessed one.
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const writeStarted = useRef(false);
 
   useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
     supabase
       .from('clientes')
       .select('auto_publish_on_approval')
       .eq('id', clienteId)
       .single()
-      .then(({ data }) => {
-        if (data) setAutoPublish(data.auto_publish_on_approval);
+      .then(({ data, error }) => {
+        if (cancelled || error || !data || writeStarted.current) return;
+        setAutoPublish(!!data.auto_publish_on_approval);
+        setLoaded(true);
       });
-  }, [clienteId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [clienteId, visible]);
 
   const handleToggle = async (checked: boolean) => {
+    writeStarted.current = true;
     setSaving(true);
     try {
       const { error } = await supabase
@@ -43,12 +54,13 @@ export function AutoPublishSetting({
       if (error) throw error;
       setAutoPublish(checked);
     } catch {
-      setAutoPublish(!checked);
       toast.error(t('detail.autoPublishError'));
     } finally {
       setSaving(false);
     }
   };
+
+  const disabled = saving || !loaded;
 
   if (!visible) return null;
 
@@ -58,7 +70,7 @@ export function AutoPublishSetting({
         <Cell
           label={t('detail.autoPublishTitle')}
           subtitle={t('detail.autoPublishDesc')}
-          disabled={saving}
+          disabled={disabled}
           switch={{
             checked: autoPublish,
             onCheckedChange: (checked) => void handleToggle(checked),
@@ -82,7 +94,7 @@ export function AutoPublishSetting({
         <Switch
           checked={autoPublish}
           onCheckedChange={handleToggle}
-          disabled={saving}
+          disabled={disabled}
           aria-label={t('detail.autoPublishTitle')}
         />
       </div>

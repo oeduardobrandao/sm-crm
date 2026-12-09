@@ -22,7 +22,7 @@ import { resolveIgError } from '@/lib/instagram-oauth-errors';
 import { isNativeApp } from '@/native/platform';
 import { InstagramSection } from '../components/InstagramSection';
 import { AutoPublishSetting } from '../components/AutoPublishSetting';
-import { useClienteSocialAccounts } from '@/hooks/useClienteSocialAccounts';
+import { supabase } from '@/lib/supabase';
 import { AutomationContactsSection } from '../components/AutomationContactsSection';
 import { TikTokSection } from '../TikTokSection';
 import { YouTubeSection } from '../YouTubeSection';
@@ -40,8 +40,9 @@ import type { ClienteDetalheOutletContext } from '../clienteTabs.model';
  * effect.
  *
  * Query isolation: this tab only ever fires `igSummary` directly, plus
- * whatever TikTokSection fires internally (`ttSummary`, gated by
- * `feature_tiktok`) — never Entregas/Hub/Financeiro/dates/addresses queries.
+ * `tt-account-active` (gated by `feature_tiktok`, feeds the auto-publish switch's
+ * visibility) and whatever TikTokSection fires internally (`ttSummary`, gated by
+ * `feature_tiktok`). `AutoPublishSetting` reads `clientes` only once visible — never Entregas/Hub/Financeiro/dates/addresses queries.
  *
  * OAuth params (`ig_connected`, `ig_error`, `tt_error`, `tt_connected`, and the Google ones
  * `yt_connected`, `yt_error`, `yt_other`, `gbp_pick`, `gmn_error`): historically this
@@ -262,7 +263,21 @@ export default function RedesSociaisTab() {
     enabled: !isNaN(clienteId),
   });
 
-  const { hasActiveTikTokAccount } = useClienteSocialAccounts(clienteId);
+  // Only for the auto-publish switch's visibility; off with the TikTok plan feature.
+  const { data: ttAccount } = useQuery({
+    queryKey: ['tt-account-active', clienteId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('tiktok_accounts')
+        .select('authorization_status')
+        .eq('client_id', clienteId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: features?.feature_tiktok === true && !isNaN(clienteId),
+  });
+  const hasActiveTikTokAccount = ttAccount?.authorization_status === 'active';
   const autoPublishVisible =
     !!igSummary?.account?.last_synced_at ||
     (features?.feature_tiktok === true && hasActiveTikTokAccount);
