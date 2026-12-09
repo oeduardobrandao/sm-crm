@@ -20,7 +20,12 @@ import { TikTokPostingDeclaration } from '../entregas/components/TikTokPostingDe
 import { ExpressPreview } from './ExpressPreview';
 import { ExpressPublishProgress } from './ExpressPublishProgress';
 import type { ExpressProgressRow } from './ExpressConfirmDialog';
-import { toggleExpressDestination, type ExpressDestination } from './expressDestinations';
+import {
+  expressDestinationOptions,
+  hasUnavailableDestination,
+  toggleExpressDestination,
+  type ExpressDestination,
+} from './expressDestinations';
 import type { ExpressPublishResult } from './expressPublish';
 import { expressConfirmCopy, expressNetworksLabel } from './expressCopy';
 import './expressPostPhone.css';
@@ -160,7 +165,9 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
       ? igAccount && `@${igAccount.username ?? t('labels.accountFallback')}`
       : ttAccount?.name;
   // With a Destinos group the accounts sit on its rows; without one, on the client row.
-  const showDestinations = available.length > 1;
+  // A chosen destination outside `available` (a failed start) keeps the group, so it can be fixed.
+  const showDestinations =
+    available.length > 1 || hasUnavailableDestination(available, destinations);
   const clientSubtitle = showDestinations
     ? undefined
     : available.map(accountName).filter(Boolean).join(' · ') || undefined;
@@ -242,7 +249,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
 
       {showDestinations && (
         <GroupedList header={t('destinations.label')}>
-          {available.map((d) => {
+          {expressDestinationOptions(available, destinations).map((d) => {
             const on = destinations.includes(d);
             const storiesBlocked = isStory && d === 'tiktok';
             const isLast = on && destinations.length === 1;

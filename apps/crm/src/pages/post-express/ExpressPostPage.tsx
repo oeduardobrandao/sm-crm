@@ -45,7 +45,9 @@ import { useExpressAccounts } from './useExpressAccounts';
 import {
   destinationsForFormat,
   expressBlocker,
+  expressDestinationOptions,
   expressPlatform,
+  hasUnavailableDestination,
   type ExpressBlocker,
 } from './expressDestinations';
 import {
@@ -323,6 +325,7 @@ export default function ExpressPostPage() {
     : detectedType;
   const blocker = expressBlocker({
     hasDraft: !!draft,
+    available,
     destinations,
     mediaCount: mediaList.length,
     isStory,
@@ -618,10 +621,14 @@ export default function ExpressPostPage() {
     title: story ? (storyDisabledReason ?? undefined) : undefined,
   }));
 
+  // A chosen destination outside `available` (a failed start) keeps the choice on screen,
+  // with that destination, so the user can fix it.
+  const showDestinationChoice =
+    available.length > 1 || hasUnavailableDestination(available, destinations);
   const destinationChips = (variant: 'vidro' | 'classic') =>
-    available.length > 1 ? (
+    showDestinationChoice ? (
       <ExpressDestinationChips
-        available={available}
+        available={expressDestinationOptions(available, destinations)}
         selected={destinations}
         isStory={isStory}
         disabled={loading || !draft}
@@ -882,7 +889,7 @@ export default function ExpressPostPage() {
               </div>
             </section>
 
-            {available.length > 1 && (
+            {showDestinationChoice && (
               <section className="express-vidro__section" aria-labelledby="express-destinations">
                 <div className="express-vidro__head">
                   <h2 id="express-destinations">{t('destinations.label')}</h2>
@@ -1109,7 +1116,7 @@ export default function ExpressPostPage() {
                 );
               })}
             </div>
-            {available.length > 1 && (
+            {showDestinationChoice && (
               <div className="mt-4">
                 <span
                   className="block text-xs font-semibold uppercase tracking-wider mb-2"

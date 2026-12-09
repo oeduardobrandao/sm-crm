@@ -139,6 +139,7 @@ import {
   updateWorkflow,
   addPostDestination,
   removePostDestination,
+  getPostTargets,
 } from '../../../store';
 import { publishInstagramPostNow } from '../../../services/instagram';
 import { publishTikTokPostNow } from '../../../services/tiktok';
@@ -828,6 +829,34 @@ describe('ExpressPostPage with TikTok', () => {
     expect(screen.getByTestId('tiktok-panel')).toBeTruthy();
     expect(screen.queryByText('Preview')).toBeNull();
     expect(screen.getByText('Clienta TT')).toBeTruthy();
+  });
+
+  it('a failed TikTok start for a TikTok-only client shows the choice so it can be fixed', async () => {
+    tiktokOnly();
+    vi.mocked(addPostDestination).mockRejectedValueOnce(new Error('falhou'));
+    vi.mocked(getPostTargets).mockResolvedValue([{ platform: 'instagram' }] as never);
+    renderWithProviders(<ExpressPostPage />);
+    await pickClientA();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('falhou'));
+
+    // Stranded on the seeded Instagram row: the choice shows and sending stays blocked.
+    const ig = await screen.findByRole('button', { name: 'Instagram' });
+    expect(ig).toHaveAttribute('aria-pressed', 'true');
+    const tt = screen.getByRole('button', { name: 'TikTok' });
+    expect(tt).toHaveAttribute('aria-pressed', 'false');
+    fillPost();
+    const submit = screen.getByTestId('express-submit');
+    expect(submit).toBeDisabled();
+
+    fireEvent.click(tt);
+    await waitFor(() => expect(addPostDestination).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Instagram' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Instagram' }));
+    await waitFor(() => expect(removePostDestination).toHaveBeenCalledWith(30, 'instagram'));
+    fireEvent.click(screen.getByRole('button', { name: 'Completar TikTok' }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    // Back to a valid choice for a TikTok-only client: one destination, no chips.
+    expect(screen.queryByRole('button', { name: 'Instagram' })).toBeNull();
   });
 
   it('TikTok chip hidden without feature_tiktok', async () => {

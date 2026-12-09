@@ -38,6 +38,22 @@ export function destinationsForFormat(
   return isStory ? ['instagram'] : current;
 }
 
+/** True when a chosen destination is not one the client can use (e.g. a failed start). */
+export function hasUnavailableDestination(
+  available: ExpressDestination[],
+  chosen: ExpressDestination[],
+): boolean {
+  return chosen.some((d) => !available.includes(d));
+}
+
+/** The destinations to offer: the available ones plus any chosen one that is not, so it can be turned off. */
+export function expressDestinationOptions(
+  available: ExpressDestination[],
+  chosen: ExpressDestination[],
+): ExpressDestination[] {
+  return ORDER.filter((d) => available.includes(d) || chosen.includes(d));
+}
+
 export function expressPlatform(d: ExpressDestination[]): 'instagram' | 'tiktok' | 'both' {
   if (d.includes('instagram') && d.includes('tiktok')) return 'both';
   return d.includes('tiktok') ? 'tiktok' : 'instagram';
@@ -55,6 +71,7 @@ export type ExpressBlocker =
 
 export function expressBlocker(i: {
   hasDraft: boolean;
+  available: ExpressDestination[];
   destinations: ExpressDestination[];
   mediaCount: number;
   isStory: boolean;
@@ -67,7 +84,8 @@ export function expressBlocker(i: {
 }): ExpressBlocker | null {
   if (i.loading) return 'busy';
   if (!i.hasDraft) return 'needClient';
-  if (i.destinations.length === 0) return 'needDestination';
+  if (i.destinations.length === 0 || hasUnavailableDestination(i.available, i.destinations))
+    return 'needDestination';
   if (i.mediaCount === 0) return 'needMedia';
   if (!i.isStory && i.caption.trim() === '') return 'needCaption';
   if (i.destinations.includes('instagram') && i.igAccountWarning) return 'accountWarning';
