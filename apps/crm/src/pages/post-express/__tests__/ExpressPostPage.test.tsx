@@ -255,15 +255,23 @@ describe('ExpressPostPage', () => {
   it('renders page title and subtitle', async () => {
     renderWithProviders(<ExpressPostPage />);
     expect(screen.getByText('Post Express')).toBeTruthy();
-    expect(screen.getByText('Publique rapidamente no Instagram e no TikTok')).toBeTruthy();
+    expect(screen.getByText('Publique rapidamente no Instagram')).toBeTruthy();
   });
 
   it('shows empty state when no clients have Instagram', async () => {
     db.igClients = [];
     renderWithProviders(<ExpressPostPage />);
     await waitFor(() => {
-      expect(screen.getByText(/Nenhum cliente com Instagram ou TikTok conectado/)).toBeTruthy();
+      expect(screen.getByText('Nenhum cliente com Instagram conectado.')).toBeTruthy();
     });
+    // Without feature_tiktok nothing names TikTok.
+    expect(
+      screen.getByText('Conecte o Instagram de um cliente para começar a publicar.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Para usar o Post Express, conecte o Instagram de pelo menos um cliente.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/TikTok/)).toBeNull();
   });
 
   it('publish button is disabled when no client is selected', async () => {
@@ -576,9 +584,9 @@ describe('ExpressPostPage in the Vidro toolbar', () => {
     expect(h1s).toHaveLength(1);
     expect(h1s[0].closest('.vidro-toolbar')).not.toBeNull();
     expect(h1s[0]).toHaveTextContent('Post Express');
-    const subtitle = screen.getByText('Publique rapidamente no Instagram e no TikTok');
+    const subtitle = screen.getByText('Publique rapidamente no Instagram');
     expect(subtitle.closest('.vidro-toolbar')).not.toBeNull();
-    expect(screen.getAllByText('Publique rapidamente no Instagram e no TikTok')).toHaveLength(1);
+    expect(screen.getAllByText('Publique rapidamente no Instagram')).toHaveLength(1);
     expect(screen.getByTestId('express-submit')).toBeTruthy();
   });
 
@@ -594,7 +602,7 @@ describe('ExpressPostPage in the Vidro toolbar', () => {
     expect(h1s[0]).toHaveTextContent('Post Express');
     expect(h1s[0].closest('.vidro-toolbar')).toBeNull();
     expect(document.querySelector('.vidro-toolbar')).toBeNull();
-    expect(screen.getByText('Publique rapidamente no Instagram e no TikTok')).toBeTruthy();
+    expect(screen.getByText('Publique rapidamente no Instagram')).toBeTruthy();
     // Classic keeps the numbered stepper and its in-body submit.
     expect(screen.getByText(/Etapa 1/)).toBeTruthy();
     expect(document.querySelector('.express-vidro')).toBeNull();
@@ -791,6 +799,18 @@ describe('ExpressPostPage with TikTok', () => {
       target: { value: 'legenda' },
     });
   }
+
+  it('with feature_tiktok the subtitle and empty states name TikTok too', async () => {
+    db.igClients = [];
+    renderWithProviders(<ExpressPostPage />);
+    expect(screen.getByText('Publique rapidamente no Instagram e no TikTok')).toBeTruthy();
+    expect(
+      await screen.findByText('Nenhum cliente com Instagram ou TikTok conectado.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Conecte o Instagram ou o TikTok de um cliente para começar a publicar.'),
+    ).toBeTruthy();
+  });
 
   it('TikTok-only client is eligible and starts with TikTok', async () => {
     tiktokOnly();

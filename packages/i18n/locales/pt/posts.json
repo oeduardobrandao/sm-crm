@@ -1,6 +1,7 @@
 {
   "title": "Post Express",
   "subtitle": "Publique rapidamente no Instagram e no TikTok",
+  "subtitleInstagramOnly": "Publique rapidamente no Instagram",
   "labels": {
     "client": "Cliente",
     "media": "Mídia",
@@ -14,12 +15,15 @@
   },
   "empty": {
     "noClientsWithIg": "Nenhum cliente com Instagram ou TikTok conectado.",
+    "noClientsInstagramOnly": "Nenhum cliente com Instagram conectado.",
     "connectAccount": "Conectar conta",
     "preparingDraft": "Preparando rascunho...",
     "mediaPlaceholder": "Mídia aparece aqui",
     "connectDescription": "Conecte o Instagram ou o TikTok de um cliente para começar a publicar.",
+    "connectDescriptionInstagramOnly": "Conecte o Instagram de um cliente para começar a publicar.",
     "noneConfiguredTitle": "Nenhum cliente com rede conectada",
     "noneConfiguredDescription": "Para usar o Post Express, conecte o Instagram ou o TikTok de pelo menos um cliente.",
+    "noneConfiguredDescriptionInstagramOnly": "Para usar o Post Express, conecte o Instagram de pelo menos um cliente.",
     "goToClients": "Ir para Clientes →"
   },
   "publish": {

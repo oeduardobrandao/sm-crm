@@ -240,7 +240,7 @@ describe('ExpressPostPage no celular', () => {
   it('mostra o cabeçalho de página com o Formato segmentado, sem cabeçalho de desktop', async () => {
     const { container } = renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Post Express' })).toBeInTheDocument();
-    expect(screen.getByText('Publique rapidamente no Instagram e no TikTok')).toBeInTheDocument();
+    expect(screen.getByText('Publique rapidamente no Instagram')).toBeInTheDocument();
     expect(container.querySelector('.phone-large-title')).not.toBeNull();
     expect(container.querySelector('.header')).toBeNull();
     const format = screen.getByRole('radiogroup', { name: 'Formato' });
@@ -440,7 +440,9 @@ describe('ExpressPostPage no celular', () => {
     db.igClients = [];
     renderPage();
     expect(
-      await screen.findByText(/Nenhum cliente com Instagram ou TikTok conectado/),
+      await screen.findByText(
+        'Nenhum cliente com Instagram conectado. Conecte o Instagram de um cliente para começar a publicar.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Conectar conta/ })).toHaveAttribute(
       'href',

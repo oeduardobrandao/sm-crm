@@ -36,6 +36,10 @@ export interface ExpressTypeChip {
 }
 
 export interface ExpressPostPhoneProps {
+  /** Page subtitle, Instagram-only without TikTok in the plan (as is the empty text). */
+  subtitle: string;
+  /** Shown under the client picker when no client can use Post Express. */
+  emptyClientsText: string;
   isStory: boolean;
   onStoryChange: (story: boolean) => void;
   /** Set when Stories can't be chosen (client without Instagram). */
@@ -87,6 +91,8 @@ const formatCount = (n: number) => n.toLocaleString(getIntlLocale());
 
 export function ExpressPostPhone(props: ExpressPostPhoneProps) {
   const {
+    subtitle,
+    emptyClientsText,
     isStory,
     onStoryChange,
     storyDisabledReason,
@@ -194,12 +200,12 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
         {readError}
       </>
     ) : clients.length === 0 ? (
-      `${t('empty.noClientsWithIg')} ${t('empty.connectDescription')}`
+      emptyClientsText
     ) : undefined;
 
   return (
     <div className="phone-express">
-      <PhonePageHeader title={t('title')} subtitle={t('subtitle')}>
+      <PhonePageHeader title={t('title')} subtitle={subtitle}>
         <SegmentedControl
           aria-label={t('format.label')}
           className="phone-express__format"

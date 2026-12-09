@@ -262,6 +262,20 @@ export default function ExpressPostPage() {
   const approvalAllowed = isUnlimited || features?.feature_hub_portal === true;
   // Fail closed, as PostEditorBody does: no TikTok until the flag reads true.
   const tiktokFeature = features?.feature_tiktok === true;
+  // Without TikTok in the plan, nothing on the page names it.
+  const pageCopy = tiktokFeature
+    ? {
+        subtitle: t('subtitle'),
+        noClients: t('empty.noClientsWithIg'),
+        connectDescription: t('empty.connectDescription'),
+        noneConfiguredDescription: t('empty.noneConfiguredDescription'),
+      }
+    : {
+        subtitle: t('subtitleInstagramOnly'),
+        noClients: t('empty.noClientsInstagramOnly'),
+        connectDescription: t('empty.connectDescriptionInstagramOnly'),
+        noneConfiguredDescription: t('empty.noneConfiguredDescriptionInstagramOnly'),
+      };
 
   const {
     igAccount,
@@ -646,7 +660,7 @@ export default function ExpressPostPage() {
   // Under the Vidro shell the submit button is the toolbar's primary action; the classic body keeps its own.
   const inToolbar = usePageToolbar({
     title: t('title'),
-    subtitle: t('subtitle'),
+    subtitle: pageCopy.subtitle,
     primary: (
       <Button
         data-testid="express-submit"
@@ -734,7 +748,7 @@ export default function ExpressPostPage() {
     <div className="mb-4">
       <PrerequisiteAlert
         title={t('empty.noneConfiguredTitle')}
-        description={t('empty.noneConfiguredDescription')}
+        description={pageCopy.noneConfiguredDescription}
         actionLabel={t('empty.goToClients')}
         actionHref="/clientes"
       />
@@ -763,6 +777,8 @@ export default function ExpressPostPage() {
     const typeInfo = effectiveType ? getTypeLabel(effectiveType, t) : null;
     return (
       <ExpressPostPhone
+        subtitle={pageCopy.subtitle}
+        emptyClientsText={`${pageCopy.noClients} ${pageCopy.connectDescription}`}
         isStory={isStory}
         onStoryChange={handleStoryChange}
         storyDisabledReason={storyDisabledReason}
@@ -905,8 +921,8 @@ export default function ExpressPostPage() {
               {eligibleClients.length === 0 && (
                 <EmptyStateGuide
                   icon="📸"
-                  title={t('empty.noClientsWithIg')}
-                  description={t('empty.connectDescription')}
+                  title={pageCopy.noClients}
+                  description={pageCopy.connectDescription}
                   actionLabel={t('empty.connectAccount')}
                   actionHref="/clientes"
                 />
@@ -1053,7 +1069,7 @@ export default function ExpressPostPage() {
               {t('title')}
             </h1>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
-              {t('subtitle')}
+              {pageCopy.subtitle}
             </p>
           </div>
         )}
@@ -1142,8 +1158,8 @@ export default function ExpressPostPage() {
               <div className="mt-2">
                 <EmptyStateGuide
                   icon="📸"
-                  title={t('empty.noClientsWithIg')}
-                  description={t('empty.connectDescription')}
+                  title={pageCopy.noClients}
+                  description={pageCopy.connectDescription}
                   actionLabel={t('empty.connectAccount')}
                   actionHref="/clientes"
                 />
