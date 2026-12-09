@@ -25,10 +25,10 @@
   "publish": {
     "button": "Publicar agora",
     "buttonStories": "Publicar Stories",
-    "note": "O post será publicado imediatamente em {{networks}}.",
+    "note": "O post será publicado imediatamente {{networks}}.",
     "confirmTitle": "Publicar agora?",
     "publishingTitle": "Publicando…",
-    "confirmDescription": "O post será publicado imediatamente em {{networks}}. Esta ação não pode ser desfeita.",
+    "confirmDescription": "O post será publicado imediatamente {{networks}}. Esta ação não pode ser desfeita.",
     "publishingDescription": "Aguarde enquanto o post é publicado."
   },
   "progress": {
@@ -39,7 +39,7 @@
     "failed": "Falhou"
   },
   "toast": {
-    "published": "Post publicado em {{networks}}!",
+    "published": "Post publicado {{networks}}!",
     "processing": "Post sendo processado pelo Instagram. Acompanhe na página de entregas.",
     "draftError": "Erro ao preparar rascunho: {{error}}",
     "viewPost": "Ver post",
@@ -446,6 +446,11 @@
   },
   "destinations": {
     "label": "Destinos",
-    "lastOne": "Escolha pelo menos um destino."
+    "lastOne": "Escolha pelo menos um destino.",
+    "on": {
+      "instagram": "no Instagram",
+      "tiktok": "no TikTok",
+      "both": "no Instagram e no TikTok"
+    }
   }
 }

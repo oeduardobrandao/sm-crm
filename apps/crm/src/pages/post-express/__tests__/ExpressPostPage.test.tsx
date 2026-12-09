@@ -896,7 +896,9 @@ describe('ExpressPostPage with TikTok', () => {
     fireEvent.click(submit);
 
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/publicado imediatamente em Instagram e TikTok/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/publicado imediatamente no Instagram e no TikTok\./),
+    ).toBeTruthy();
     expect(within(dialog).getByTestId('tiktok-posting-declaration')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Publicar' }));
 
@@ -918,7 +920,7 @@ describe('ExpressPostPage with TikTok', () => {
     await waitFor(() => expect(publishTikTokPostNow).toHaveBeenCalledWith(30));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 });
     expect(toast.success).toHaveBeenCalledWith(
-      'Post publicado em Instagram e TikTok!',
+      'Post publicado no Instagram e no TikTok!',
       expect.objectContaining({
         description: 'O TikTok pode levar alguns minutos para mostrar o vídeo.',
       }),

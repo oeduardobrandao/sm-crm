@@ -27,6 +27,8 @@ vi.mock('../../entregas/components/TikTokSettingsPanel', () => ({
 import { ExpressDestinationChips } from '../ExpressDestinationChips';
 import { ExpressPublishProgress } from '../ExpressPublishProgress';
 import { ExpressTikTokSection } from '../ExpressTikTokSection';
+import { i18n } from '@mesaas/i18n';
+import { expressNetworksLabel } from '../expressCopy';
 
 beforeEach(() => {
   toastError.mockReset();
@@ -165,5 +167,26 @@ describe('ExpressTikTokSection', () => {
     release();
     await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onSavingChange.mock.calls).toEqual([[true], [false]]));
+  });
+});
+
+describe('expressNetworksLabel', () => {
+  it('reads "no Instagram" in pt and "on Instagram" in en, one phrase per combination', async () => {
+    const t = i18n.getFixedT('pt');
+    expect(expressNetworksLabel(['instagram'], t)).toBe('no Instagram');
+    expect(expressNetworksLabel(['tiktok'], t)).toBe('no TikTok');
+    expect(expressNetworksLabel(['instagram', 'tiktok'], t)).toBe('no Instagram e no TikTok');
+    expect(t('posts:publish.note', { networks: expressNetworksLabel(['instagram'], t) })).toBe(
+      'O post será publicado imediatamente no Instagram.',
+    );
+    expect(t('posts:toast.published', { networks: expressNetworksLabel(['tiktok'], t) })).toBe(
+      'Post publicado no TikTok!',
+    );
+    await i18n.loadLanguages('en');
+    const en = i18n.getFixedT('en');
+    expect(expressNetworksLabel(['instagram', 'tiktok'], en)).toBe('on Instagram and TikTok');
+    expect(en('posts:toast.published', { networks: expressNetworksLabel(['instagram'], en) })).toBe(
+      'Post published on Instagram!',
+    );
   });
 });

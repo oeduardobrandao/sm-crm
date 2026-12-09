@@ -138,7 +138,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     mode === 'approval'
       ? t('approval.button')
       : t(isStory ? 'publish.buttonStories' : 'publish.button');
-  const networks = expressNetworksLabel(destinations);
+  const networks = expressNetworksLabel(destinations, t);
   const hasIg = destinations.includes('instagram');
   const hasTt = destinations.includes('tiktok');
   // Same guard as desktop: no "publish on <nothing>" while destinations start.

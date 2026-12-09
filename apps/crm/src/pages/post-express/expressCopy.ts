@@ -1,13 +1,19 @@
-import { PLATFORM_DEFS } from '@mesaas/platforms';
-import { getIntlLocale } from '@mesaas/i18n';
-import type { ExpressBlocker, ExpressDestination } from './expressDestinations';
+import {
+  expressPlatform,
+  type ExpressBlocker,
+  type ExpressDestination,
+} from './expressDestinations';
 import type { ExpressPublishResult } from './expressPublish';
 
-/** "Instagram e TikTok" / "Instagram and TikTok", in the current display locale. */
-export function expressNetworksLabel(destinations: ExpressDestination[]): string {
-  return new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(
-    destinations.map((d) => PLATFORM_DEFS[d].label),
-  );
+/**
+ * "no Instagram e no TikTok" / "on Instagram and TikTok": one phrase per combination, since
+ * pt-BR puts the article on each network and en does not.
+ */
+export function expressNetworksLabel(
+  destinations: ExpressDestination[],
+  t: (key: string) => string,
+): string {
+  return t(`posts:destinations.on.${expressPlatform(destinations)}`);
 }
 
 /**
@@ -82,7 +88,7 @@ export function expressConfirmCopy(
   return {
     title: t('posts:publish.confirmTitle'),
     description: t('posts:publish.confirmDescription', {
-      networks: expressNetworksLabel(i.destinations),
+      networks: expressNetworksLabel(i.destinations, t),
     }),
   };
 }

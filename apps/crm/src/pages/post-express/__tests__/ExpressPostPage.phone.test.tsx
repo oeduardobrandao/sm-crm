@@ -576,7 +576,9 @@ describe('ExpressPostPage no celular com TikTok', () => {
     fireEvent.click(submit);
 
     const sheet = screen.getByRole('dialog', { name: 'Publicar agora?' });
-    expect(within(sheet).getByText(/publicado imediatamente em Instagram e TikTok/)).toBeTruthy();
+    expect(
+      within(sheet).getByText(/publicado imediatamente no Instagram e no TikTok\./),
+    ).toBeTruthy();
     const chips = within(sheet).getByRole('list', { name: 'Destinos' });
     expect(
       within(chips)
@@ -598,7 +600,7 @@ describe('ExpressPostPage no celular com TikTok', () => {
     await waitFor(() => expect(publishTikTokPostNow).toHaveBeenCalledWith(30));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 });
     expect(toast.success).toHaveBeenCalledWith(
-      'Post publicado em Instagram e TikTok!',
+      'Post publicado no Instagram e no TikTok!',
       expect.anything(),
     );
   });

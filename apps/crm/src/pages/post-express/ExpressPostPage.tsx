@@ -325,7 +325,7 @@ export default function ExpressPostPage() {
     destinationsRef.current = destinations;
     blockerRef.current = blocker;
   }, [destinations, blocker]);
-  const networks = expressNetworksLabel(destinations);
+  const networks = expressNetworksLabel(destinations, t);
   const tiktokBranded = declarationBrandedFlag(tiktokSettings);
 
   // Step completion is derived affordance only; steps never block interaction.
@@ -451,7 +451,7 @@ export default function ExpressPostPage() {
     await flushDestinations();
     if (blockerRef.current !== null || !draft || !effectiveType) return;
     const chosen = destinationsRef.current;
-    const label = expressNetworksLabel(chosen);
+    const label = expressNetworksLabel(chosen, t);
     const withTikTok = chosen.includes('tiktok');
     const viewDeliveries = {
       label: t('toast.viewDeliveries'),
