@@ -26,6 +26,8 @@ export function AutoPublishSetting({
   const writeStarted = useRef(false);
 
   useEffect(() => {
+    setLoaded(false);
+    writeStarted.current = false;
     if (!visible) return;
     let cancelled = false;
     supabase

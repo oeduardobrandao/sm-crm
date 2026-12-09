@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { desktop } = vi.hoisted(() => ({ desktop: { value: true } }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => desktop.value }));
@@ -117,6 +117,9 @@ describe('AutoPublishSetting', () => {
   it('does not read clientes while not visible, and reads once it becomes visible', async () => {
     __queueSupabaseResult('clientes', 'select', { data: { auto_publish_on_approval: true } });
     const { rerender } = render(<AutoPublishSetting clienteId={42} visible={false} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
     expect(__getSupabaseCalls().filter((c) => c.table === 'clientes')).toEqual([]);
     rerender(<AutoPublishSetting clienteId={42} visible />);
     const toggle = (await screen.findByRole('switch')) as HTMLInputElement;
