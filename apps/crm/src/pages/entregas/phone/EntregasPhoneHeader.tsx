@@ -83,7 +83,7 @@ export interface EntregasPhoneHeaderProps {
   /** postProcessesVisible, on the Fluxos Kanban and Lista (EntidadeToggle's gate). */
   showEntidade: boolean;
   subtitle: ReactNode;
-  /** Search, filters and chips only where they apply (not Fila, Concluídas, Publicações calendar). */
+  /** Search, filters and chips only where they apply (not Fila, Concluídas, Linha editorial). */
   showFilters: boolean;
   search: string;
   onSearchChange: (value: string) => void;

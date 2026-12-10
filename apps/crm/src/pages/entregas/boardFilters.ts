@@ -79,12 +79,12 @@ export function filterBoardCards(
  * Os campos lidos aqui têm de bater com `postsFiltersActive` (EntregasPage),
  * que decide entre "Ajuste os filtros" e o estado vazio de criar avulso.
  */
-export function filterActivePosts(
-  posts: ActivePost[],
+export function filterActivePosts<T extends ActivePost>(
+  posts: T[],
   filters: FilterState,
   stageOf: (p: ActivePost) => PostStage | undefined,
   materialOf?: (postId: number) => MaterialSummaryRow | undefined,
-): ActivePost[] {
+): T[] {
   let ps = posts;
   if (filters.filterSearch) {
     const q = filters.filterSearch.toLowerCase();
