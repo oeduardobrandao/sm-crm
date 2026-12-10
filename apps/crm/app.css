@@ -6630,8 +6630,10 @@ body.role-agent input[name='valor_total'] {
   color: var(--primary-color);
 }
 
-/* Full-width adder after the last post, sized like a collapsed .drawer-post-item. */
+/* Full-width adder after the last post, sized like a collapsed .drawer-post-item. A sibling of
+   .drawer-posts-list in the 1rem-gap .drawer-body: the negative margin keeps the list's 0.5rem gap. */
 .drawer-add-post-btn--row {
+  margin-top: -0.5rem;
   justify-content: center;
   gap: 0.4rem;
   width: 100%;

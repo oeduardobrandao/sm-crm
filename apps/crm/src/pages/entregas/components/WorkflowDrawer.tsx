@@ -122,6 +122,7 @@ import { AutoScheduleBatchDialog } from './AutoScheduleBatchDialog';
 import type { BoardCard } from '../hooks/useEntregasData';
 import { shouldAutoCompleteApproval } from './autoComplete';
 import { fluxoRascunhoBanner } from '../approvalExit';
+import { restrictToListVertical } from '../restrictToListVertical';
 import type { SuggestionField } from '../editSuggestionFields';
 import {
   classifyAcceptError,
@@ -1433,6 +1434,7 @@ export function WorkflowDrawer({
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
+                  modifiers={[restrictToListVertical]}
                   onDragEnd={handleDragEnd}
                 >
                   <SortableContext
@@ -1518,18 +1520,20 @@ export function WorkflowDrawer({
                           }
                         />
                       ))}
-                      {!isPhone && (
-                        <button
-                          type="button"
-                          className="drawer-add-post-btn drawer-add-post-btn--row"
-                          onClick={handleAddPost}
-                        >
-                          <Plus className="h-4 w-4" /> {t('workflowDrawer.newPost')}
-                        </button>
-                      )}
                     </div>
                   </SortableContext>
                 </DndContext>
+              )}
+              {/* Outside .drawer-posts-list: the list's box bounds a dragged post
+                  (restrictToListVertical), which must stop at the last post. */}
+              {!isLoading && posts.length > 0 && !isPhone && (
+                <button
+                  type="button"
+                  className="drawer-add-post-btn drawer-add-post-btn--row"
+                  onClick={handleAddPost}
+                >
+                  <Plus className="h-4 w-4" /> {t('workflowDrawer.newPost')}
+                </button>
               )}
 
               {/* Floating: sticky to the bottom of the scrolling drawer body, so the
@@ -2014,8 +2018,9 @@ function SortablePostItem({
   const { t } = useTranslation('workflows');
   const statusRegistry = useStatusRegistry();
 
+  // Translate only: rows differ in height (expanded vs collapsed), and a scale would stretch them.
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
