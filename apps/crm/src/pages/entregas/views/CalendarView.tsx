@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useIntlLocale } from '@mesaas/i18n';
 import { useQueryClient } from '@tanstack/react-query';
 import { isSameDay } from 'date-fns';
-import type { ActivePost, Cliente } from '@/store';
+import type { ActivePost, Cliente, ScheduledPost } from '@/store';
 import type { BoardCard } from '../hooks/useEntregasData';
 import { computeDeadlineDate, computeWorkflowDeadlineDate } from '../hooks/useEntregasData';
 import { MonthGrid } from '@/components/ui/month-grid';
@@ -30,6 +30,9 @@ interface CalendarViewProps {
    *  where posts individuais do appear. */
   postProcessesEnabled?: boolean;
   onGoToKanban?: () => void;
+  /** Publicações mode: the page's filters (tipo, cliente, status...), applied to
+   *  the month's posts before they reach the grid. Keep it referentially stable. */
+  filterPosts?: (posts: ScheduledPost[]) => ScheduledPost[];
 }
 
 type CalendarEvent = CalendarDeadlineEvent;
@@ -45,6 +48,7 @@ export function CalendarView({
   onPostClick,
   postProcessesEnabled,
   onGoToKanban,
+  filterPosts,
 }: CalendarViewProps) {
   const { t } = useTranslation('entregasViews');
   const intlLocale = useIntlLocale();
@@ -94,7 +98,7 @@ export function CalendarView({
     byDay,
     igStatuses,
     isLoading: postsLoading,
-  } = useScheduledPosts(currentDate, mode === 'publicacoes');
+  } = useScheduledPosts(currentDate, mode === 'publicacoes', filterPosts);
   const selectedPosts =
     selectedDay != null ? (byDay.get(`${year}-${month}-${selectedDay}`) ?? []) : [];
   const monthName = t(`common:months.${month}`);

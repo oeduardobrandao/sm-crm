@@ -4,6 +4,7 @@ import {
   getScheduledPosts,
   getInstagramAccountStatuses,
   type IgAccountStatus,
+  type ScheduledPost,
 } from '../../../store';
 import { monthRangeISO, bucketByLocalDay } from './scheduledPostsUtils';
 import { getPostPublishState } from '../postLabels';
@@ -15,8 +16,16 @@ import { getPostPublishState } from '../postLabels';
  * `enabled` MUST be passed explicitly: CalendarView is mounted for the whole
  * Calendar tab regardless of its internal mode, so mounting alone does not gate
  * the fetch. Pass `mode === 'publicacoes'`.
+ *
+ * `filterPosts` (the page's Publicações filters) runs before the day bucketing,
+ * so the cell counts and the day panel show only the matching posts. The
+ * Instagram status lookup still covers every client of the month.
  */
-export function useScheduledPosts(month: Date, enabled: boolean) {
+export function useScheduledPosts(
+  month: Date,
+  enabled: boolean,
+  filterPosts?: (posts: ScheduledPost[]) => ScheduledPost[],
+) {
   const { startISO, endISO } = monthRangeISO(month);
 
   const postsQuery = useQuery({
@@ -45,7 +54,10 @@ export function useScheduledPosts(month: Date, enabled: boolean) {
     enabled: enabled && !postsQuery.isLoading && clientIds.length > 0,
   });
 
-  const byDay = useMemo(() => bucketByLocalDay(posts), [posts]);
+  const byDay = useMemo(
+    () => bucketByLocalDay(filterPosts ? filterPosts(posts) : posts),
+    [posts, filterPosts],
+  );
 
   const igStatuses = useMemo(
     () => igQuery.data ?? new Map<number, IgAccountStatus>(),

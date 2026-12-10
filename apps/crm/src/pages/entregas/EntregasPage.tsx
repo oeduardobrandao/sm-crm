@@ -144,6 +144,7 @@ import {
   removeWorkflow,
   removeWorkflowPost,
   type ActivePost,
+  type ScheduledPost,
   type Workflow,
   type WorkflowEtapa,
 } from '../../store';
@@ -973,13 +974,16 @@ export default function EntregasPage() {
     setLinhaMes(parsed.mes ?? '');
   };
 
-  // Publicações mode (Kanban/Lista): every post of every active workflow, fetched
-  // only while one of those modes is actually visible. The "Sem processo"
+  // Publicações mode (Kanban/Lista/Calendário): every post of every active workflow,
+  // fetched only while one of those modes is actually visible. The calendar shows its
+  // own month query, but the filters read these (material summary, filter options).
+  // The "Sem processo"
   // section of the Fluxos board (spec §4.3) reads the same cache, so it turns
   // the query on too; the 15 s poll stays conditioned on a post being published.
   const postsMode =
     (activeView === 'kanban' && mode === 'publicacoes') ||
-    (activeView === 'list' && mode === 'publicacoes');
+    (activeView === 'list' && mode === 'publicacoes') ||
+    (activeView === 'calendar' && mode === 'publicacoes');
   const semProcessoMode =
     postProcessesEnabled &&
     activeView === 'kanban' &&
@@ -1006,12 +1010,8 @@ export default function EntregasPage() {
   );
 
   // The busca input (on the VistasTabs row) and the filter pills show together:
-  // hidden on Concluídas and on the Publicações calendar, where they don't apply.
-  const showFilters =
-    activeView !== 'concluded' &&
-    activeView !== 'fila' &&
-    activeView !== 'linha' &&
-    !(activeView === 'calendar' && mode === 'publicacoes');
+  // hidden on Concluídas, Minha fila and Linha editorial, where they don't apply.
+  const showFilters = activeView !== 'concluded' && activeView !== 'fila' && activeView !== 'linha';
 
   // Processo individual ativo de cada avulso, pela projeção que o quadro de
   // Fluxos já resolve (etapa ativa, responsável e prazo). Declarado ANTES de
@@ -1087,6 +1087,11 @@ export default function EntregasPage() {
   const filteredPosts = useMemo(
     () => filterActivePosts(activePosts, filters, stageOfPost, materialOf),
     [activePosts, filters, stageOfPost, materialOf],
+  );
+  // Calendário de Publicações: os mesmos filtros, sobre os posts do mês que ele busca.
+  const filterCalendarPosts = useCallback(
+    (posts: ScheduledPost[]) => filterActivePosts(posts, filters, stageOfPost, materialOf),
+    [filters, stageOfPost, materialOf],
   );
   // Lista de Publicações: postados ficam fora por padrão (withoutPostados) até o
   // botão da barra os mostrar. Com o filtro de status do post em uso, ele decide
@@ -2135,6 +2140,7 @@ export default function EntregasPage() {
             openableWorkflowIds={openableWorkflowIds}
             onPostClick={handlePostClick}
             postProcessesEnabled={postProcessesVisible}
+            filterPosts={filterCalendarPosts}
             onGoToKanban={() => {
               setActiveView('kanban');
               setEntidade('todos');

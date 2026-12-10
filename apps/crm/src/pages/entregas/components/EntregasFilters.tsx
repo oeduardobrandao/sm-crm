@@ -251,11 +251,14 @@ function MultiSelectFilter<T extends string | number>({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className={`h-9 px-3 text-xs gap-1.5 font-normal shadow-sm mb-0 justify-between ${
-            isStacked ? 'w-full rounded-lg' : 'rounded-full w-auto'
+          size={isStacked ? 'default' : 'sm'}
+          className={`text-xs font-normal shadow-sm mb-0 justify-between ${
+            isStacked
+              ? 'h-9 px-3 gap-1.5 w-full rounded-lg'
+              : 'entregas-filter-pill h-8 px-2.5 gap-1 rounded-full w-auto [&_svg]:size-3.5'
           } ${selected.length > 0 ? 'border-[var(--primary-color)]' : ''}`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1 truncate">
             {first?.avatar ?? (Icon && <Icon className="h-3.5 w-3.5 opacity-60 shrink-0" />)}
             {first?.color && (
               <span
@@ -369,11 +372,14 @@ function PrazoEtapaFilter({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={`h-9 px-3 text-xs gap-1.5 font-normal shadow-sm mb-0 justify-between ${
-            isStacked ? 'w-full rounded-lg' : 'rounded-full w-auto'
+          size={isStacked ? 'default' : 'sm'}
+          className={`text-xs font-normal shadow-sm mb-0 justify-between ${
+            isStacked
+              ? 'h-9 px-3 gap-1.5 w-full rounded-lg'
+              : 'entregas-filter-pill h-8 px-2.5 gap-1 rounded-full w-auto [&_svg]:size-3.5'
           } ${summary ? 'border-[var(--primary-color)]' : ''}`}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex items-center gap-1 truncate">
             <CalendarClock className="h-3.5 w-3.5 opacity-60 shrink-0" />
             <span className="truncate">{label}</span>
           </span>
@@ -624,18 +630,20 @@ export function EntregasFilters({
     <>
       {/* Desktop: every dropdown inline on the toolbar. The busca input lives
           on the VistasTabs row above (EntregasPage renders it), not here. */}
-      <div className="hidden min-[901px]:flex flex-wrap items-center gap-2 mb-0 animate-up grow basis-full min-w-[240px]">
+      <div className="hidden min-[901px]:flex flex-wrap items-center gap-1.5 mb-0 animate-up grow basis-full min-w-[240px]">
         {renderControls(false)}
         {activeCount > 0 && (
           <Button
             variant="ghost"
-            className="h-9 px-3 text-xs font-normal mb-0 shrink-0"
+            className="h-8 px-2.5 text-xs font-normal mb-0 shrink-0"
             onClick={() => onChange({ ...EMPTY_FILTERS, filterSearch: filters.filterSearch })}
           >
             {t('entregasFilters.clearFilters')}
           </Button>
         )}
-        {trailing != null && <div className="ml-auto shrink-0">{trailing}</div>}
+        {/* The busca is a bit narrower here than on its own row, so it still fits beside
+            the pills with a filter active and "Limpar filtros" showing. */}
+        {trailing != null && <div className="ml-auto shrink-0 [&>div]:!w-[180px]">{trailing}</div>}
       </div>
 
       {/* Mobile: a single "Filtros" button opening a bottom sheet, instead of
