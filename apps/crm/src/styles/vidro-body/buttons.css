@@ -1277,6 +1277,14 @@
     padding: 0 12px;
   }
 
+  /* Entregas filter pills: tighter sides, so the whole set fits on one row. */
+  html[data-look='vidro']
+    body:has(.app-container)
+    .vidro-panel
+    [data-slot='button'][data-size='sm'].entregas-filter-pill {
+    padding: 0 10px;
+  }
+
   html[data-look='vidro']
     body:has(.app-container)
     .vidro-panel
