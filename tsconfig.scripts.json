@@ -22,6 +22,8 @@
     "scripts/stream/**/*.ts",
     "scripts/seo/**/*.ts",
     "scripts/seo/**/*.tsx",
+    "scripts/deploy/**/*.ts",
+    "workers/site/src/**/*.ts",
     "scripts/convert-hub-pages-richtext.ts",
     "scripts/build-mcp-widgets.ts",
     "scripts/__tests__/convert-hub-pages-richtext.test.ts",

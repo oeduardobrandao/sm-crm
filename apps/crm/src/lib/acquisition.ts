@@ -86,6 +86,7 @@ function isIgnoredHost(host: string, pageHost: string): boolean {
     OWN_HOSTS.has(host) ||
     PAYMENT_HOSTS.has(host) ||
     host.endsWith('.vercel.app') ||
+    host.endsWith('.workers.dev') ||
     host === 'pagar.me' ||
     host.endsWith('.pagar.me')
   );
