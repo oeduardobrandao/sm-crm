@@ -1257,20 +1257,18 @@ export async function getStandalonePost(postId: number): Promise<StandalonePost 
   };
 }
 
+/** Grava a ordem dos posts de um fluxo numa transacao so via RPC: se algo
+ *  falha, nada muda (antes eram N UPDATEs soltos e uma falha deixava ordens
+ *  repetidas). Escopo por cliente e posse conferidos no servidor. */
 export async function reorderWorkflowPosts(
   updates: { id: number; ordem: number }[],
 ): Promise<void> {
-  await Promise.all(
-    updates.map(({ id, ordem }) =>
-      supabase
-        .from('workflow_posts')
-        .update({ ordem })
-        .eq('id', id)
-        .then(({ error }) => {
-          if (error) throw error;
-        }),
-    ),
-  );
+  if (updates.length === 0) return;
+  const { error } = await supabase.rpc('reorder_workflow_posts', {
+    p_post_ids: updates.map((u) => u.id),
+    p_ordens: updates.map((u) => u.ordem),
+  });
+  if (error) throw error;
 }
 
 /** Grava a ordem manual do board de Publicacoes em lote via RPC (posse
