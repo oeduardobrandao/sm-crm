@@ -234,14 +234,8 @@ describe('store workflow posts', () => {
     expect(call.modifiers).toContainEqual({ method: 'eq', args: ['id', 100] });
   });
 
-  it('reorderWorkflowPosts updates ordem for each post', async () => {
-    mockedSupabase.__queueSupabaseResult(
-      'workflow_posts',
-      'update',
-      { data: null, error: null },
-      { data: null, error: null },
-      { data: null, error: null },
-    );
+  it('reorderWorkflowPosts saves the whole order in one RPC call, never per-row updates', async () => {
+    mockedSupabase.__queueSupabaseRpc('reorder_workflow_posts', { data: null, error: null });
 
     await store.reorderWorkflowPosts([
       { id: 101, ordem: 0 },
@@ -249,8 +243,26 @@ describe('store workflow posts', () => {
       { id: 103, ordem: 2 },
     ]);
 
-    const updates = getCalls('workflow_posts', 'update');
-    expect(updates).toHaveLength(3);
+    const calls = getCalls('rpc:reorder_workflow_posts', 'rpc');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].payload).toEqual({ p_post_ids: [101, 102, 103], p_ordens: [0, 1, 2] });
+    expect(getCalls('workflow_posts', 'update')).toHaveLength(0);
+  });
+
+  it('reorderWorkflowPosts skips the call for an empty list', async () => {
+    await store.reorderWorkflowPosts([]);
+    expect(getCalls('rpc:reorder_workflow_posts', 'rpc')).toHaveLength(0);
+  });
+
+  it('reorderWorkflowPosts throws the RPC error', async () => {
+    mockedSupabase.__queueSupabaseRpc('reorder_workflow_posts', {
+      data: null,
+      error: { code: '57014', message: 'canceling statement due to statement timeout' },
+    });
+
+    await expect(store.reorderWorkflowPosts([{ id: 101, ordem: 0 }])).rejects.toMatchObject({
+      code: '57014',
+    });
   });
 
   it('getWorkflowPostsCounts returns a map of workflow_id to count', async () => {
