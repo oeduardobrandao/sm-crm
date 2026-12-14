@@ -13,9 +13,17 @@ import { PickerCell } from '@/components/mobile/PickerSheet';
 import { Button } from '@/components/ui/button';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { CardListSkeleton } from '@/components/ui/skeletons';
-import type { ContactAutomationCount, ContactFilters, InstagramContact } from '@/store';
+import {
+  contactOrigins,
+  type ContactAutomationCount,
+  type ContactFilters,
+  type InstagramAutomationTrigger,
+  type InstagramContact,
+} from '@/store';
+import { triggerMeta } from '../automationTrigger';
 import { instagramProfileUrl } from '../contacts/profileUrl';
-import { Pill } from './Pill';
+import { CONTACT_ORIGINS } from '../contacts/useContactsFilters';
+import { Pill, TriggerPill } from './Pill';
 import './automacoesPhone.css';
 
 export interface ContactsPhoneProps {
@@ -54,7 +62,7 @@ function truncate(text: string, max: number) {
 }
 
 /**
- * Contatos below 768px: search field, a filters sheet (cliente, automação, a
+ * Contatos below 768px: search field, a filters sheet (cliente, automação, origem, a
  * single-month period picker, "só quem recebeu DM"), removable chips for what's
  * active, Exportar CSV behind "…", grouped rows and the same paging. Pure render: the
  * tab owns the URL-backed filters, the queries and the export.
@@ -105,9 +113,14 @@ export function ContactsPhone({
       : format(new Date(`${filters.from}T00:00:00`), 'dd/MM/yyyy')
     : null;
 
+  const originLabel = filters.origin
+    ? `${t('contacts.filterOrigin')}: ${t(triggerMeta(filters.origin).labelKey)}`
+    : null;
+
   const activeCount =
     (filters.clientId != null ? 1 : 0) +
     (filters.automationId != null ? 1 : 0) +
+    (filters.origin ? 1 : 0) +
     (filters.from ? 1 : 0) +
     (filters.reachedOnly ? 0 : 1);
 
@@ -158,6 +171,13 @@ export function ContactsPhone({
               label={automationLabel(selectedAutomation)}
               removeLabel={`${t('contacts.filterAutomation')}: ${automationLabel(selectedAutomation)}`}
               onRemove={() => setFilters({ automationId: null })}
+            />
+          )}
+          {originLabel && (
+            <Chip
+              label={originLabel}
+              removeLabel={originLabel}
+              onRemove={() => setFilters({ origin: undefined })}
             />
           )}
           {periodLabel && (
@@ -225,6 +245,11 @@ export function ContactsPhone({
                         {r.reached ? t('contacts.yes') : t('contacts.no')}
                       </Pill>
                     </div>
+                    <span className="phone-auto-contact__origins">
+                      {contactOrigins(r).map((kind) => (
+                        <TriggerPill key={kind} kind={kind} />
+                      ))}
+                    </span>
                     {sub && <span className="phone-auto-contact__meta">{sub}</span>}
                     <span className="phone-auto-contact__meta">
                       {t('contacts.col.interactions')}: {r.interactions_count} ·{' '}
@@ -274,6 +299,7 @@ export function ContactsPhone({
           setFilters({
             clientId: null,
             automationId: null,
+            origin: undefined,
             from: null,
             to: null,
             reachedOnly: true,
@@ -303,6 +329,16 @@ export function ContactsPhone({
                   emptyOption={{ label: t('contacts.allAutomations') }}
                   value={filters.automationId}
                   onChange={(v) => setFilters({ automationId: v })}
+                />
+                <PickerCell<InstagramAutomationTrigger>
+                  label={t('contacts.filterOrigin')}
+                  options={CONTACT_ORIGINS.map((origin) => ({
+                    value: origin,
+                    label: t(triggerMeta(origin).labelKey),
+                  }))}
+                  emptyOption={{ label: t('contacts.allOrigins') }}
+                  value={filters.origin ?? null}
+                  onChange={(v) => setFilters({ origin: v ?? undefined })}
                 />
               </GroupedList>
             ),

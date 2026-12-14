@@ -1,6 +1,6 @@
 {
   "title": "Automações",
-  "tiebreakHint": "Se mais de uma automação casar com o mesmo comentário, a mais antiga vence.",
+  "tiebreakHint": "Se mais de uma automação casar com o mesmo comentário ou resposta a story, a mais antiga vence.",
   "newAutomation": "Nova automação",
   "featureLabel": "Automações do Instagram",
   "filterByClient": "Filtrar por cliente",
@@ -8,6 +8,7 @@
   "table": {
     "automation": "Automação",
     "client": "Cliente",
+    "trigger": "Gatilho",
     "target": "Alvo",
     "keywords": "Palavras-chave",
     "dmsSent": "DMs enviados",
@@ -22,6 +23,11 @@
   "clientRemoved": "Cliente removido",
   "viewPost": "Ver post",
   "allPosts": "Todos os posts",
+  "trigger": {
+    "comment": "Comentário",
+    "storyReply": "Story"
+  },
+  "anyReply": "Qualquer resposta",
   "pendingBadge": "Aguardando publicação",
   "unlinkedTargetBadge": "Alvo não vinculado",
   "unlinkedTargetAction": "Escolher post publicado",
@@ -46,7 +52,7 @@
   "edit": "Editar",
   "delete": "Excluir",
   "deleteTitle": "Excluir \"{{name}}\"?",
-  "deleteDescription": "A automação para de responder comentários imediatamente e o histórico de envios dela é removido junto.",
+  "deleteDescription": "A automação para de responder imediatamente e o histórico de envios dela é removido junto.",
   "cancel": "Cancelar",
   "sendStatus": {
     "sent": "Enviado",
@@ -220,11 +226,13 @@
   "contacts": {
     "tabAutomations": "Automações",
     "tabContacts": "Contatos",
-    "intro": "Pessoas que comentaram uma palavra-chave das suas automações.",
+    "intro": "Pessoas que acionaram suas automações com um comentário ou uma resposta a story.",
     "filterClient": "Cliente",
     "allClients": "Todos os clientes",
     "filterAutomation": "Automação",
     "allAutomations": "Todas as automações",
+    "filterOrigin": "Origem",
+    "allOrigins": "Todas as origens",
     "removed": "{{name}} (removida)",
     "filterPeriod": "Última interação",
     "reachedOnly": "Só quem recebeu DM",
@@ -237,12 +245,13 @@
     "col": {
       "user": "Usuário",
       "client": "Cliente",
+      "origin": "Origem",
       "reached": "Recebeu DM",
       "interactions": "Interações",
       "first": "Primeira interação",
       "last": "Última interação",
       "automation": "Automação",
-      "comment": "Último comentário"
+      "comment": "Última mensagem"
     },
     "yes": "Sim",
     "no": "Não",
@@ -250,7 +259,7 @@
     "showing": "Mostrando {{from}}-{{to}} de {{total}}",
     "prev": "Anterior",
     "next": "Próxima",
-    "emptyNone": "Quando alguém comentar uma palavra-chave, a pessoa aparece aqui.",
+    "emptyNone": "Quando alguém acionar uma automação, a pessoa aparece aqui.",
     "emptyFiltered": "Nenhum contato com esses filtros.",
     "emptyNoneReached": "Ninguém recebeu a DM ainda.",
     "loadError": "Não foi possível carregar os contatos.",

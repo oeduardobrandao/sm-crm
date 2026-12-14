@@ -16,8 +16,9 @@ import { CardListSkeleton } from '@/components/ui/skeletons';
 import type { Cliente, InstagramAutomationSend, InstagramCommentAutomation } from '../../../store';
 import type { AutomacoesTab } from '../contacts/useContactsFilters';
 import { AutomationDetailSheet } from './AutomationDetailSheet';
+import { answersAnyReply } from '../automationTrigger';
 import { shortDate, targetSummary } from './phoneFormat';
-import { Pill } from './Pill';
+import { Pill, TriggerPill } from './Pill';
 import './automacoesPhone.css';
 
 type Automation = InstagramCommentAutomation;
@@ -353,23 +354,22 @@ function RowBody({ automation: a, clienteNome }: { automation: Automation; clien
   const target = targetSummary(a, t);
   const buttons = (a.dm_buttons ?? []).length;
   const subtitle = target.text ? `${clienteNome} · ${target.text}` : clienteNome;
-  const hasPills = a.keywords.length > 0 || buttons > 0 || a.dm_media || target.badge;
   return (
     <span className="phone-auto-row__body">
       <strong className="phone-auto-row__title">{a.name}</strong>
       <span className="phone-auto-row__subtitle">{subtitle}</span>
-      {hasPills && (
-        <span className="phone-auto-row__pills">
-          {a.keywords.map((k) => (
-            <Pill key={k} mono>
-              {k}
-            </Pill>
-          ))}
-          {buttons > 0 && <Pill>{t('table.buttonsCount', { count: buttons })}</Pill>}
-          {a.dm_media && <Pill tone="info">{t('table.cardBadge')}</Pill>}
-          {target.badge && <Pill tone={target.badge.tone}>{target.badge.label}</Pill>}
-        </span>
-      )}
+      <span className="phone-auto-row__pills">
+        <TriggerPill kind={a.trigger_kind} />
+        {answersAnyReply(a) && <Pill>{t('anyReply')}</Pill>}
+        {a.keywords.map((k) => (
+          <Pill key={k} mono>
+            {k}
+          </Pill>
+        ))}
+        {buttons > 0 && <Pill>{t('table.buttonsCount', { count: buttons })}</Pill>}
+        {a.dm_media && <Pill tone="info">{t('table.cardBadge')}</Pill>}
+        {target.badge && <Pill tone={target.badge.tone}>{target.badge.label}</Pill>}
+      </span>
       <span className="phone-auto-row__meta">
         {t('table.dmsSent')}: {a.dms_sent_count} ·{' '}
         {a.last_triggered_at ? shortDate(a.last_triggered_at) : t('neverTriggered')}

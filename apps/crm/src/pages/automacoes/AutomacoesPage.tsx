@@ -91,6 +91,8 @@ import {
 } from '../../store';
 import AutomationFormDialog from './AutomationFormDialog';
 import { AutomationTargetCell } from './AutomationTargetCell';
+import { TriggerBadge } from './TriggerBadge';
+import { answersAnyReply } from './automationTrigger';
 import AutomacoesChecklist from './AutomacoesChecklist';
 import { ContactsTab } from './contacts/ContactsTab';
 import { contactsHref, useAutomacoesTab } from './contacts/useContactsFilters';
@@ -679,6 +681,9 @@ export default function AutomacoesPage() {
                           </TableCell>
                           <TableCell style={{ fontWeight: 600, paddingLeft: '0.5rem' }}>
                             {a.name}
+                            <div style={{ marginTop: 4 }}>
+                              <TriggerBadge kind={a.trigger_kind} />
+                            </div>
                           </TableCell>
                           <TableCell>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -711,7 +716,8 @@ export default function AutomacoesPage() {
                             />
                           </TableCell>
                           <TableCell>
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {answersAnyReply(a) && <span>{t('anyReply')}</span>}
                               {a.keywords.map((k) => (
                                 <Badge key={k} variant="outline" size="sm">
                                   {k}
@@ -881,6 +887,7 @@ export default function AutomacoesPage() {
                           style={{ marginTop: 6 }}
                           onClick={(e) => e.stopPropagation()}
                         >
+                          <TriggerBadge kind={a.trigger_kind} />
                           <AutomationTargetCell
                             automation={a}
                             canEdit={can('automacoes', 'editar') === true}
@@ -888,9 +895,18 @@ export default function AutomacoesPage() {
                           />
                         </div>
                         {(a.keywords.length > 0 ||
+                          answersAnyReply(a) ||
                           (a.dm_buttons ?? []).length > 0 ||
                           a.dm_media) && (
-                          <div className="flex flex-wrap gap-1" style={{ marginTop: 6 }}>
+                          <div
+                            className="flex flex-wrap items-center gap-1"
+                            style={{ marginTop: 6 }}
+                          >
+                            {answersAnyReply(a) && (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                {t('anyReply')}
+                              </span>
+                            )}
                             {a.keywords.map((k) => (
                               <Badge key={k} variant="outline" size="sm">
                                 {k}

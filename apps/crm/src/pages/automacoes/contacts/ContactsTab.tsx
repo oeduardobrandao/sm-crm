@@ -31,7 +31,8 @@ import {
 import { ContactsList } from './ContactsList';
 import { exportContactsCsv } from './contactsCsv';
 import { ContactsPhone } from '../phone/ContactsPhone';
-import { useContactsFilters } from './useContactsFilters';
+import { triggerMeta } from '../automationTrigger';
+import { CONTACT_ORIGINS, useContactsFilters } from './useContactsFilters';
 
 function ymdToDate(ymd: string | null): Date | undefined {
   if (!ymd) return undefined;
@@ -110,6 +111,7 @@ export function ContactsTab() {
     filters.automationId == null &&
     !filters.from &&
     !filters.to &&
+    !filters.origin &&
     !filters.search;
 
   // A stale ?pagina=N past the last page (filters shrank, contacts purged)
@@ -199,6 +201,26 @@ export function ContactsTab() {
                   {a.automation_deleted
                     ? t('contacts.removed', { name: a.automation_name })
                     : a.automation_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div style={{ width: 180 }}>
+          <Select
+            value={filters.origin ?? 'todas'}
+            onValueChange={(v) =>
+              setFilters({ origin: CONTACT_ORIGINS.find((origin) => origin === v) })
+            }
+          >
+            <SelectTrigger aria-label={t('contacts.filterOrigin')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">{t('contacts.allOrigins')}</SelectItem>
+              {CONTACT_ORIGINS.map((origin) => (
+                <SelectItem key={origin} value={origin}>
+                  {t(triggerMeta(origin).labelKey)}
                 </SelectItem>
               ))}
             </SelectContent>

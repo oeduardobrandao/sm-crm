@@ -1,6 +1,6 @@
 {
   "title": "Automations",
-  "tiebreakHint": "If more than one automation matches the same comment, the oldest one wins.",
+  "tiebreakHint": "If more than one automation matches the same comment or story reply, the oldest one wins.",
   "newAutomation": "New automation",
   "featureLabel": "Instagram automations",
   "filterByClient": "Filter by client",
@@ -8,6 +8,7 @@
   "table": {
     "automation": "Automation",
     "client": "Client",
+    "trigger": "Trigger",
     "target": "Target",
     "keywords": "Keywords",
     "dmsSent": "DMs sent",
@@ -22,6 +23,11 @@
   "clientRemoved": "Client removed",
   "viewPost": "View post",
   "allPosts": "All posts",
+  "trigger": {
+    "comment": "Comment",
+    "storyReply": "Story"
+  },
+  "anyReply": "Any reply",
   "pendingBadge": "Awaiting publication",
   "unlinkedTargetBadge": "Target not linked",
   "unlinkedTargetAction": "Pick a published post",
@@ -46,7 +52,7 @@
   "edit": "Edit",
   "delete": "Delete",
   "deleteTitle": "Delete \"{{name}}\"?",
-  "deleteDescription": "The automation stops replying to comments immediately and its send history is removed as well.",
+  "deleteDescription": "The automation stops replying immediately and its send history is removed as well.",
   "cancel": "Cancel",
   "sendStatus": {
     "sent": "Sent",
@@ -220,11 +226,13 @@
   "contacts": {
     "tabAutomations": "Automations",
     "tabContacts": "Contacts",
-    "intro": "People who commented a keyword from your automations.",
+    "intro": "People who triggered your automations with a comment or a story reply.",
     "filterClient": "Client",
     "allClients": "All clients",
     "filterAutomation": "Automation",
     "allAutomations": "All automations",
+    "filterOrigin": "Origin",
+    "allOrigins": "All origins",
     "removed": "{{name}} (removed)",
     "filterPeriod": "Last interaction",
     "reachedOnly": "Only who got the DM",
@@ -237,12 +245,13 @@
     "col": {
       "user": "User",
       "client": "Client",
+      "origin": "Origin",
       "reached": "Got DM",
       "interactions": "Interactions",
       "first": "First interaction",
       "last": "Last interaction",
       "automation": "Automation",
-      "comment": "Last comment"
+      "comment": "Last message"
     },
     "yes": "Yes",
     "no": "No",
@@ -250,7 +259,7 @@
     "showing": "Showing {{from}}-{{to}} of {{total}}",
     "prev": "Previous",
     "next": "Next",
-    "emptyNone": "When someone comments a keyword, they show up here.",
+    "emptyNone": "When someone triggers an automation, they show up here.",
     "emptyFiltered": "No contacts match these filters.",
     "emptyNoneReached": "Nobody got the DM yet.",
     "loadError": "Could not load the contacts.",

@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleDotDashed, MessageCircle, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { InstagramAutomationTrigger } from '../../store';
+import { triggerMeta } from './automationTrigger';
 
 /** The two triggers, in display order. The phone form renders them as check rows. */
 export const TRIGGER_OPTIONS: {
@@ -14,13 +15,13 @@ export const TRIGGER_OPTIONS: {
     value: 'comment',
     labelKey: 'form.trigger.comment',
     hintKey: 'form.trigger.commentHint',
-    Icon: MessageCircle,
+    Icon: triggerMeta('comment').Icon,
   },
   {
     value: 'story_reply',
     labelKey: 'form.trigger.storyReply',
     hintKey: 'form.trigger.storyReplyHint',
-    Icon: CircleDotDashed,
+    Icon: triggerMeta('story_reply').Icon,
   },
 ];
 

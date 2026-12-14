@@ -258,6 +258,65 @@ describe('AutomacoesPage on phones', () => {
     expect(within(row).getByText(/neverTriggered/)).toBeInTheDocument();
   });
 
+  describe('gatilho', () => {
+    const STORY = {
+      ...AUTOMATION,
+      id: 'auto-story',
+      name: 'Boas-vindas do story',
+      trigger_kind: 'story_reply',
+      story_media_ids: null,
+      keywords: [],
+      dm_buttons: [],
+    };
+
+    it('a linha mostra o gatilho com ícone, "Todos os stories" e "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION, STORY]);
+      renderPage();
+      const story = within(await rowMain('Boas-vindas do story'));
+      expect(story.getByText('trigger.storyReply').querySelector('svg')).not.toBeNull();
+      expect(story.getByText('ACME · form.storyTarget.all')).toBeInTheDocument();
+      expect(story.getByText('anyReply')).toBeInTheDocument();
+
+      const comment = within(await rowMain());
+      expect(comment.getByText('trigger.comment').querySelector('svg')).not.toBeNull();
+      expect(comment.queryByText('anyReply')).toBeNull();
+    });
+
+    it('o detalhe mostra o gatilho, o alvo e "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([STORY]);
+      renderPage();
+      fireEvent.click(await rowMain('Boas-vindas do story'));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Boas-vindas do story' }));
+      expect(sheet.getByText('table.trigger')).toBeInTheDocument();
+      expect(sheet.getByText('trigger.storyReply')).toBeInTheDocument();
+      expect(sheet.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(sheet.getByText('anyReply')).toBeInTheDocument();
+    });
+
+    it('story com alvo salvo nunca oferece re-mirar num post, nem no menu nem no detalhe', async () => {
+      mockGetAutomations.mockResolvedValue([
+        { ...STORY, workflow_post_id: 602, target_unlinked_at: '2026-12-14T10:00:00.000Z' },
+      ]);
+      renderPage();
+      fireEvent.click(await rowMain('Boas-vindas do story'));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Boas-vindas do story' }));
+      expect(sheet.getByText('form.storyTarget.specific')).toBeInTheDocument();
+      expect(sheet.queryByText('unlinkedTargetHint')).toBeNull();
+      expect(sheet.queryByRole('button', { name: 'unlinkedTargetAction' })).toBeNull();
+    });
+
+    it('o menu da linha de story também não oferece re-mirar', async () => {
+      mockGetAutomations.mockResolvedValue([
+        { ...STORY, workflow_post_id: 602, target_unlinked_at: '2026-12-14T10:00:00.000Z' },
+      ]);
+      renderPage();
+      fireEvent.contextMenu(await rowMain('Boas-vindas do story'));
+      const menu = await screen.findByRole('menu');
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.map((i) => i.textContent)).toEqual(['edit', 'delete']);
+    });
+  });
+
   it('the switch toggles ativo with the same mutation as desktop', async () => {
     renderPage();
     const toggle = await screen.findByRole('switch', { name: 'switchDeactivate' });

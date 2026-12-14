@@ -129,6 +129,52 @@ describe('ContactsTab on phones', () => {
     );
   });
 
+  it('mostra a origem de cada contato', async () => {
+    mockList.mockResolvedValue({
+      rows: [{ ...ROW, origins: ['comment', 'story_reply'] }],
+      total: 1,
+    });
+    renderTab();
+    await screen.findByRole('link', { name: '@ana' });
+    const list = within(screen.getByRole('list', { name: 'contacts.tabContacts' }));
+    expect(list.getByText('trigger.comment')).toBeInTheDocument();
+    expect(list.getByText('trigger.storyReply')).toBeInTheDocument();
+  });
+
+  it('filtra por origem no sheet', async () => {
+    renderTab();
+    await screen.findByRole('link', { name: '@ana' });
+    fireEvent.click(screen.getByRole('button', { name: 'phone.filters' }));
+    const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
+    fireEvent.click(within(sheet).getByRole('button', { name: /contacts\.filterOrigin/ }));
+    const picker = await screen.findByRole('dialog', { name: 'contacts.filterOrigin' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'trigger.storyReply' }));
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith(
+        expect.objectContaining({ origin: 'story_reply' }),
+        1,
+      ),
+    );
+  });
+
+  it('o chip de origem remove o filtro', async () => {
+    renderTab('/automacoes?aba=contatos&origem=story_reply');
+    await screen.findByRole('link', { name: '@ana' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'contacts.filterOrigin: trigger.storyReply' }),
+    );
+    await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
+  });
+
+  it('"Limpar" no sheet também tira a origem', async () => {
+    renderTab('/automacoes?aba=contatos&origem=story_reply');
+    await screen.findByRole('link', { name: '@ana' });
+    fireEvent.click(screen.getByRole('button', { name: /phone\.filters/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Limpar' }));
+    await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
+  });
+
   it('shows active filters as removable chips', async () => {
     renderTab('/automacoes?aba=contatos&cliente=14&todos=1');
     await screen.findByRole('link', { name: '@ana' });

@@ -66,6 +66,7 @@ import { ProductionCard, PublishedCard } from './TargetCards';
 import { TriggerKindPicker } from './TriggerKindPicker';
 import { dmMessageLimit, MAX_BUTTON_TITLE, MAX_DM_BUTTONS, validateDmButtons } from './dmButtons';
 import TourOverlay, { type TourOverlayProps } from './tour/TourOverlay';
+import { hasSpecificStoryTarget } from './automationTrigger';
 import { AutomationFormPhone } from './phone/AutomationFormPhone';
 import { useClienteAvatars } from '@/hooks/useClienteAvatars';
 
@@ -207,16 +208,6 @@ function seedTarget(editing: InstagramCommentAutomation): {
     };
   }
   return { targetMode: 'todos', targetSource: 'production', selectedPost: null };
-}
-
-/** Whether a saved story automation listens to less than every story of its client. The
- * tombstone counts: its scheduled story is gone, but it never meant every story. */
-function hasSpecificStoryTarget(editing: InstagramCommentAutomation): boolean {
-  return (
-    editing.story_media_ids != null ||
-    editing.workflow_post_id != null ||
-    editing.pending_post_deleted_at != null
-  );
 }
 
 export default function AutomationFormDialog({

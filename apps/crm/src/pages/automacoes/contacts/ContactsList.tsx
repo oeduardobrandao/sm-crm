@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { InstagramContact } from '@/store';
+import { contactOrigins, type InstagramContact } from '@/store';
+import { TriggerBadge } from '../TriggerBadge';
 import { instagramProfileUrl } from './profileUrl';
 
 function fmt(iso: string, lang: string) {
@@ -66,6 +67,14 @@ export function ContactsList({
     </Badge>
   );
 
+  const origins = (r: InstagramContact) => (
+    <div className="flex flex-wrap gap-1">
+      {contactOrigins(r).map((kind) => (
+        <TriggerBadge key={kind} kind={kind} />
+      ))}
+    </div>
+  );
+
   if (!isDesktop) {
     return (
       <div style={{ display: 'grid', gap: '0.75rem' }}>
@@ -80,6 +89,7 @@ export function ContactsList({
               {reached(r)}
             </div>
             <div style={{ color: 'var(--text-muted)', marginTop: 6, display: 'grid', gap: 2 }}>
+              {origins(r)}
               {showClient && <span>{clientesById.get(r.client_id) ?? ''}</span>}
               <span>
                 {automation(r)} · {t('contacts.col.interactions')}: {r.interactions_count}
@@ -102,6 +112,7 @@ export function ContactsList({
           <TableRow>
             <TableHead>{t('contacts.col.user')}</TableHead>
             {showClient && <TableHead>{t('contacts.col.client')}</TableHead>}
+            <TableHead>{t('contacts.col.origin')}</TableHead>
             <TableHead>{t('contacts.col.reached')}</TableHead>
             <TableHead>{t('contacts.col.interactions')}</TableHead>
             <TableHead>{t('contacts.col.first')}</TableHead>
@@ -117,6 +128,7 @@ export function ContactsList({
                 <UserCell username={r.commenter_username} />
               </TableCell>
               {showClient && <TableCell>{clientesById.get(r.client_id) ?? ''}</TableCell>}
+              <TableCell>{origins(r)}</TableCell>
               <TableCell>{reached(r)}</TableCell>
               <TableCell>{r.interactions_count}</TableCell>
               <TableCell style={{ whiteSpace: 'nowrap' }}>
