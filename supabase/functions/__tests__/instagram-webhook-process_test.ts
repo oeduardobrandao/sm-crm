@@ -63,6 +63,7 @@ function routedFetch(handlers: {
   publicReply?: RouteHandler;
   fetchComment?: RouteHandler;
   fetchReplies?: RouteHandler;
+  username?: RouteHandler;
 }) {
   const calls: Array<{ method: string; url: string; body?: string }> = [];
   const fetchFn = (async (input: unknown, init?: RequestInit) => {
@@ -74,6 +75,7 @@ function routedFetch(handlers: {
     if (method === "POST" && url.includes("/messages")) handler = handlers.privateReply;
     else if (method === "GET" && url.includes("/replies?")) handler = handlers.fetchReplies;
     else if (method === "POST" && url.includes("/replies")) handler = handlers.publicReply;
+    else if (method === "GET" && url.endsWith("?fields=username")) handler = handlers.username;
     else if (method === "GET") handler = handlers.fetchComment;
 
     if (!handler) throw new Error(`fetch não mapeado no teste: ${method} ${url}`);
@@ -2090,7 +2092,10 @@ Deno.test("story: 'todos os stories' sem keywords + foto sem texto -> claim e DM
   db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
   queueStorySend(db);
 
-  const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+  const { fetchFn, calls } = routedFetch({
+    username: () => ({ body: { username: "fulana", id: STORY_SENDER } }),
+    privateReply: () => ({ body: { message_id: "m1" } }),
+  });
   await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken: okDecrypt }))(
     db as never,
     [storyRow({ text: null })],
@@ -2104,15 +2109,17 @@ Deno.test("story: 'todos os stories' sem keywords + foto sem texto -> claim e DM
     p_conta_id: CONTA_ID,
     p_story_media_id: STORY_ID,
     p_sender_id: STORY_SENDER,
-    p_sender_username: null,
+    p_sender_username: "fulana",
     p_text: null,
     p_message_at: STORY_AT,
   });
   assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
 
-  assertEquals(calls.length, 1, "só a DM: nem GET de comentário nem resposta pública");
-  assert(calls[0].url.endsWith(`/${PRO_ID}/messages`), calls[0].url);
-  assertEquals(JSON.parse(calls[0].body!), { recipient: { id: STORY_SENDER }, message: { text: "msg" } });
+  assertEquals(calls.length, 2, "só o username e a DM: nem GET de comentário nem resposta pública");
+  assertEquals(calls[0].method, "GET");
+  assert(calls[0].url.endsWith(`/${STORY_SENDER}?fields=username`), calls[0].url);
+  assert(calls[1].url.endsWith(`/${PRO_ID}/messages`), calls[1].url);
+  assertEquals(JSON.parse(calls[1].body!), { recipient: { id: STORY_SENDER }, message: { text: "msg" } });
 
   assertEquals(rpcCallsFor(db, "mark_automation_dm_sent")[0].payload, { p_send_id: SEND_ID, p_dm_kind: "text" });
   assertEquals(sendUpdatePayloads(db), [{ status: "sent" }]);
@@ -2318,7 +2325,7 @@ Deno.test("story: três respostas seguidas da mesma pessoa (claimed, cooldown, c
   );
 
   assertEquals(storyClaims(db).map((c) => (c.payload as Record<string, unknown>).p_message_mid), ["mid-a", "mid-b", "mid-c"]);
-  assertEquals(calls.length, 1);
+  assertEquals(calls.filter((c) => c.method === "POST").length, 1);
   assertEquals(eventStamps(db).length, 3);
 });
 
@@ -2379,6 +2386,94 @@ Deno.test("linha sem kind e sem comment_id (SELECT antigo do sweep) não é cari
   assertEquals(eventStamps(db).length, 0);
   assertEquals(eventDeletes(db).length, 0);
   assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+});
+
+Deno.test("story: username é melhor esforço: erro da Graph, timeout e decrypt falho seguem com null e uma DM", async () => {
+  const failures: Array<[string, RouteHandler, boolean]> = [
+    ["sem consentimento", () => ({
+      status: 400,
+      ok: false,
+      body: { error: { message: `User consent is required to access user profile ${STORY_SENDER}`, code: 230 } },
+    }), false],
+    ["token recusado", () => ({
+      status: 400,
+      ok: false,
+      body: { error: { message: "Error validating access token", code: 190 } },
+    }), false],
+    ["timeout", () => ({ timeout: true }), false],
+    ["sem o campo", () => ({ body: { id: STORY_SENDER } }), false],
+    ["decrypt", () => ({ body: { username: "nunca" } }), true],
+  ];
+  for (const [label, username, decryptFails] of failures) {
+    const db = createSupabaseQueryMock();
+    queueStoryMatch(db, [storyAutomation()]);
+    db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
+    queueStorySend(db);
+    const { fetchFn, calls } = routedFetch({ username, privateReply: () => ({ body: { message_id: "m1" } }) });
+    // Só a primeira abertura do token (a do username) falha; a do envio funciona.
+    let opened = 0;
+    const decryptToken = (t: string) =>
+      opened++ === 0 && decryptFails ? Promise.reject(new Error(`não abriu ${t}`)) : okDecrypt(t);
+
+    const logged: string[] = [];
+    const original = { log: console.log, error: console.error, warn: console.warn };
+    const capture = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+    Object.assign(console, { log: capture, error: capture, warn: capture });
+    try {
+      await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken }))(db as never, [storyRow()]);
+    } finally {
+      Object.assign(console, original);
+    }
+
+    const claims = storyClaims(db);
+    assertEquals(claims.length, 1, label);
+    assertEquals((claims[0].payload as Record<string, unknown>).p_sender_username, null, label);
+    assertEquals(calls.filter((c) => c.method === "POST").length, 1, label);
+    assertEquals(sendUpdatePayloads(db), [{ status: "sent" }], label);
+    assertEquals(eventStamps(db).length, 1, label);
+    assertEquals(callsFor(db, "instagram_accounts", "update").length, 0, `${label}: conta não vira expired`);
+    assertEquals(callsFor(db, "notifications", "select").length, 0, `${label}: sem notificação`);
+    const output = logged.join("\n");
+    assertEquals(logged.length, label === "sem o campo" ? 0 : 1, `${label}: ${output}`);
+    for (const secret of [STORY_SENDER, ENCRYPTED_TOKEN]) assert(!output.includes(secret), `${label}: ${output}`);
+  }
+});
+
+Deno.test("story: username não é buscado quando nada casa nem em conflito entre workspaces", async () => {
+  const cases: Array<[string, unknown[], unknown[]]> = [
+    ["nada casa", [storyAutomation({ keywords: ["promo"] })], [accountRow()]],
+    [
+      "conflito",
+      [storyAutomation(), storyAutomation({ id: "auto-2", conta_id: "conta-2", client_id: 502 })],
+      [accountRow(), accountRow({ id: "acct-row-2", client_id: 502 })],
+    ],
+  ];
+  for (const [label, automations, accounts] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryMatch(db, automations, accounts);
+    let opened = 0;
+    const { fetchFn, calls } = routedFetch({});
+    const decryptToken = (t: string) => (opened++, okDecrypt(t));
+    await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken }))(db as never, [storyRow()]);
+    assertEquals([opened, calls.length, storyClaims(db).length], [0, 0, 0], label);
+    assertEquals(eventStamps(db).length, 1, label);
+  }
+});
+
+Deno.test("story: username sai com o token da conta da automação vencedora", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(
+    db,
+    [storyAutomation({ client_id: 502 })],
+    [accountRow(), accountRow({ id: "acct-row-2", client_id: 502, encrypted_access_token: "enc-2" })],
+  );
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "cooldown" }], error: null });
+  const { fetchFn } = routedFetch({ username: () => ({ body: { username: "fulana" } }) });
+  const opened: string[] = [];
+  const decryptToken = (t: string) => (opened.push(t), okDecrypt(t));
+  await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken }))(db as never, [storyRow()]);
+  assertEquals(opened, ["enc-2"]);
+  assertEquals((storyClaims(db)[0].payload as Record<string, unknown>).p_sender_username, "fulana");
 });
 
 // ── executeSend de story ─────────────────────────────────────────────────

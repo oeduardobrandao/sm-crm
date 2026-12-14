@@ -7,6 +7,9 @@ import type { PrivateReplyMessage } from "./instagram-dm-payload.ts";
 export interface IgMessagingDeps {
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  // A mensagem de erro da Graph pode citar o id do objeto consultado: quem consulta
+  // o perfil de uma pessoa cala o log daqui e loga só o tipo do erro.
+  quietErrors?: boolean;
 }
 
 export type IgErrorKind = "transient" | "token_expired" | "already_replied" | "permanent" | "timeout";
@@ -74,7 +77,7 @@ export async function igRequest(
   }
   const data = await res.json().catch(() => ({}));
   if (data.error) {
-    console.error("[instagram-messaging] graph error:", JSON.stringify(data.error));
+    if (!deps.quietErrors) console.error("[instagram-messaging] graph error:", JSON.stringify(data.error));
     throw new IgApiError(String(data.error.message ?? "graph error"), {
       graphCode: typeof data.error.code === "number" ? data.error.code : undefined,
       graphSubcode: typeof data.error.error_subcode === "number" ? data.error.error_subcode : undefined,
@@ -106,6 +109,25 @@ export async function sendDirectMessage(
     recipient: { id: args.recipientId },
     message: args.message,
   });
+}
+
+// Curto de propósito: a DM espera esta chamada.
+const USERNAME_TIMEOUT_MS = 3_000;
+
+// Username de quem mandou DM para a conta. Só `username`: nada de nome, foto ou
+// seguidores. Lança em qualquer erro (inclusive "User consent is required", de quem
+// nunca escreveu para a conta); quem chama decide seguir sem ele.
+export async function fetchMessagingUsername(
+  deps: IgMessagingDeps,
+  args: { igsid: string; token: string },
+): Promise<string | null> {
+  const data = await igRequest(
+    { ...deps, timeoutMs: deps.timeoutMs ?? USERNAME_TIMEOUT_MS, quietErrors: true },
+    "GET",
+    `/${encodeURIComponent(args.igsid)}?fields=username`,
+    args.token,
+  );
+  return typeof data.username === "string" && data.username ? data.username : null;
 }
 
 export async function replyToComment(

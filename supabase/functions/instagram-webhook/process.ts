@@ -20,6 +20,7 @@ import type { AutomationCandidate, StoryAutomationTarget } from "../_shared/inst
 import {
   classifyIgError,
   fetchComment,
+  fetchMessagingUsername,
   fetchReplies,
   IgApiError,
   replyToComment,
@@ -452,6 +453,22 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
   await stampProcessed(svc, row.id, nowDate);
 }
 
+// Username de quem respondeu, para a lista de contatos. Melhor esforço: qualquer
+// falha vira null e a DM sai do mesmo jeito. O log leva só o tipo do erro.
+async function fetchReplierUsername(
+  ctx: RowCtx,
+  args: { rowId: string; senderId: string; encryptedToken: string },
+): Promise<string | null> {
+  try {
+    const token = await ctx.decryptTokenFn(args.encryptedToken);
+    return await fetchMessagingUsername(ctx.msgDeps, { igsid: args.senderId, token });
+  } catch (err) {
+    const reason = err instanceof IgApiError ? `${err.kind}, code ${err.graphCode ?? "?"}` : "erro interno";
+    console.warn(`[instagram-webhook] username indisponível no evento ${args.rowId}: ${reason}`);
+    return null;
+  }
+}
+
 // Irmã de `processRow` para resposta a story. Toda linha termina carimbada ou
 // apagada, salvo falha inesperada (que sobe e deixa a linha para o sweep). O log
 // só leva o id da linha: nunca o texto nem quem respondeu.
@@ -508,14 +525,21 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
     return;
   }
 
-  // 4. Claim atômico. O webhook não traz o username de quem respondeu.
+  // 4. Claim atômico. O webhook não traz o username de quem respondeu: busca antes,
+  // porque o contato é gravado junto com o claim.
+  const account = candidates.find((c) => c.client_id === winner.client_id)!;
+  const username = await fetchReplierUsername(ctx, {
+    rowId: row.id,
+    senderId: event.senderId,
+    encryptedToken: account.encrypted_access_token,
+  });
   const { data: claimRows, error: claimErr } = await svc.rpc("claim_story_automation_send", {
     p_message_mid: event.messageMid,
     p_automation_id: winner.id,
     p_conta_id: winner.conta_id,
     p_story_media_id: event.storyId,
     p_sender_id: event.senderId,
-    p_sender_username: null,
+    p_sender_username: username,
     p_text: event.text ?? null,
     p_message_at: messageAt,
   });
@@ -534,7 +558,6 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
     hourlyCap: ctx.hourlyCap,
   });
   if (!deferred) {
-    const account = candidates.find((c) => c.client_id === winner.client_id)!;
     await executeSend({ svc, fetchFn: ctx.fetchFn, decryptToken: ctx.decryptTokenFn, now: ctx.now }, {
       send_id: claim.send_id,
       comment_id: null,

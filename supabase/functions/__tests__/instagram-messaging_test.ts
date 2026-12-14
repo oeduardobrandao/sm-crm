@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "./assert.ts";
 import {
-  AUTOMATION_WEBHOOK_FIELDS, classifyIgError, fetchSubscribedFields, IgApiError, replyToComment,
+  AUTOMATION_WEBHOOK_FIELDS, classifyIgError, fetchMessagingUsername, fetchSubscribedFields, IgApiError, replyToComment,
   sendDirectMessage, sendPrivateReply, subscribeToAutomationFields,
 } from "../_shared/instagram-messaging.ts";
 
@@ -123,4 +123,46 @@ Deno.test("sendDirectMessage: erro do Graph vira IgApiError classificado", async
   } catch (e) { err = e; }
   assert(err instanceof IgApiError);
   assertEquals(classifyIgError(err), "token_expired");
+});
+
+Deno.test("fetchMessagingUsername: GET só de fields=username, com Bearer e id codificado", async () => {
+  const fetchFn = fakeFetch(200, { username: "fulana", id: "igsid-1" });
+  assertEquals(await fetchMessagingUsername({ fetchFn }, { igsid: "igsid/1?x", token: "tk" }), "fulana");
+  const url = new URL(fakeFetch.last.url);
+  assert(url.pathname.endsWith("/igsid%2F1%3Fx"), url.pathname);
+  assertEquals(url.search, "?fields=username");
+  assertEquals(fakeFetch.last.init.method, "GET");
+  assertEquals(fakeFetch.last.init.headers["Authorization"], "Bearer tk");
+});
+
+Deno.test("fetchMessagingUsername: campo ausente, vazio ou não-string -> null", async () => {
+  for (const body of [{ id: "igsid-1" }, { username: "" }, { username: 7 }, { username: null }]) {
+    assertEquals(await fetchMessagingUsername({ fetchFn: fakeFetch(200, body) }, { igsid: "i", token: "tk" }), null);
+  }
+});
+
+Deno.test("fetchMessagingUsername: prazo de 3 s; erro da Graph lança sem logar a mensagem (traz o id da pessoa)", async () => {
+  const timeouts: number[] = [];
+  const logged: string[] = [];
+  const originalTimeout = AbortSignal.timeout;
+  const originalError = console.error;
+  AbortSignal.timeout = (ms: number) => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  };
+  console.error = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+  let caught: unknown;
+  try {
+    await fetchMessagingUsername(
+      { fetchFn: fakeFetch(400, { error: { message: "Object with ID 'igsid-1' does not exist", code: 100 } }) },
+      { igsid: "igsid-1", token: "tk" },
+    ).catch((e) => caught = e);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+    console.error = originalError;
+  }
+  assert(caught instanceof IgApiError);
+  assertEquals(caught.graphCode, 100);
+  assertEquals(timeouts, [3000]);
+  assertEquals(logged, []);
 });
