@@ -1,6 +1,6 @@
 # Automação de resposta a story → DM no Instagram
 
-Data: 2026-12-14 · Status: rascunho para aprovação do dono
+Data: 2026-12-14 · Status: aprovado pelo dono
 
 Base: `2026-08-14-instagram-comment-dm-automation-design.md` (núcleo comentário → DM)
 e as extensões posteriores (botões, cartão de mídia, variações de resposta pública,
@@ -286,7 +286,7 @@ story pela RPC estendida e encerramento de story fora da janela.
 
 ## UI (CRM)
 
-Mockups em artifact acompanham o plano (regra da casa para planos de UI).
+Mockups: https://claude.ai/artifact/KmZkaTZj9zcQ2ibns61eKk
 
 - **Formulário** (`AutomationFormDialog` e `AutomationFormPhone`): primeiro passo
   "Quando alguém…": **Comentar num post** | **Responder a um story**. Com story:
@@ -307,12 +307,11 @@ Mockups em artifact acompanham o plano (regra da casa para planos de UI).
 - **Drawer do post** (`PostAutomationSection`): em post `tipo = 'stories'` que
   vai para o Instagram, a seção aparece e cria automação de resposta a story já
   mirada nele (hoje a seção se esconde em stories, linha 72).
-- **Checklist** (`AutomacoesChecklist`): passo novo "Permitir acesso às
-  mensagens no Instagram", com o caminho no app, mostrado quando o workspace
-  tem automação de story. O mesmo passo avisa: se a conta ainda estiver ligada
-  a outra ferramenta de automação (ManyChat e similares) com regra de story, a
-  pessoa recebe duas DMs. Em comentário a Meta impede a segunda private reply;
-  em story, não. *Decisão do redator*: aviso, sem detecção.
+- **Aviso de acesso às mensagens**: fica no formulário, sempre visível com o
+  gatilho de story, com o caminho no app do Instagram e o alerta sobre outra
+  ferramenta de automação (em story a Meta não impede a segunda DM). Não vai no
+  `AutomacoesChecklist`: ele some quando os 3 passos terminam, então quem já usa
+  automações nunca veria. *Decisão do redator, revista no plano.*
 - **Contatos**: coluna/filtro "Origem" (comentário, story).
 - Textos novos em pt e en; sem travessão em texto de interface.
 - Tour existente não muda.
@@ -334,8 +333,7 @@ Mockups em artifact acompanham o plano (regra da casa para planos de UI).
   assinatura com os dois campos, cron (re-assinatura, retry, janela).
 - SQL (`supabase/tests/entitlements/`): CHECKs novos, `trigger_kind` imutável,
   claim de story (cooldown, duplicata), vínculo de story agendado ao publicar.
-- Vitest: formulário (desktop e phone), lista, drawer do post, checklist,
-  contatos.
+- Vitest: formulário (desktop e phone), lista, drawer do post, contatos.
 - Todos os testes atuais de comentário passam sem alteração.
 - Staging: o spike no início (acima) e, antes do merge, o fluxo inteiro de novo
   com conta que segue e conta que não segue.
@@ -349,9 +347,13 @@ Mockups em artifact acompanham o plano (regra da casa para planos de UI).
    `kind`; por isso a migration vem antes.
 4. Merge (frontend).
 
-Rollback: frontend, depois as functions; a migration pode ficar (a function
-antiga lê só `changes[]` e descarta tudo de `messaging[]`; a assinatura de
-`messages` pode ficar).
+Rollback: primeiro pause as automações de story (`update
+instagram_comment_automations set ativo = false where trigger_kind =
+'story_reply'`), depois o frontend, depois as functions; a migration pode ficar.
+A pausa é obrigatória: a function antiga não conhece `trigger_kind` e trataria
+"todos os stories" com palavras-chave como "todos os posts" (os dois têm alvo
+nulo), mandando DM a quem comenta. A assinatura de `messages` pode ficar: o
+parser antigo descarta tudo de `messaging[]`.
 
 ## O que fica para quem constrói
 
