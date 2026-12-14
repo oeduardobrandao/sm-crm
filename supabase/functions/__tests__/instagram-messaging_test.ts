@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "./assert.ts";
 import {
-  classifyIgError, fetchSubscribedFields, IgApiError, replyToComment, sendPrivateReply,
+  AUTOMATION_WEBHOOK_FIELDS, classifyIgError, fetchSubscribedFields, IgApiError, replyToComment,
+  sendDirectMessage, sendPrivateReply, subscribeToAutomationFields,
 } from "../_shared/instagram-messaging.ts";
 
 function fakeFetch(status: number, body: unknown): typeof fetch {
@@ -87,4 +88,39 @@ Deno.test("classifyIgError respeita err.kind mesmo com overlap 190 + already_rep
   const e = new IgApiError("The comment has already received a private reply", { graphCode: 190 });
   assertEquals(e.kind, "already_replied");
   assertEquals(classifyIgError(e), e.kind);
+});
+
+Deno.test("subscribeToAutomationFields: POST subscribed_apps com comments,messages e Bearer", async () => {
+  const fetchFn = fakeFetch(200, { success: true });
+  await subscribeToAutomationFields({ fetchFn }, "tk");
+  assertEquals(AUTOMATION_WEBHOOK_FIELDS, ["comments", "messages"]);
+  assert(fakeFetch.last.url.endsWith("/me/subscribed_apps?subscribed_fields=comments,messages"));
+  assertEquals(fakeFetch.last.init.method, "POST");
+  assertEquals(fakeFetch.last.init.headers["Authorization"], "Bearer tk");
+});
+
+Deno.test("sendDirectMessage: recipient.id (IGSID) e nunca comment_id", async () => {
+  const fetchFn = fakeFetch(200, { message_id: "m3" });
+  await sendDirectMessage(
+    { fetchFn },
+    { igUserId: "17840001", token: "tk", recipientId: "igsid-1", message: { text: "oi" } },
+  );
+  assert(fakeFetch.last.url.endsWith("/17840001/messages"));
+  assertEquals(fakeFetch.last.init.headers["Authorization"], "Bearer tk");
+  const body = JSON.parse(fakeFetch.last.init.body);
+  assertEquals(body, { recipient: { id: "igsid-1" }, message: { text: "oi" } });
+  assert(!("comment_id" in body.recipient));
+});
+
+Deno.test("sendDirectMessage: erro do Graph vira IgApiError classificado", async () => {
+  const fetchFn = fakeFetch(400, { error: { message: "x", code: 190 } });
+  let err: unknown;
+  try {
+    await sendDirectMessage(
+      { fetchFn },
+      { igUserId: "1", token: "tk", recipientId: "r", message: { text: "oi" } },
+    );
+  } catch (e) { err = e; }
+  assert(err instanceof IgApiError);
+  assertEquals(classifyIgError(err), "token_expired");
 });

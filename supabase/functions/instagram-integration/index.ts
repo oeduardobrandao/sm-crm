@@ -14,7 +14,7 @@ import { workspaceLang } from "../_shared/i18n/workspace-lang.ts";
 import { appBaseUrl } from "../_shared/app-url.ts";
 import { buildScopeParam, IG_BASE_SCOPES } from "../_shared/instagram-scopes.ts";
 import { resolveGrantedPermissions } from "../_shared/instagram-permissions.ts";
-import { subscribeToComments, fetchSubscribedFields } from "../_shared/instagram-messaging.ts";
+import { subscribeToAutomationFields, fetchSubscribedFields } from "../_shared/instagram-messaging.ts";
 import { makeBoundedFetch } from "../_shared/bounded-fetch.ts";
 import { handlePublishedMedia } from "./published-media.ts";
 import { disconnectAccount } from "./disconnect.ts";
@@ -448,7 +448,7 @@ Deno.serve(async (req) => {
         // canAutomate fica false e a UI oferece reconectar (Task 6/spec "Escopos").
         if (hasCommentsScope) {
             try {
-                await subscribeToComments({}, longLivedToken!);
+                await subscribeToAutomationFields({}, longLivedToken!);
                 const subscribedFields = await fetchSubscribedFields({}, longLivedToken!);
                 if (subscribedFields.includes('comments')) {
                     const { error: subErr } = await serviceClient

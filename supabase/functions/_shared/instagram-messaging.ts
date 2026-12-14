@@ -97,6 +97,17 @@ export async function sendPrivateReply(
   });
 }
 
+// DM por IGSID (resposta a story): mesmo endpoint do private reply, destinatário por id.
+export async function sendDirectMessage(
+  deps: IgMessagingDeps,
+  args: { igUserId: string; token: string; recipientId: string; message: PrivateReplyMessage },
+): Promise<void> {
+  await igRequest(deps, "POST", `/${args.igUserId}/messages`, args.token, {
+    recipient: { id: args.recipientId },
+    message: args.message,
+  });
+}
+
 export async function replyToComment(
   deps: IgMessagingDeps,
   args: { commentId: string; token: string; text: string },
@@ -133,8 +144,13 @@ export async function fetchReplies(
   return Array.isArray(data.data) ? data.data : [];
 }
 
-export async function subscribeToComments(deps: IgMessagingDeps, token: string): Promise<void> {
-  await igRequest(deps, "POST", `/me/subscribed_apps?subscribed_fields=comments`, token);
+// Campos de webhook que a automação precisa: comentários e DMs (resposta a story).
+export const AUTOMATION_WEBHOOK_FIELDS = ["comments", "messages"] as const;
+
+export async function subscribeToAutomationFields(deps: IgMessagingDeps, token: string): Promise<void> {
+  await igRequest(
+    deps, "POST", `/me/subscribed_apps?subscribed_fields=${AUTOMATION_WEBHOOK_FIELDS.join(",")}`, token,
+  );
 }
 
 export async function fetchSubscribedFields(deps: IgMessagingDeps, token: string): Promise<string[]> {

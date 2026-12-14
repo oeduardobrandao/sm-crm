@@ -54,3 +54,34 @@ export function pickWinner<T extends AutomationCandidate>(matched: T[]): T | nul
   );
   return sorted[0];
 }
+
+/** Resposta a story: sem keywords casa qualquer resposta (inclusive sem texto); com keywords exige texto. */
+export function matchesStoryKeywords(text: string | undefined, keywords: string[]): boolean {
+  if (keywords.length === 0) return true;
+  return text !== undefined && matchesKeywords(text, keywords);
+}
+
+export interface StoryAutomationTarget {
+  story_media_ids: string[] | null;
+  workflow_post_id: number | null;
+}
+
+/**
+ * story_media_ids preenchido casa só esses stories; sem lista casa todos os
+ * stories, exceto pendente (workflow_post_id set), que nunca casa.
+ */
+export function storyTargetMatches(a: StoryAutomationTarget, storyId: string): boolean {
+  if (a.story_media_ids !== null) return a.story_media_ids.includes(storyId);
+  return a.workflow_post_id === null;
+}
+
+/** Específico (story_media_ids) > todos, depois created_at ASC, id ASC (como pickWinner). */
+export function pickStoryWinner<T extends AutomationCandidate & StoryAutomationTarget>(matched: T[]): T | null {
+  if (matched.length === 0) return null;
+  const sorted = [...matched].sort((a, b) =>
+    ((a.story_media_ids ? 0 : 1) - (b.story_media_ids ? 0 : 1)) ||
+    a.created_at.localeCompare(b.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+  return sorted[0];
+}
