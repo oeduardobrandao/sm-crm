@@ -26,7 +26,10 @@ ALTER TABLE instagram_comment_automations
       ig_media_id IS NULL
       AND public_reply IS NULL
       AND public_replies = '[]'::jsonb
-      AND (story_media_ids IS NULL OR cardinality(story_media_ids) > 0)
+      AND (story_media_ids IS NULL OR (
+        cardinality(story_media_ids) > 0
+        AND array_position(story_media_ids, NULL) IS NULL
+      ))
     )
   ),
   ADD CONSTRAINT ica_comment_shape_chk CHECK (
@@ -57,9 +60,10 @@ COMMENT ON TABLE instagram_comment_automations IS
   'Automações de DM do Instagram. O nome é histórico: guarda os dois gatilhos (trigger_kind = comment | story_reply). Não renomear: preserva RLS, grants, FKs e consumidores.';
 
 -- ---------------------------------------------------------------------------
--- instagram_accounts: mesma semântica de comments_subscribed_at, gravada só pelo
--- callback OAuth e pelo cron. A tabela usa grants de tabela inteira (sem allowlist
--- por coluna, sem trigger de guarda), como comments_subscribed_at: nada a mais.
+-- instagram_accounts: mesma semântica de comments_subscribed_at. Só o callback OAuth
+-- e o cron a gravam, mas isso é convenção do código, não garantia do banco: a tabela
+-- usa grants de tabela inteira (sem allowlist por coluna, sem trigger de guarda),
+-- igual a comments_subscribed_at.
 -- ---------------------------------------------------------------------------
 ALTER TABLE instagram_accounts ADD COLUMN IF NOT EXISTS messages_subscribed_at timestamptz;
 
