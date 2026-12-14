@@ -977,10 +977,14 @@ async function runCron(db: Db, overrides: Partial<InstagramAutomationCronDeps> =
   return await readJson(response);
 }
 
-// Fases 4 e 7 (esta alimenta também a 7b) leem a mesma tabela, nessa ordem.
-function queueAutomations(db: Db, active: unknown[]) {
+// Fases 4, 7 e 7b (só as de story) leem a mesma tabela, nessa ordem.
+function queueAutomations(db: Db, active: Array<{ trigger_kind: string }>) {
   db.queue("instagram_comment_automations", "select", { data: [], error: null });
   db.queue("instagram_comment_automations", "select", { data: active, error: null });
+  db.queue("instagram_comment_automations", "select", {
+    data: active.filter((a) => a.trigger_kind === "story_reply"),
+    error: null,
+  });
   db.queueRpc("claim_retryable_automation_sends", { data: [], error: null });
 }
 
@@ -1294,6 +1298,53 @@ Deno.test("instagram-automation-cron: 7b roda mesmo com a busca de contas da fas
 
   assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
   assertEquals(callsFor(db, "instagram_accounts", "update").length, 1);
+});
+
+Deno.test("instagram-automation-cron: 7b busca as próprias automações de story e roda mesmo com a lista da fase 7 falhando ou cortada", async () => {
+  for (
+    const [phase7, failed] of [
+      [{ data: null, error: { message: "db indisponível" } }, 1],
+      [{ data: [COMMENT_AUTOMATION_REF], error: null }, 0], // cortada no teto de linhas, sem a de story
+    ] as Array<[{ data: unknown; error: unknown }, number]>
+  ) {
+    const db = createSupabaseQueryMock();
+    db.queue("instagram_comment_automations", "select", { data: [], error: null }); // fase 4
+    db.queue("instagram_comment_automations", "select", phase7);
+    db.queue("instagram_comment_automations", "select", {
+      data: [STORY_AUTOMATION_REF, STORY_AUTOMATION_REF], // duas automações do mesmo cliente
+      error: null,
+    });
+    db.queueRpc("claim_retryable_automation_sends", { data: [], error: null });
+    if (!failed) db.queue("instagram_accounts", "select", { data: [], error: null }); // fase 7
+    db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null }); // fase 7b
+    const { fetchFn } = subscriptionsGraph();
+
+    assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed });
+
+    const own = callsFor(db, "instagram_comment_automations", "select")[2];
+    assert(hasModifier(own, "eq", ["trigger_kind", "story_reply"]));
+    assert(hasModifier(own, "eq", ["ativo", true]));
+    const eligible = callsFor(db, "instagram_accounts", "select").at(-1)!;
+    assert(hasModifier(eligible, "in", ["client_id", [CLIENT_ID]]));
+    assertEquals(callsFor(db, "instagram_accounts", "update").map((u: QueryCall) => u.payload), [
+      { messages_subscribed_at: FIXED_NOW.toISOString() },
+    ]);
+  }
+});
+
+Deno.test("instagram-automation-cron: 7b, busca das automações de story com erro conta uma falha e não toca em conta", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_comment_automations", "select", { data: [], error: null }); // fase 4
+  db.queue("instagram_comment_automations", "select", { data: [STORY_AUTOMATION_REF], error: null }); // fase 7
+  db.queue("instagram_comment_automations", "select", { data: null, error: { message: "db indisponível" } });
+  db.queueRpc("claim_retryable_automation_sends", { data: [], error: null });
+
+  assertEquals(await runCron(db), { ok: true, failed: 1 });
+
+  assertEquals(callsFor(db, "instagram_accounts", "select").length, 1, "só a fase 7");
+  const [report] = callsFor(db, "cron_failures", "insert");
+  assert(String((report.payload as Record<string, unknown>).error_message).includes("story subscription"));
+  assertEquals(callsFor(db, "instagram_webhook_events", "delete").length, 1, "o purge roda depois");
 });
 
 Deno.test("instagram-automation-cron: 7b tenta no máximo 10 contas por tick e gira: quem nunca confirma não trava as demais", async () => {

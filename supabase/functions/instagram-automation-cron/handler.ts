@@ -163,7 +163,10 @@ export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<
 
 /**
  * Fase 7b: assina `messages` nas contas já conectadas dos clientes com automação de
- * story ativa. Devolve os carimbos que o banco recusou; lança se a busca das contas falhar.
+ * story ativa. Devolve os carimbos que o banco recusou; lança se uma das buscas falhar.
+ * Tem a própria busca de automações: reusar a da fase 7 pularia esta fase em silêncio
+ * quando ela falha, e o teto de linhas do PostgREST sobre TODAS as ativas poderia deixar
+ * clientes de story de fora.
  * Falha de token ou da Graph numa conta só vai para o log: ela é tentada de novo a cada
  * tick, e como falha do cron viraria um e-mail de alerta a cada 5 minutos, sem fim.
  *
@@ -174,9 +177,15 @@ export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<
  */
 async function upgradeStorySubscriptions(
   svc: SupabaseClient,
-  storyClientIds: number[],
   deps: { msgDeps: IgMessagingDeps; decryptToken: (t: string) => Promise<string>; now: Date },
 ): Promise<CronErrorEntry[]> {
+  const { data: automationRows, error: autoErr } = await svc
+    .from("instagram_comment_automations")
+    .select("client_id")
+    .eq("trigger_kind", "story_reply")
+    .eq("ativo", true);
+  if (autoErr) throw new Error(errMessage(autoErr));
+  const storyClientIds = [...new Set(((automationRows ?? []) as Array<{ client_id: number }>).map((a) => a.client_id))];
   if (storyClientIds.length === 0) return [];
 
   // Mesma aptidão do envio (selectEligibleAccounts em instagram-webhook/process.ts):
@@ -299,7 +308,9 @@ export function createInstagramAutomationCronHandler(deps: InstagramAutomationCr
     // Do mais antigo para o mais novo: sem ordem, quais linhas entram no LIMIT
     // seria imprevisível quando algumas falham sempre.
     // `mayHaveUnprocessedEvents` serve ao purge (fase 8): sweep vazio prova que não há
-    // linha antiga sem carimbo; com erro, não dá para saber.
+    // linha antiga sem carimbo; com erro, não dá para saber. Por isso esta busca tem que
+    // continuar cobrindo TODA linha sem carimbo mais velha que o corte: um filtro a mais
+    // aqui faria o purge de story pular linhas que ninguém mais apaga.
     let mayHaveUnprocessedEvents = true;
     try {
       const staleCutoff = new Date(nowDate.getTime() - SWEEP_STALE_MS).toISOString();
@@ -348,8 +359,10 @@ export function createInstagramAutomationCronHandler(deps: InstagramAutomationCr
 
     // 7. Re-check diário de assinaturas: contas com AO MENOS uma automação
     // ativa cuja confirmação de subscribed_apps (comments ou messages) passou de
-    // 24h. A lista de automações ativas serve também à fase 7b.
-    let storyClientIds: number[] = [];
+    // 24h.
+    // `mayHaveActiveAutomations` serve à fase 7b: lista lida e vazia prova que não há
+    // automação de story; com erro, não dá para saber.
+    let mayHaveActiveAutomations = true;
     try {
       const { data: automationRows, error: autoErr } = await svc
         .from("instagram_comment_automations")
@@ -357,7 +370,8 @@ export function createInstagramAutomationCronHandler(deps: InstagramAutomationCr
         .eq("ativo", true);
       if (autoErr) throw new Error(errMessage(autoErr));
       const activeAutomations = (automationRows ?? []) as AutomationRefRow[];
-      storyClientIds = [
+      mayHaveActiveAutomations = activeAutomations.length > 0;
+      const storyClientIds = [
         ...new Set(activeAutomations.filter((a) => a.trigger_kind === "story_reply").map((a) => a.client_id)),
       ];
 
@@ -432,11 +446,9 @@ export function createInstagramAutomationCronHandler(deps: InstagramAutomationCr
 
     // 7b. Assinatura de `messages` nas contas já conectadas com automação de story.
     try {
-      const failures = await upgradeStorySubscriptions(svc, storyClientIds, {
-        msgDeps,
-        decryptToken: decryptTokenFn,
-        now: nowDate,
-      });
+      const failures = mayHaveActiveAutomations
+        ? await upgradeStorySubscriptions(svc, { msgDeps, decryptToken: decryptTokenFn, now: nowDate })
+        : [];
       failed += failures.length;
       errors.push(...failures);
     } catch (err) {
