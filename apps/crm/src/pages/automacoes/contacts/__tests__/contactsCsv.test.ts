@@ -40,11 +40,24 @@ describe('buildContactsCsv', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
     expect(lines[0]).toBe(
-      'usuario;perfil_url;cliente;recebeu_dm;interacoes;primeira_interacao;ultima_interacao;automacao;ultimo_comentario',
+      'usuario;perfil_url;cliente;recebeu_dm;interacoes;primeira_interacao;ultima_interacao;automacao;ultimo_comentario;origem',
     );
     expect(lines[1].startsWith('ana.souza;https://instagram.com/ana.souza;ACME;sim;2;')).toBe(true);
-    expect(lines[1].endsWith(';Promo;"quero; o link"')).toBe(true);
+    expect(lines[1].endsWith(';Promo;"quero; o link";comentario')).toBe(true);
     expect(lines[2]).toContain('bia;https://instagram.com/bia;ACME;não;');
+  });
+
+  it('writes the origins of each contact in the last column', () => {
+    const origem = (origins?: InstagramContact['origins']) =>
+      buildContactsCsv([{ ...base, origins }], new Map())
+        .slice(1)
+        .split('\r\n')[1]
+        .split(';')
+        .at(-1);
+    expect(origem(['comment'])).toBe('comentario');
+    expect(origem(['story_reply'])).toBe('story');
+    expect(origem(['comment', 'story_reply'])).toBe('comentario+story');
+    expect(origem()).toBe('comentario');
   });
 
   it('handles unknown usernames, removed automations, removed clients and formulas', () => {
@@ -57,7 +70,7 @@ describe('buildContactsCsv', () => {
     const line = buildContactsCsv([row], new Map()).slice(1).split('\r\n')[1];
     expect(line.startsWith(';;;sim;')).toBe(true);
     expect(line).toContain('Promo (removida)');
-    expect(line.endsWith(`;"'=HYPERLINK(""x"")"`)).toBe(true);
+    expect(line.endsWith(`;"'=HYPERLINK(""x"")";comentario`)).toBe(true);
   });
 });
 

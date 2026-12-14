@@ -3,7 +3,12 @@ import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { CSV_BOM, CSV_EOL, csvBlob, csvRow } from '@/lib/csvExport';
 import { saveFile } from '@/utils/downloadMedia';
 import { slugifyTitle } from '@/lib/briefingExport';
-import { fetchAllInstagramContacts, type ContactFilters, type InstagramContact } from '@/store';
+import {
+  contactOrigins,
+  fetchAllInstagramContacts,
+  type ContactFilters,
+  type InstagramContact,
+} from '@/store';
 import { instagramProfileUrl } from './profileUrl';
 
 const SEP = ';';
@@ -18,7 +23,11 @@ const HEADER = [
   'ultima_interacao',
   'automacao',
   'ultimo_comentario',
+  // Last on purpose: spreadsheets built on the older file keep their columns.
+  'origem',
 ];
+
+const ORIGIN = { comment: 'comentario', story_reply: 'story' } as const;
 
 function when(iso: string): string {
   return format(new Date(iso), 'yyyy-MM-dd HH:mm');
@@ -50,6 +59,9 @@ export function buildContactsCsv(
           when(r.last_interaction_at),
           automacao,
           r.last_comment_text ?? '',
+          contactOrigins(r)
+            .map((o) => ORIGIN[o])
+            .join('+'),
         ],
         SEP,
       ),
