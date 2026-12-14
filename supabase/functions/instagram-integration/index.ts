@@ -15,7 +15,7 @@ import { appBaseUrl } from "../_shared/app-url.ts";
 import { buildScopeParam, IG_BASE_SCOPES } from "../_shared/instagram-scopes.ts";
 import { resolveGrantedPermissions } from "../_shared/instagram-permissions.ts";
 import { subscribeToAutomationFields, fetchSubscribedFields } from "../_shared/instagram-messaging.ts";
-import { stampSubscriptions } from "./subscriptions.ts";
+import { subscribeConnectedAccount } from "./subscriptions.ts";
 import { makeBoundedFetch } from "../_shared/bounded-fetch.ts";
 import { handlePublishedMedia } from "./published-media.ts";
 import { disconnectAccount } from "./disconnect.ts";
@@ -445,21 +445,23 @@ Deno.serve(async (req) => {
 
         if (dbError) throw new Error(dbError.message);
 
-        // Assinatura dos webhooks de comments e messages (story reply). Best-effort e
-        // depois da conexão já persistida: qualquer falha aqui não pode derrubar o
-        // fluxo de conexão -- os carimbos ficam nulos (reset acima) e a UI oferece
-        // reconectar (Task 6/spec "Escopos"). Cada campo é carimbado só se o Meta o
-        // confirmou no GET, de forma independente.
+        // Assinatura dos webhooks: comments sempre, messages (story reply) só com a flag
+        // do gatilho de story no workspace. Best-effort e depois da conexão já
+        // persistida: qualquer falha aqui não pode derrubar o fluxo de conexão -- os
+        // carimbos ficam nulos (reset acima) e a UI oferece reconectar (Task 6/spec
+        // "Escopos"). As regras de campo e carimbo estão em subscribeConnectedAccount.
         if (hasCommentsScope) {
             try {
-                await subscribeToAutomationFields({}, longLivedToken!);
-                const subscribedFields = await fetchSubscribedFields({}, longLivedToken!);
-                const stamps = stampSubscriptions(subscribedFields);
-                if (!stamps.comments_subscribed_at) {
-                    console.error('[IG-CALLBACK] subscribed_apps did not confirm "comments" field:', JSON.stringify(subscribedFields));
-                }
-                if (!stamps.messages_subscribed_at) {
-                    console.error('[IG-CALLBACK] subscribed_apps did not confirm "messages" field:', JSON.stringify(subscribedFields));
+                const { requested, confirmed, stamps } = await subscribeConnectedAccount({
+                    storyEnabled: () =>
+                        effectivePlanFeature(serviceClient, contaId, 'feature_instagram_story_automation'),
+                    subscribe: (fields) => subscribeToAutomationFields({}, longLivedToken!, fields),
+                    fetchFields: () => fetchSubscribedFields({}, longLivedToken!),
+                });
+                for (const field of requested) {
+                    if (!confirmed.includes(field)) {
+                        console.error(`[IG-CALLBACK] subscribed_apps did not confirm "${field}" field:`, JSON.stringify(confirmed));
+                    }
                 }
                 if (stamps.comments_subscribed_at || stamps.messages_subscribed_at) {
                     const { error: subErr } = await serviceClient

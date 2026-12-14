@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "./assert.ts";
 import {
-  AUTOMATION_WEBHOOK_FIELDS, classifyIgError, fetchMessagingUsername, fetchSubscribedFields, IgApiError, replyToComment,
-  sendDirectMessage, sendPrivateReply, subscribeToAutomationFields,
+  classifyIgError, COMMENT_WEBHOOK_FIELDS, fetchMessagingUsername, fetchSubscribedFields, IgApiError, replyToComment,
+  sendDirectMessage, sendPrivateReply, STORY_WEBHOOK_FIELDS, subscribeToAutomationFields,
 } from "../_shared/instagram-messaging.ts";
 
 function fakeFetch(status: number, body: unknown): typeof fetch {
@@ -90,13 +90,14 @@ Deno.test("classifyIgError respeita err.kind mesmo com overlap 190 + already_rep
   assertEquals(classifyIgError(e), e.kind);
 });
 
-Deno.test("subscribeToAutomationFields: POST subscribed_apps com comments,messages e Bearer", async () => {
-  const fetchFn = fakeFetch(200, { success: true });
-  await subscribeToAutomationFields({ fetchFn }, "tk");
-  assertEquals(AUTOMATION_WEBHOOK_FIELDS, ["comments", "messages"]);
-  assert(fakeFetch.last.url.endsWith("/me/subscribed_apps?subscribed_fields=comments,messages"));
-  assertEquals(fakeFetch.last.init.method, "POST");
-  assertEquals(fakeFetch.last.init.headers["Authorization"], "Bearer tk");
+Deno.test("subscribeToAutomationFields: POST subscribed_apps com os campos pedidos e Bearer", async () => {
+  for (const [fields, query] of [[COMMENT_WEBHOOK_FIELDS, "comments"], [STORY_WEBHOOK_FIELDS, "comments,messages"]] as const) {
+    const fetchFn = fakeFetch(200, { success: true });
+    await subscribeToAutomationFields({ fetchFn }, "tk", fields);
+    assert(fakeFetch.last.url.endsWith(`/me/subscribed_apps?subscribed_fields=${query}`), fakeFetch.last.url);
+    assertEquals(fakeFetch.last.init.method, "POST");
+    assertEquals(fakeFetch.last.init.headers["Authorization"], "Bearer tk");
+  }
 });
 
 Deno.test("sendDirectMessage: recipient.id (IGSID) e nunca comment_id", async () => {

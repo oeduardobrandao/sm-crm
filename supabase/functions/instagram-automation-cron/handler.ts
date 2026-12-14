@@ -37,7 +37,8 @@
 //      avaliado sozinho: campo ausente -> limpa a coluna + notifica
 //      (`subscription_lost`; por `messages`, só cliente com automação de story
 //      ativa); presente -> renova o carimbo. Nunca faz POST.
-//   7b. Assinatura de `messages`: contas aptas com automação de story ativa e
+//   7b. Assinatura de `messages`: contas aptas com automação de story ativa, de
+//      workspace com `feature_instagram_story_automation`, e
 //      `messages_subscribed_at` nulo (conectadas antes do gatilho de story, ou
 //      que a fase 7 acabou de limpar) -> POST dos dois campos + GET, carimba só
 //      o confirmado. Até 10 contas por tick, em rodízio. Falha de uma conta (token
@@ -47,10 +48,16 @@
 import { createProcessDelivery, executeSend } from "../instagram-webhook/process.ts";
 import type { ClaimedSend } from "../instagram-webhook/process.ts";
 import type { EventRow } from "../instagram-webhook/handler.ts";
-import { fetchSubscribedFields, IgApiError, subscribeToAutomationFields } from "../_shared/instagram-messaging.ts";
+import {
+  fetchSubscribedFields,
+  IgApiError,
+  STORY_WEBHOOK_FIELDS,
+  subscribeToAutomationFields,
+} from "../_shared/instagram-messaging.ts";
 import type { IgMessagingDeps } from "../_shared/instagram-messaging.ts";
 import { IG_OPTIONAL_SCOPES } from "../_shared/instagram-scopes.ts";
 import { decryptToken as defaultDecryptToken } from "../_shared/instagram-publish-utils.ts";
+import { effectivePlanFeature } from "../_shared/entitlements-rpc.ts";
 import { notifyAutomationFailure } from "../_shared/automation-notify.ts";
 import { reportCronFailure } from "../_shared/triage.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -163,7 +170,9 @@ export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<
 
 /**
  * Fase 7b: assina `messages` nas contas já conectadas dos clientes com automação de
- * story ativa. Devolve os carimbos que o banco recusou; lança se uma das buscas falhar.
+ * story ativa, só em workspace com a flag do gatilho de story. Devolve as flags que não deu
+ * para ler (aquele workspace fica para o próximo tick) e os carimbos que o banco recusou;
+ * lança se uma das buscas falhar.
  * Tem a própria busca de automações: reusar a da fase 7 pularia esta fase em silêncio
  * quando ela falha, e o teto de linhas do PostgREST sobre TODAS as ativas poderia deixar
  * clientes de story de fora.
@@ -181,12 +190,26 @@ async function upgradeStorySubscriptions(
 ): Promise<CronErrorEntry[]> {
   const { data: automationRows, error: autoErr } = await svc
     .from("instagram_comment_automations")
-    .select("client_id")
+    .select("client_id, conta_id")
     .eq("trigger_kind", "story_reply")
     .eq("ativo", true);
   if (autoErr) throw new Error(errMessage(autoErr));
-  const storyClientIds = [...new Set(((automationRows ?? []) as Array<{ client_id: number }>).map((a) => a.client_id))];
-  if (storyClientIds.length === 0) return [];
+  const automations = (automationRows ?? []) as AutomationRefRow[];
+
+  const failures: CronErrorEntry[] = [];
+  const enabledContas = new Set<string>();
+  for (const contaId of new Set(automations.map((a) => a.conta_id))) {
+    try {
+      if (await effectivePlanFeature(svc, contaId, "feature_instagram_story_automation")) enabledContas.add(contaId);
+    } catch (err) {
+      console.error(`[${CRON_NAME}] flag de story ilegível (workspace ${contaId}):`, errMessage(err));
+      failures.push({ accountId: contaId, error: `story flag: ${errMessage(err)}` });
+    }
+  }
+  const storyClientIds = [
+    ...new Set(automations.filter((a) => enabledContas.has(a.conta_id)).map((a) => a.client_id)),
+  ];
+  if (storyClientIds.length === 0) return failures;
 
   // Mesma aptidão do envio (selectEligibleAccounts em instagram-webhook/process.ts):
   // status ativo e os dois escopos de automação.
@@ -201,18 +224,17 @@ async function upgradeStorySubscriptions(
     .order("id", { ascending: true });
   if (error) throw new Error(errMessage(error));
   const pending = (data ?? []) as AccountTokenRow[];
-  if (pending.length === 0) return [];
+  if (pending.length === 0) return failures;
 
   const tick = Math.floor(deps.now.getTime() / TICK_MS);
   const start = (tick * STORY_SUBSCRIBE_LIMIT) % pending.length;
   const batch = [...pending.slice(start), ...pending.slice(0, start)].slice(0, STORY_SUBSCRIBE_LIMIT);
 
-  const failures: CronErrorEntry[] = [];
   for (const account of batch) {
     let confirmed: boolean;
     try {
       const token = await deps.decryptToken(account.encrypted_access_token);
-      await subscribeToAutomationFields(deps.msgDeps, token);
+      await subscribeToAutomationFields(deps.msgDeps, token, STORY_WEBHOOK_FIELDS);
       confirmed = (await fetchSubscribedFields(deps.msgDeps, token)).includes("messages");
     } catch (err) {
       // Só o tipo do erro: o detalhe da Graph já foi logado por igRequest.

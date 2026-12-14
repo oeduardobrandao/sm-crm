@@ -166,13 +166,19 @@ export async function fetchReplies(
   return Array.isArray(data.data) ? data.data : [];
 }
 
-// Campos de webhook que a automação precisa: comentários e DMs (resposta a story).
-export const AUTOMATION_WEBHOOK_FIELDS = ["comments", "messages"] as const;
+// Campos de webhook que a automação assina. `comments` está nas duas listas: nenhum POST
+// nosso pode sair sem ele. `messages` (resposta a story) traz a caixa de DMs inteira da
+// conta, então só para workspace com feature_instagram_story_automation.
+export const COMMENT_WEBHOOK_FIELDS = ["comments"] as const;
+export const STORY_WEBHOOK_FIELDS = ["comments", "messages"] as const;
+export type AutomationWebhookFields = typeof COMMENT_WEBHOOK_FIELDS | typeof STORY_WEBHOOK_FIELDS;
 
-export async function subscribeToAutomationFields(deps: IgMessagingDeps, token: string): Promise<void> {
-  await igRequest(
-    deps, "POST", `/me/subscribed_apps?subscribed_fields=${AUTOMATION_WEBHOOK_FIELDS.join(",")}`, token,
-  );
+export async function subscribeToAutomationFields(
+  deps: IgMessagingDeps,
+  token: string,
+  fields: AutomationWebhookFields,
+): Promise<void> {
+  await igRequest(deps, "POST", `/me/subscribed_apps?subscribed_fields=${fields.join(",")}`, token);
 }
 
 export async function fetchSubscribedFields(deps: IgMessagingDeps, token: string): Promise<string[]> {

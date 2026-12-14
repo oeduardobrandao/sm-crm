@@ -276,6 +276,58 @@ Deno.test("POST só com DMs comuns: 200, sem insert nem processamento", async ()
   assertEquals(callsFor(db, "instagram_webhook_events", "insert").length, 0);
 });
 
+Deno.test("caixa de DMs da conta: nada que não seja resposta a story é gravado, processado ou logado", async () => {
+  const PRIVATE = "conteudo-privado";
+  const item = (extra: Record<string, unknown>) => ({
+    sender: { id: "igsid-privado" },
+    recipient: { id: "acc1" },
+    timestamp: 1723640400000,
+    ...extra,
+  });
+  const story = { story: { id: "st1", url: `https://cdn/${PRIVATE}` } };
+  const inbox: Record<string, unknown> = {
+    "DM comum": item({ message: { mid: "dm1", text: PRIVATE } }),
+    "resposta a outra DM": item({ message: { mid: "dm2", text: PRIVATE, reply_to: { mid: "dm1" } } }),
+    "eco de resposta a story": item({ message: { mid: "dm3", text: PRIVATE, is_echo: true, reply_to: story } }),
+    "reação": item({ reaction: { mid: "dm1", action: "react", reaction: "love", emoji: PRIVATE } }),
+    "lida": item({ read: { mid: PRIVATE } }),
+    "menção em story": item({
+      message: { mid: "dm4", attachments: [{ type: "story_mention", payload: { url: `https://cdn/${PRIVATE}` } }] },
+    }),
+    "postback": item({ postback: { mid: "dm5", title: PRIVATE, payload: PRIVATE } }),
+    "DM apagada": item({ message: { mid: "dm6", is_deleted: true } }),
+  };
+  const value = item({ message: { mid: "dm7", text: PRIVATE } });
+  const entries: Array<[string, Record<string, unknown>]> = [
+    ...Object.entries(inbox).map(([label, m]): [string, Record<string, unknown>] => [label, { messaging: [m] }]),
+    ["todas juntas", { messaging: Object.values(inbox) }],
+    ["DM na forma changes[]", { changes: [{ field: "messages", value }] }],
+  ];
+
+  const logs: string[] = [];
+  const original = { ...console };
+  const capture = (...args: unknown[]) => void logs.push(args.map(String).join(" "));
+  Object.assign(console, { log: capture, info: capture, warn: capture, error: capture, debug: capture });
+  try {
+    for (const [label, entry] of entries) {
+      const db = createSupabaseQueryMock();
+      const body = JSON.stringify({ object: "instagram", entry: [{ id: "acc1", time: 1, ...entry }] });
+      const res = await createInstagramWebhookHandler(baseDeps(db))(
+        new Request("https://x/instagram-webhook", {
+          method: "POST",
+          headers: { "X-Hub-Signature-256": await sign(body) },
+          body,
+        }),
+      );
+      assertEquals(res.status, 200, label);
+      assertEquals(db.calls.length, 0, label);
+    }
+  } finally {
+    Object.assign(console, original);
+  }
+  assertEquals(logs, []);
+});
+
 Deno.test("resposta a story sem timestamp utilizável grava o instante da ingestão; a com timestamp e o comentário ficam como vieram", async () => {
   const INGESTED_AT = new Date("2026-08-14T12:00:00.000Z");
   const story = (mid: string, timestamp?: unknown) => ({

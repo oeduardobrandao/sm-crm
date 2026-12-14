@@ -219,6 +219,15 @@ async function deleteEvent(svc: DbClient, rowId: string): Promise<void> {
   if (error) throw new Error(`instagram_webhook_events (delete): ${errMessage(error)}`);
 }
 
+// Plano efetivo do workspace. Comentário lê só a flag de automação; story exige também a
+// do gatilho de story.
+async function planAllowsSend(svc: DbClient, contaId: string, isStory: boolean): Promise<boolean> {
+  // DbClient is the structural subset of SupabaseClient this module uses.
+  const planSvc = svc as unknown as Parameters<typeof effectivePlanFeature>[0];
+  if (!(await effectivePlanFeature(planSvc, contaId, "feature_instagram_automation"))) return false;
+  return !isStory || await effectivePlanFeature(planSvc, contaId, "feature_instagram_story_automation");
+}
+
 // Conflito cross-workspace: mais de uma workspace com automação casando o mesmo
 // evento -> fail-closed, ninguém envia, notifica cada workspace.
 async function notifyIfWorkspaceConflict(
@@ -454,12 +463,15 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
 }
 
 // Username de quem respondeu, para a lista de contatos. Melhor esforço: qualquer
-// falha vira null e a DM sai do mesmo jeito. O log leva só o tipo do erro.
+// falha vira null e a DM sai do mesmo jeito. O log leva só o tipo do erro. Workspace sem
+// o plano não consulta o perfil de ninguém: o envio vai fechar sem DM em `executeSend`.
 async function fetchReplierUsername(
+  svc: DbClient,
   ctx: RowCtx,
-  args: { rowId: string; senderId: string; encryptedToken: string },
+  args: { rowId: string; contaId: string; senderId: string; encryptedToken: string },
 ): Promise<string | null> {
   try {
+    if (!(await planAllowsSend(svc, args.contaId, true))) return null;
     const token = await ctx.decryptTokenFn(args.encryptedToken);
     return await fetchMessagingUsername(ctx.msgDeps, { igsid: args.senderId, token });
   } catch (err) {
@@ -528,8 +540,9 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
   // 4. Claim atômico. O webhook não traz o username de quem respondeu: busca antes,
   // porque o contato é gravado junto com o claim.
   const account = candidates.find((c) => c.client_id === winner.client_id)!;
-  const username = await fetchReplierUsername(ctx, {
+  const username = await fetchReplierUsername(svc, ctx, {
     rowId: row.id,
+    contaId: winner.conta_id,
     senderId: event.senderId,
     encryptedToken: account.encrypted_access_token,
   });
@@ -693,19 +706,14 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   }
 
   // 1c. Plano: sem `feature_instagram_automation` no plano efetivo do
-  // workspace (fim do teste reverso, cliente que deixou de pagar) nenhuma
+  // workspace (fim do teste reverso, cliente que deixou de pagar), ou num send
+  // de story sem `feature_instagram_story_automation`, nenhuma
   // resposta automática sai, nem a DM nem a resposta pública de um retry. A
   // automação fica como está (nada é desativado) e volta a valer no upgrade.
   // Fica aqui, logo antes do envio, porque o webhook e o cron de retry passam
   // os dois por `executeSend`. Erro ao ler o plano sobe como qualquer falha de
   // banco: o webhook deixa o evento para o sweep e o cron conta a falha.
-  const planAllows = await effectivePlanFeature(
-    // DbClient is the structural subset of SupabaseClient this module uses.
-    ctx.svc as unknown as Parameters<typeof effectivePlanFeature>[0],
-    send.conta_id,
-    "feature_instagram_automation",
-  );
-  if (!planAllows) {
+  if (!(await planAllowsSend(ctx.svc, send.conta_id, isStory))) {
     // Retry com a DM já entregue: a DM não é des-entregável, então o send
     // fecha como 'sent_partial' (a resposta pública não sai), nunca como
     // 'skipped', que diria que nada foi enviado.

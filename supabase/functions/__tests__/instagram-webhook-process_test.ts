@@ -2656,6 +2656,78 @@ Deno.test("executeSend story: DM já enviada -> fecha sent sem nova DM, mesmo fo
   }
 });
 
+const planReads = (db: Db) => rpcCallsFor(db, "effective_plan_feature").map((c) => (c.payload as Record<string, unknown>).feature_key);
+const BASE_FLAG = "feature_instagram_automation";
+const STORY_FLAG = "feature_instagram_story_automation";
+
+Deno.test("executeSend: story exige a flag de automação E a de story; comentário lê só a de automação", async () => {
+  const cases: Array<[string, ClaimedSend, unknown, boolean[], string[], boolean]> = [
+    ["story, as duas", storySend(), revalidatedStoryAutomation(), [true, true], [BASE_FLAG, STORY_FLAG], true],
+    ["story sem a de story", storySend(), revalidatedStoryAutomation(), [true, false], [BASE_FLAG, STORY_FLAG], false],
+    ["story sem a de automação", storySend(), revalidatedStoryAutomation(), [false], [BASE_FLAG], false],
+    ["comentário", baseClaimedSend(), revalidatedAutomation(), [true, false], [BASE_FLAG], true],
+  ];
+  for (const [label, send, revalidated, flags, reads, sends] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(db, revalidated);
+    for (const data of flags) db.queueRpc("effective_plan_feature", { data, error: null });
+    const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+    await executeSend(baseSendCtx(db, { fetchFn }), send);
+
+    assertEquals(planReads(db), reads, label);
+    assertEquals((rpcCallsFor(db, "effective_plan_feature")[0].payload as Record<string, unknown>).ws_id, CONTA_ID);
+    assertEquals(calls.length, sends ? 1 : 0, label);
+    assertEquals(
+      sendUpdatePayloads(db).at(-1),
+      sends ? { status: "sent" } : { status: "skipped", skip_reason: "plan_feature_off" },
+      label,
+    );
+  }
+});
+
+Deno.test("executeSend story: erro ao ler a flag de story -> lança, sem DM nem skipped", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  db.queueRpc("effective_plan_feature", { data: true, error: null }, { data: null, error: { message: "boom" } });
+  let threw = false;
+  try {
+    await executeSend(baseSendCtx(db), storySend());
+  } catch {
+    threw = true;
+  }
+  assert(threw);
+  assertEquals(sendUpdatePayloads(db), []);
+});
+
+Deno.test("story: workspace sem a flag de story -> claim fechado em plan_feature_off, sem username nem DM", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
+  queueStorySend(db);
+  for (const data of [true, false, true, false]) db.queueRpc("effective_plan_feature", { data, error: null });
+
+  // fetchFn/decryptToken `unreachable`: nada pode ir à Graph.
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow()]);
+
+  assertEquals(planReads(db), [BASE_FLAG, STORY_FLAG, BASE_FLAG, STORY_FLAG]);
+  assertEquals((storyClaims(db)[0].payload as Record<string, unknown>).p_sender_username, null);
+  assertEquals(sendUpdatePayloads(db), [{ status: "skipped", skip_reason: "plan_feature_off" }]);
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: falha ao ler o plano antes do claim só custa o username; a DM sai se o envio conseguir ler", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
+  queueStorySend(db);
+  db.queueRpc("effective_plan_feature", { data: null, error: { message: "boom" } });
+  const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+  await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken: okDecrypt }))(db as never, [storyRow()]);
+  assertEquals((storyClaims(db)[0].payload as Record<string, unknown>).p_sender_username, null);
+  assertEquals(calls.map((c) => c.method), ["POST"]);
+  assertEquals(sendUpdatePayloads(db), [{ status: "sent" }]);
+});
+
 Deno.test("executeSend story: template recusado -> fallback em texto para o mesmo IGSID", async () => {
   const db = createSupabaseQueryMock();
   queueStoryRevalidation(db, revalidatedStoryAutomation({ dm_buttons: BUTTONS_FIXTURE }));

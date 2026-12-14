@@ -141,6 +141,16 @@ Deno.test("messaging: DM comum, eco, reação, lida e story sem id são descarta
   assertEquals(out, []);
 });
 
+Deno.test("messaging: menção em story (attachment story_mention, sem reply_to) é descartada", () => {
+  assertEquals(
+    parseStoryReplyDelivery(delivery(storyMsg({
+      mid: "men1",
+      attachments: [{ type: "story_mention", payload: { url: "https://cdn/mencao" } }],
+    }))),
+    [],
+  );
+});
+
 Deno.test("messaging não-array, body inválido e entry sem id: []", () => {
   assertEquals(parseStoryReplyDelivery({ entry: [{ id: "acc1", messaging: "x" }] }), []);
   assertEquals(parseStoryReplyDelivery({ entry: [{ id: "acc1", messaging: { a: 1 } }] }), []);
