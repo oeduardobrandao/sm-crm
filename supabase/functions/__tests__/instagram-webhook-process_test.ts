@@ -15,7 +15,12 @@
 import { assert, assertEquals } from "./assert.ts";
 import { createSupabaseQueryMock } from "../../../test/shared/supabaseMock.ts";
 import type { QueryCall } from "../../../test/shared/supabaseMock.ts";
-import { createProcessDelivery, executeSend, BACKOFF_SECONDS } from "../instagram-webhook/process.ts";
+import {
+  BACKOFF_SECONDS,
+  createProcessDelivery,
+  executeSend,
+  STORY_RETRY_WINDOW_MS,
+} from "../instagram-webhook/process.ts";
 import type { ClaimedSend, ProcessDeps } from "../instagram-webhook/process.ts";
 import type { EventRow } from "../instagram-webhook/handler.ts";
 
@@ -1988,4 +1993,585 @@ Deno.test("executeSend: erro ao ler o plano -> lança (o webhook deixa para o sw
   }
   assert(threw, "falha transitória ao ler o plano precisa subir, sem enviar nem gravar skipped");
   assertEquals(callsFor(db, "instagram_automation_sends", "update").length, 0);
+});
+
+// ═════════════════════════ Resposta a story -> DM ═════════════════════════
+// Mesma máquina do comentário, com destinatário por IGSID, janela de 24 h e sem
+// resposta pública. O mock do banco ignora filtros: o que depende de `.eq`/`.not`
+// é conferido nos modifiers gravados.
+
+const STORY_SENDER = "igsid-sender-1";
+const STORY_MID = "mid-1";
+const STORY_ID = "s1";
+const PRO_ID = "pro-id-1";
+const STORY_AT = new Date(FIXED_NOW.getTime() - 60_000).toISOString();
+const HOUR_MS = 60 * 60 * 1000;
+const hoursAgo = (h: number) => new Date(FIXED_NOW.getTime() - h * HOUR_MS).toISOString();
+
+function storyRow(rawOverrides: Record<string, unknown> = {}, rowOverrides: Partial<EventRow> = {}): EventRow {
+  const raw = {
+    kind: "story_reply",
+    mid: STORY_MID,
+    sender_id: STORY_SENDER,
+    story_id: STORY_ID,
+    text: "quero",
+    timestamp: STORY_AT,
+    ...rawOverrides,
+  };
+  return {
+    id: "story-row-1",
+    delivery_id: "delivery-1",
+    ig_user_id: IG_USER_ID,
+    kind: "story_reply",
+    comment_id: null,
+    message_mid: raw.mid,
+    raw,
+    ...rowOverrides,
+  };
+}
+
+function storyAutomation(overrides: Record<string, unknown> = {}) {
+  return automationRow({
+    trigger_kind: "story_reply",
+    story_media_ids: null,
+    keywords: [],
+    public_reply: null,
+    ...overrides,
+  });
+}
+
+function revalidatedStoryAutomation(overrides: Record<string, unknown> = {}) {
+  return revalidatedAutomation({ trigger_kind: "story_reply", story_media_ids: null, ...overrides });
+}
+
+function storySend(overrides: Partial<ClaimedSend> = {}): ClaimedSend {
+  return baseClaimedSend({
+    comment_id: null,
+    message_mid: STORY_MID,
+    trigger_kind: "story_reply",
+    media_id: STORY_ID,
+    commenter_id: STORY_SENDER,
+    comment_created_at: STORY_AT,
+    ...overrides,
+  });
+}
+
+// Enfileira candidatos + automações; o resto do caminho feliz é opcional.
+function queueStoryMatch(db: Db, automations: unknown[], accounts: unknown[] = [accountRow()]) {
+  db.queue("instagram_accounts", "select", { data: accounts, error: null });
+  db.queue("instagram_comment_automations", "select", { data: automations, error: null });
+}
+
+function queueStorySend(db: Db, revalidated: unknown = revalidatedStoryAutomation()) {
+  db.queue("instagram_comment_automations", "select", { data: [{ id: AUTOMATION_ID }], error: null }); // teto
+  db.queue("instagram_automation_sends", "select", { data: null, error: null, count: 0 }); // teto
+  queueStoryRevalidation(db, revalidated);
+}
+
+function queueStoryRevalidation(db: Db, revalidated: unknown = revalidatedStoryAutomation()) {
+  db.queue("instagram_comment_automations", "select", { data: revalidated, error: null });
+  db.queue("instagram_accounts", "select", {
+    data: { id: "acct-row-1", professional_account_id: PRO_ID },
+    error: null,
+  });
+}
+
+const hasModifier = (call: QueryCall, method: string, ...args: unknown[]) =>
+  call.modifiers.some((m) => m.method === method && JSON.stringify(m.args) === JSON.stringify(args));
+
+const eventStamps = (db: Db) => callsFor(db, "instagram_webhook_events", "update");
+const eventDeletes = (db: Db) => callsFor(db, "instagram_webhook_events", "delete");
+const storyClaims = (db: Db) => rpcCallsFor(db, "claim_story_automation_send");
+const sendUpdatePayloads = (db: Db) => callsFor(db, "instagram_automation_sends", "update").map((c) => c.payload);
+
+Deno.test("story: 'todos os stories' sem keywords + foto sem texto -> claim e DM por IGSID, evento carimbado", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
+  queueStorySend(db);
+
+  const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+  await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken: okDecrypt }))(
+    db as never,
+    [storyRow({ text: null })],
+  );
+
+  const claims = storyClaims(db);
+  assertEquals(claims.length, 1);
+  assertEquals(claims[0].payload, {
+    p_message_mid: STORY_MID,
+    p_automation_id: AUTOMATION_ID,
+    p_conta_id: CONTA_ID,
+    p_story_media_id: STORY_ID,
+    p_sender_id: STORY_SENDER,
+    p_sender_username: null,
+    p_text: null,
+    p_message_at: STORY_AT,
+  });
+  assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+
+  assertEquals(calls.length, 1, "só a DM: nem GET de comentário nem resposta pública");
+  assert(calls[0].url.endsWith(`/${PRO_ID}/messages`), calls[0].url);
+  assertEquals(JSON.parse(calls[0].body!), { recipient: { id: STORY_SENDER }, message: { text: "msg" } });
+
+  assertEquals(rpcCallsFor(db, "mark_automation_dm_sent")[0].payload, { p_send_id: SEND_ID, p_dm_kind: "text" });
+  assertEquals(sendUpdatePayloads(db), [{ status: "sent" }]);
+  assertEquals(eventStamps(db).length, 1);
+  assertEquals(eventDeletes(db).length, 0);
+
+  // Aptidão de story = assinatura de `messages`, nos candidatos e na revalidação.
+  const accountSelects = callsFor(db, "instagram_accounts", "select");
+  assertEquals(accountSelects.length, 2);
+  for (const call of accountSelects) {
+    assert(hasModifier(call, "not", "messages_subscribed_at", "is", null));
+    assert(!hasModifier(call, "not", "comments_subscribed_at", "is", null));
+  }
+  const [automationSelect] = callsFor(db, "instagram_comment_automations", "select");
+  assert(hasModifier(automationSelect, "eq", "trigger_kind", "story_reply"));
+  assert(hasModifier(automationSelect, "eq", "ativo", true));
+  assert(hasModifier(automationSelect, "in", "client_id", [CLIENT_ID]));
+});
+
+Deno.test("story: automação específica vence 'todos' mais antiga no story dela; em outro story vence 'todos'", async () => {
+  const SPECIFIC_ID = "aaaaaaa5-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  for (const [storyId, expected] of [["s2", SPECIFIC_ID], ["s9", AUTOMATION_ID]]) {
+    const db = createSupabaseQueryMock();
+    queueStoryMatch(db, [
+      storyAutomation({ created_at: "2026-01-01T00:00:00.000Z" }),
+      storyAutomation({ id: SPECIFIC_ID, story_media_ids: ["s2"], created_at: "2026-08-10T00:00:00.000Z" }),
+    ]);
+    db.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "cooldown" }], error: null });
+
+    await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({ story_id: storyId })]);
+
+    const claims = storyClaims(db);
+    assertEquals(claims.length, 1);
+    assertEquals((claims[0].payload as Record<string, unknown>).p_automation_id, expected, storyId);
+    assertEquals((claims[0].payload as Record<string, unknown>).p_story_media_id, storyId);
+  }
+});
+
+Deno.test("story: alvo pendente, keyword que não casa e foto com keywords -> carimbo sem claim", async () => {
+  const cases: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+    ["pendente", { workflow_post_id: 77 }, {}],
+    ["outro story", { story_media_ids: ["s2"] }, {}],
+    ["keyword não casa", { keywords: ["promo"] }, { text: "oi" }],
+    ["foto com keywords", { keywords: ["promo"] }, { text: null }],
+  ];
+  for (const [label, automation, raw] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryMatch(db, [storyAutomation(automation)]);
+    await createProcessDelivery(baseProcessDeps())(db as never, [storyRow(raw)]);
+    assertEquals(storyClaims(db).length, 0, label);
+    assertEquals(eventStamps(db).length, 1, label);
+    assertEquals(eventDeletes(db).length, 0, label);
+  }
+});
+
+Deno.test("story: mensagem da própria conta (anti-loop) -> carimbo sem claim", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({ sender_id: IG_USER_ID })]);
+  assertEquals(storyClaims(db).length, 0);
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("comentário: automação de story 'todos' com keyword que casa nunca responde comentário", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_accounts", "select", { data: [accountRow()], error: null });
+  db.queue("instagram_comment_automations", "select", {
+    data: [storyAutomation({ keywords: ["quero"] })],
+    error: null,
+  });
+
+  await createProcessDelivery(baseProcessDeps())(db as never, [eventRow({ text: "quero" })]);
+
+  const [automationSelect] = callsFor(db, "instagram_comment_automations", "select");
+  assert(hasModifier(automationSelect, "eq", "trigger_kind", "comment"), "o SELECT também filtra o gatilho");
+  assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+  assertEquals(storyClaims(db).length, 0);
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: automação de comentário (explícita ou sem trigger_kind) nunca responde story", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [
+    automationRow({ keywords: ["quero"] }),
+    automationRow({ id: "x", keywords: ["quero"], trigger_kind: "comment", story_media_ids: null }),
+  ]);
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow()]);
+  assertEquals(storyClaims(db).length, 0);
+  assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+  // Só automações de comentário = cliente sem automação de story: o evento é apagado.
+  assertEquals(eventDeletes(db).length, 1);
+});
+
+Deno.test("story: sem conta apta ou sem automação de story ativa -> APAGA o evento, sem carimbo", async () => {
+  const noAccount = createSupabaseQueryMock();
+  noAccount.queue("instagram_accounts", "select", { data: [], error: null });
+  await createProcessDelivery(baseProcessDeps())(noAccount as never, [storyRow()]);
+  assertEquals(callsFor(noAccount, "instagram_comment_automations", "select").length, 0);
+
+  const unsafeId = createSupabaseQueryMock();
+  await createProcessDelivery(baseProcessDeps())(unsafeId as never, [storyRow({}, { ig_user_id: "1,2)(injeta" })]);
+  assertEquals(callsFor(unsafeId, "instagram_accounts", "select").length, 0);
+
+  const noAutomation = createSupabaseQueryMock();
+  queueStoryMatch(noAutomation, []);
+  await createProcessDelivery(baseProcessDeps())(noAutomation as never, [storyRow()]);
+
+  for (const db of [noAccount, unsafeId, noAutomation]) {
+    const deletes = eventDeletes(db);
+    assertEquals(deletes.length, 1);
+    assertEquals(deletes[0].modifiers, [{ method: "eq", args: ["id", "story-row-1"] }]);
+    assertEquals(eventStamps(db).length, 0);
+    assertEquals(storyClaims(db).length, 0);
+  }
+});
+
+Deno.test("comentário: sem conta apta ou sem automação segue carimbado, nunca apagado", async () => {
+  const noAccount = createSupabaseQueryMock();
+  noAccount.queue("instagram_accounts", "select", { data: [], error: null });
+  const noAutomation = createSupabaseQueryMock();
+  queueStoryMatch(noAutomation, []);
+  for (const db of [noAccount, noAutomation]) {
+    await createProcessDelivery(baseProcessDeps())(db as never, [eventRow()]);
+    assertEquals(eventStamps(db).length, 1);
+    assertEquals(eventDeletes(db).length, 0);
+  }
+});
+
+Deno.test("story: mensagem com 24 h ou mais -> carimbo sem claim; um instante antes ainda dispara", async () => {
+  assertEquals(STORY_RETRY_WINDOW_MS, 24 * HOUR_MS);
+  const cases: Array<[string, number]> = [
+    [hoursAgo(25), 0],
+    [hoursAgo(24), 0],
+    [new Date(FIXED_NOW.getTime() - 24 * HOUR_MS + 1).toISOString(), 1],
+  ];
+  for (const [timestamp, claims] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryMatch(db, [storyAutomation()]);
+    db.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "cooldown" }], error: null });
+    await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({ timestamp })]);
+    assertEquals(storyClaims(db).length, claims, timestamp);
+    assertEquals(eventStamps(db).length, 1, timestamp);
+  }
+});
+
+Deno.test("story: sem timestamp -> usa o instante do processamento, como o comentário", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "duplicate" }], error: null });
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({ timestamp: null })]);
+  assertEquals((storyClaims(db)[0].payload as Record<string, unknown>).p_message_at, FIXED_NOW.toISOString());
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: raw que não reparseia -> carimbo sem claim", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({}, { raw: { lixo: true } })]);
+  assertEquals(storyClaims(db).length, 0);
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: conflito entre dois workspaces -> nenhum claim, notifica os dois", async () => {
+  const db = createSupabaseQueryMock();
+  const CONTA_ID_2 = "22222222-2222-2222-2222-222222222222";
+  queueStoryMatch(
+    db,
+    [storyAutomation(), storyAutomation({ id: "auto-2", conta_id: CONTA_ID_2, client_id: 502 })],
+    [accountRow(), accountRow({ id: "acct-row-2", client_id: 502 })],
+  );
+  db.queue("notifications", "select", { data: [], error: null }, { data: [], error: null });
+  db.queueRpc("resolve_notification_targets", { data: ["user-1"], error: null }, { data: ["user-2"], error: null });
+  db.queueRpc("insert_notification_batch", { data: null, error: null }, { data: null, error: null });
+
+  await createProcessDelivery(baseProcessDeps())(db as never, [storyRow()]);
+
+  assertEquals(storyClaims(db).length, 0);
+  const inserts = rpcCallsFor(db, "insert_notification_batch").map((c) => c.payload as Record<string, unknown>);
+  assertEquals(inserts.map((p) => p.p_workspace_id).sort(), [CONTA_ID, CONTA_ID_2].sort());
+  for (const p of inserts) {
+    assertEquals((p.p_metadata as Record<string, unknown>).reason, "duplicate_account_conflict");
+  }
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: três respostas seguidas da mesma pessoa (claimed, cooldown, cooldown) -> uma DM só", async () => {
+  const db = createSupabaseQueryMock();
+  db.queueRpc(
+    "claim_story_automation_send",
+    { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null },
+    { data: [{ send_id: null, outcome: "cooldown" }], error: null },
+    { data: [{ send_id: null, outcome: "cooldown" }], error: null },
+  );
+  queueStoryMatch(db, [storyAutomation()]);
+  queueStorySend(db);
+  queueStoryMatch(db, [storyAutomation()]);
+  queueStoryMatch(db, [storyAutomation()]);
+
+  const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+  await createProcessDelivery(baseProcessDeps({ fetchFn, decryptToken: okDecrypt }))(
+    db as never,
+    ["mid-a", "mid-b", "mid-c"].map((mid) => storyRow({ mid }, { id: `row-${mid}` })),
+  );
+
+  assertEquals(storyClaims(db).map((c) => (c.payload as Record<string, unknown>).p_message_mid), ["mid-a", "mid-b", "mid-c"]);
+  assertEquals(calls.length, 1);
+  assertEquals(eventStamps(db).length, 3);
+});
+
+Deno.test("story: teto por hora soma comentário e story do cliente -> retry em 10 min, sem DM", async () => {
+  const db = createSupabaseQueryMock();
+  const COMMENT_AUTOMATION_ID = "aaaaaaa7-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: SEND_ID, outcome: "claimed" }], error: null });
+  db.queue("instagram_comment_automations", "select", {
+    data: [{ id: AUTOMATION_ID }, { id: COMMENT_AUTOMATION_ID }],
+    error: null,
+  });
+  db.queue("instagram_automation_sends", "select", { data: null, error: null, count: 700 });
+
+  await createProcessDelivery(baseProcessDeps({ hourlyCap: 700 }))(db as never, [storyRow()]);
+
+  const idsQuery = callsFor(db, "instagram_comment_automations", "select")[1];
+  assertEquals(idsQuery.modifiers, [{ method: "eq", args: ["client_id", CLIENT_ID] }], "sem filtro de gatilho nem de ativo");
+  const [countQuery] = callsFor(db, "instagram_automation_sends", "select");
+  assert(hasModifier(countQuery, "in", "automation_id", [AUTOMATION_ID, COMMENT_AUTOMATION_ID]));
+  assert(!countQuery.modifiers.some((m) => m.args[0] === "trigger_kind"));
+  assertEquals(sendUpdatePayloads(db), [
+    { status: "retry", next_attempt_at: new Date(FIXED_NOW.getTime() + 10 * 60 * 1000).toISOString() },
+  ]);
+  assertEquals(eventStamps(db).length, 1);
+});
+
+Deno.test("story: falha de banco deixa o evento para o sweep, não derruba a próxima linha e não loga texto nem remetente", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryMatch(db, [storyAutomation()]);
+  db.queueRpc("claim_story_automation_send", { data: null, error: { message: "boom" } });
+  db.queue("instagram_accounts", "select", { data: [], error: null }); // comentário seguinte
+
+  const logged: string[] = [];
+  const original = { log: console.log, error: console.error, warn: console.warn };
+  const capture = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+  Object.assign(console, { log: capture, error: capture, warn: capture });
+  try {
+    await createProcessDelivery(baseProcessDeps())(db as never, [storyRow({ text: "segredo da pessoa" }), eventRow()]);
+  } finally {
+    Object.assign(console, original);
+  }
+
+  const stamps = eventStamps(db);
+  assertEquals(stamps.length, 1);
+  assert(hasModifier(stamps[0], "eq", "id", "row-1"), "só o comentário é carimbado");
+  assertEquals(eventDeletes(db).length, 0);
+  const output = logged.join("\n");
+  assert(output.includes("story-row-1"), output);
+  assert(!output.includes("segredo"), output);
+  assert(!output.includes(STORY_SENDER), output);
+});
+
+Deno.test("linha sem kind e sem comment_id (SELECT antigo do sweep) não é carimbada nem apagada em silêncio", async () => {
+  const db = createSupabaseQueryMock();
+  const { kind: _kind, message_mid: _mid, ...oldShape } = storyRow();
+  await createProcessDelivery(baseProcessDeps())(db as never, [oldShape as EventRow]);
+  assertEquals(eventStamps(db).length, 0);
+  assertEquals(eventDeletes(db).length, 0);
+  assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+});
+
+// ── executeSend de story ─────────────────────────────────────────────────
+
+Deno.test("executeSend story: transient e timeout -> retry com BACKOFF_SECONDS[attempts]", async () => {
+  const failures: Array<[string, RouteHandler]> = [
+    ["transient", () => ({ status: 400, ok: false, body: { error: { message: "rate limited", code: 4 } } })],
+    ["timeout", () => ({ timeout: true })],
+  ];
+  for (const [label, privateReply] of failures) {
+    for (const attempts of [0, 2]) {
+      const db = createSupabaseQueryMock();
+      queueStoryRevalidation(db);
+      const { fetchFn, calls } = routedFetch({ privateReply });
+      await executeSend(baseSendCtx(db, { fetchFn }), storySend({ attempts }));
+      assertEquals(calls.length, 1, label);
+      assertEquals(sendUpdatePayloads(db), [{
+        status: "retry",
+        next_attempt_at: new Date(FIXED_NOW.getTime() + BACKOFF_SECONDS[attempts] * 1000).toISOString(),
+        attempts: attempts + 1,
+      }], label);
+      assertEquals(rpcCallsFor(db, "mark_automation_dm_sent").length, 0, label);
+    }
+  }
+});
+
+Deno.test("executeSend story: attempts esgotados -> failed/retry_exhausted", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  const { fetchFn } = routedFetch({ privateReply: () => ({ timeout: true }) });
+  await executeSend(baseSendCtx(db, { fetchFn }), storySend({ attempts: 5 }));
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "retry_exhausted" }]);
+});
+
+Deno.test("executeSend story: erro 'já existe private reply' é permanente, nunca vira DM enviada", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  const { fetchFn } = routedFetch({
+    privateReply: () => ({
+      status: 400,
+      ok: false,
+      body: { error: { message: "Only one private reply is allowed per comment", code: 10900 } },
+    }),
+  });
+  await executeSend(baseSendCtx(db, { fetchFn }), storySend());
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "dm_permanent" }]);
+  assertEquals(rpcCallsFor(db, "mark_automation_dm_sent").length, 0);
+});
+
+Deno.test("executeSend story: mensagem fora da janela de 24 h -> failed/reply_window_expired, sem Graph nem token", async () => {
+  for (const comment_created_at of [hoursAgo(25), hoursAgo(24)]) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(db);
+    await executeSend(
+      baseSendCtx(db, { decryptToken: unreachable("decryptToken") as unknown as (t: string) => Promise<string> }),
+      storySend({ comment_created_at }),
+    );
+    assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "reply_window_expired" }]);
+    assertEquals(callsFor(db, "instagram_automation_sends", "update")[0].modifiers, [
+      { method: "eq", args: ["id", SEND_ID] },
+    ]);
+  }
+});
+
+Deno.test("executeSend story: a janela vence durante a chamada que falhou -> failed/retry_exhausted, sem retry", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  let clock = FIXED_NOW;
+  const { fetchFn } = routedFetch({
+    privateReply: () => {
+      clock = new Date(FIXED_NOW.getTime() + 10_000);
+      return { timeout: true };
+    },
+  });
+  await executeSend(
+    baseSendCtx(db, { fetchFn, now: () => clock }),
+    storySend({ comment_created_at: new Date(FIXED_NOW.getTime() - 24 * HOUR_MS + 5_000).toISOString() }),
+  );
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "retry_exhausted" }]);
+});
+
+Deno.test("executeSend comentário: 25 h atrás + transient continua em retry (janela de 7 dias intacta)", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_comment_automations", "select", { data: revalidatedAutomation(), error: null });
+  db.queue("instagram_accounts", "select", { data: { id: "acct-row-1" }, error: null });
+  const { fetchFn } = routedFetch({ privateReply: () => ({ timeout: true }) });
+  await executeSend(baseSendCtx(db, { fetchFn }), baseClaimedSend({ comment_created_at: hoursAgo(25) }));
+  assertEquals((sendUpdatePayloads(db)[0] as Record<string, unknown>).status, "retry");
+  assert(hasModifier(callsFor(db, "instagram_accounts", "select")[0], "not", "comments_subscribed_at", "is", null));
+});
+
+Deno.test("executeSend story: revalida o alvo com a regra de story", async () => {
+  const cases: Array<[string, Record<string, unknown>, Partial<ClaimedSend>, boolean]> = [
+    ["todos", {}, {}, true],
+    ["específico que casa", { story_media_ids: ["s0", STORY_ID] }, {}, true],
+    ["específico de outro story", { story_media_ids: ["s2"] }, {}, false],
+    ["pendente", { workflow_post_id: 9 }, {}, false],
+    ["específico, send sem media_id", { story_media_ids: ["s2"] }, { media_id: null }, false],
+    ["automação de comentário", { trigger_kind: "comment" }, {}, false],
+  ];
+  for (const [label, automation, send, goes] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(db, revalidatedStoryAutomation(automation));
+    const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+    await executeSend(baseSendCtx(db, { fetchFn }), storySend(send));
+    const columns = String(callsFor(db, "instagram_comment_automations", "select")[0].selectArgs[0][0]);
+    assert(columns.includes("trigger_kind") && columns.includes("story_media_ids"), columns);
+    assertEquals(calls.length, goes ? 1 : 0, label);
+    assertEquals(
+      sendUpdatePayloads(db),
+      [goes ? { status: "sent" } : { status: "skipped", skip_reason: "target_changed" }],
+      label,
+    );
+  }
+});
+
+Deno.test("executeSend comentário: send preso a uma automação de story -> skipped, sem DM", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  await executeSend(baseSendCtx(db), baseClaimedSend());
+  assertEquals(sendUpdatePayloads(db), [{ status: "skipped", skip_reason: "target_changed" }]);
+});
+
+Deno.test("executeSend story: nunca posta nem lê resposta pública, mesmo com pool e estado herdados", async () => {
+  for (const send of [{}, { public_reply_status: "unknown", public_reply_text: "oi" }, { public_reply_status: "failed" }]) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(
+      db,
+      revalidatedStoryAutomation({ public_reply: "Verifique sua DM!", public_replies: ["Verifique sua DM!"] }),
+    );
+    // Só a rota da DM é mapeada: qualquer /replies lança no fetch do teste.
+    const { fetchFn, calls } = routedFetch({ privateReply: () => ({ body: { message_id: "m1" } }) });
+    await executeSend(baseSendCtx(db, { fetchFn }), storySend(send));
+    assertEquals(calls.map((c) => c.url.split("/").pop()), ["messages"]);
+    assertEquals(sendUpdatePayloads(db), [{ status: "sent" }]);
+  }
+});
+
+Deno.test("executeSend story: DM já enviada -> fecha sent sem nova DM, mesmo fora da janela ou sem o plano", async () => {
+  for (const planAllows of [true, false]) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(db, revalidatedStoryAutomation({ public_reply: "Verifique sua DM!" }));
+    db.queueRpc("effective_plan_feature", { data: planAllows, error: null });
+    await executeSend(baseSendCtx(db), storySend({ dm_status: "sent", comment_created_at: hoursAgo(25) }));
+    assertEquals(sendUpdatePayloads(db), [{ status: "sent" }]);
+    assertEquals(rpcCallsFor(db, "mark_automation_dm_sent").length, 0);
+  }
+});
+
+Deno.test("executeSend story: template recusado -> fallback em texto para o mesmo IGSID", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db, revalidatedStoryAutomation({ dm_buttons: BUTTONS_FIXTURE }));
+  let n = 0;
+  const { fetchFn, calls } = routedFetch({
+    privateReply: () =>
+      n++ === 0
+        ? { status: 400, ok: false, body: { error: { message: "invalid template", code: 100 } } }
+        : { body: { message_id: "m1" } },
+  });
+  await executeSend(baseSendCtx(db, { fetchFn }), storySend());
+  assertEquals(calls.map((c) => JSON.parse(c.body!).recipient), [{ id: STORY_SENDER }, { id: STORY_SENDER }]);
+  assertEquals(rpcCallsFor(db, "mark_automation_dm_sent")[0].payload, {
+    p_send_id: SEND_ID,
+    p_dm_kind: "buttons_fallback_text",
+  });
+});
+
+Deno.test("executeSend story: send sem commenter_id -> failed/dm_permanent sem chamar a Graph", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  await executeSend(baseSendCtx(db), storySend({ commenter_id: null }));
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "dm_permanent" }]);
+});
+
+Deno.test("executeSend story: conta sem assinatura de messages -> failed/account_unauthorized", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_comment_automations", "select", { data: revalidatedStoryAutomation(), error: null });
+  db.queue("instagram_accounts", "select", { data: null, error: null });
+  await executeSend(baseSendCtx(db), storySend());
+  assert(hasModifier(callsFor(db, "instagram_accounts", "select")[0], "not", "messages_subscribed_at", "is", null));
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "account_unauthorized" }]);
+});
+
+Deno.test("executeSend story: token expirado -> conta expired, notificação e failed, como no comentário", async () => {
+  const db = createSupabaseQueryMock();
+  queueStoryRevalidation(db);
+  db.queue("notifications", "select", { data: [], error: null });
+  db.queueRpc("resolve_notification_targets", { data: ["user-1"], error: null });
+  const { fetchFn } = routedFetch({
+    privateReply: () => ({ status: 400, ok: false, body: { error: { message: "Error validating access token", code: 190 } } }),
+  });
+  await executeSend(baseSendCtx(db, { fetchFn }), storySend());
+  assertEquals(callsFor(db, "instagram_accounts", "update")[0].payload, { authorization_status: "expired" });
+  assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 1);
+  assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "token_expired" }]);
 });
