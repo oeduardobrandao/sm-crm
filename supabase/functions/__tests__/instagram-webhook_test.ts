@@ -205,3 +205,72 @@ Deno.test("instagram-webhook: JSON malformado com assinatura válida -> 200, sem
   assertEquals(res.status, 200);
   assertEquals(db.calls.length, 0);
 });
+
+const DM_SECRET_TEXT = "texto privado de DM comum";
+const MIXED_BODY = JSON.stringify({
+  object: "instagram",
+  entry: [{
+    id: "acc1",
+    time: 1,
+    changes: [{ field: "comments", value: { id: "c1", text: "promo" } }],
+    messaging: [
+      { sender: { id: "u1" }, recipient: { id: "acc1" }, timestamp: 1723640400000, message: { mid: "dm1", text: DM_SECRET_TEXT } },
+      {
+        sender: { id: "u2" },
+        recipient: { id: "acc1" },
+        timestamp: 1723640400000,
+        message: { mid: "sr1", text: "adorei", reply_to: { story: { id: "st1", url: "https://cdn/x" } } },
+      },
+    ],
+  }],
+});
+
+Deno.test("POST misto: comentário + DM comum + resposta a story grava 2 linhas, sem a DM comum", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "insert", { data: null, error: null });
+  const processed: EventRow[] = [];
+  const handler = createInstagramWebhookHandler(baseDeps(db, {
+    waitUntil: () => {},
+    processDelivery: (_svc, rows) => {
+      processed.push(...rows);
+      return Promise.resolve();
+    },
+  }));
+  const res = await handler(
+    new Request("https://x/instagram-webhook", {
+      method: "POST",
+      headers: { "X-Hub-Signature-256": await sign(MIXED_BODY) },
+      body: MIXED_BODY,
+    }),
+  );
+  assertEquals(res.status, 200);
+  const inserts = callsFor(db, "instagram_webhook_events", "insert");
+  assertEquals(inserts.length, 1);
+  const rows = inserts[0].payload as EventRow[];
+  assertEquals(rows.length, 2);
+  assertEquals(rows.map((r) => r.kind), ["comment", "story_reply"]);
+  assertEquals(rows.map((r) => [r.comment_id, r.message_mid]), [["c1", null], [null, "sr1"]]);
+  assertEquals(JSON.stringify(rows).includes(DM_SECRET_TEXT), false);
+  assertEquals(JSON.stringify(rows).includes("dm1"), false);
+  assertEquals(processed.length, 2);
+});
+
+Deno.test("POST só com DMs comuns: 200, sem insert nem processamento", async () => {
+  const db = createSupabaseQueryMock();
+  const body = JSON.stringify({
+    object: "instagram",
+    entry: [{ id: "acc1", time: 1, messaging: [
+      { sender: { id: "u1" }, recipient: { id: "acc1" }, timestamp: 1, message: { mid: "dm1", text: DM_SECRET_TEXT } },
+    ] }],
+  });
+  const handler = createInstagramWebhookHandler(baseDeps(db));
+  const res = await handler(
+    new Request("https://x/instagram-webhook", {
+      method: "POST",
+      headers: { "X-Hub-Signature-256": await sign(body) },
+      body,
+    }),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(callsFor(db, "instagram_webhook_events", "insert").length, 0);
+});

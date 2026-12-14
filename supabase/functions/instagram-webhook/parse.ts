@@ -78,3 +78,126 @@ export function parseWebhookDelivery(body: any): NormalizedCommentEvent[] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Resposta a story (entry[].messaging[]). Fronteira de privacidade: `messaging[]`
+// traz TODA DM da conta, então só vira evento a mensagem que responde a um story
+// (`message.reply_to.story.id`), com `mid` e sem `is_echo`. O resto (DM comum,
+// reação, lida, postback, eco) é descartado aqui, sem escrita nem log.
+// A forma do payload vem da doc da Meta e é confirmada em staging: toda a
+// normalização fica em `normalizeStoryReply`, o único lugar a ajustar.
+// ---------------------------------------------------------------------------
+
+export interface StoryReplyRaw {
+  kind: "story_reply";
+  mid: string;
+  sender_id: string;
+  story_id: string;
+  text: string | null;
+  timestamp: string | null; // ISO
+}
+
+export interface NormalizedStoryReplyEvent {
+  igUserId: string;
+  messageMid: string;
+  senderId: string;
+  storyId: string;
+  text?: string;
+  timestamp?: string;
+  raw: StoryReplyRaw;
+}
+
+function nonEmptyString(v: unknown): string | null {
+  return typeof v === "string" && v ? v : null;
+}
+
+// O timestamp do messaging vem em ms; aceita também string ISO/numérica.
+function messagingTimestampToIso(ts: unknown): string | null {
+  if (typeof ts === "number" && Number.isFinite(ts)) {
+    const d = new Date(ts);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (typeof ts === "string" && ts) {
+    const asNumber = /^\d+$/.test(ts) ? Number(ts) : null;
+    return asNumber !== null ? messagingTimestampToIso(asNumber) : toValidIso(ts) ?? null;
+  }
+  return null;
+}
+
+function buildStoryEvent(igUserId: string, raw: StoryReplyRaw): NormalizedStoryReplyEvent {
+  return {
+    igUserId,
+    messageMid: raw.mid,
+    senderId: raw.sender_id,
+    storyId: raw.story_id,
+    text: raw.text ?? undefined,
+    timestamp: raw.timestamp ?? undefined,
+    raw,
+  };
+}
+
+// deno-lint-ignore no-explicit-any
+function normalizeStoryReply(igUserId: string, item: any): NormalizedStoryReplyEvent | null {
+  const message = item?.message;
+  if (!message || typeof message !== "object") return null;
+  if (message.is_echo === true) return null;
+  const mid = nonEmptyString(message.mid);
+  const storyId = nonEmptyString(message.reply_to?.story?.id);
+  const senderId = nonEmptyString(item?.sender?.id);
+  if (!mid || !storyId || !senderId) return null;
+  return buildStoryEvent(igUserId, {
+    kind: "story_reply",
+    mid,
+    sender_id: senderId,
+    story_id: storyId,
+    text: typeof message.text === "string" ? message.text : null,
+    timestamp: messagingTimestampToIso(item.timestamp),
+  });
+}
+
+// NUNCA lança: entrega que não parseia devolve [].
+export function parseStoryReplyDelivery(body: unknown): NormalizedStoryReplyEvent[] {
+  const out: NormalizedStoryReplyEvent[] = [];
+  try {
+    // deno-lint-ignore no-explicit-any
+    const entries = Array.isArray((body as any)?.entry) ? (body as any).entry : [];
+    for (const entry of entries) {
+      const igUserId = typeof entry?.id === "string" ? entry.id : String(entry?.id ?? "");
+      if (!igUserId || !Array.isArray(entry?.messaging)) continue;
+      for (const item of entry.messaging) {
+        try {
+          const ev = normalizeStoryReply(igUserId, item);
+          if (ev) out.push(ev);
+        } catch {
+          continue;
+        }
+      }
+    }
+  } catch {
+    return [];
+  }
+  return out;
+}
+
+// Re-parse do `raw` já guardado (formato StoryReplyRaw); null para lixo.
+export function storyEventFromRaw(igUserId: string, raw: unknown): NormalizedStoryReplyEvent | null {
+  try {
+    // deno-lint-ignore no-explicit-any
+    const r = raw as any;
+    if (!igUserId || !r || typeof r !== "object" || r.kind !== "story_reply") return null;
+    const mid = nonEmptyString(r.mid);
+    const senderId = nonEmptyString(r.sender_id);
+    const storyId = nonEmptyString(r.story_id);
+    if (!mid || !senderId || !storyId) return null;
+    return buildStoryEvent(igUserId, {
+      kind: "story_reply",
+      mid,
+      sender_id: senderId,
+      story_id: storyId,
+      text: typeof r.text === "string" ? r.text : null,
+      timestamp: typeof r.timestamp === "string" ? toValidIso(r.timestamp) ?? null : null,
+    });
+  } catch {
+    return null;
+  }
+}

@@ -9,12 +9,12 @@
 //
 // Durable-ack (padrão tiktok-webhook):
 //   1. valida assinatura sincronamente (falha -> 401, nada persiste);
-//   2. normaliza a entrega em 1 linha POR COMENTÁRIO e insere TUDO em um
+//   2. normaliza a entrega em 1 linha POR COMENTÁRIO ou resposta a story e insere TUDO em um
 //      lote, awaited, ANTES do 200 (falha -> 500, a Meta reentrega);
 //   3. responde 200 vazio;
 //   4. só então processa via waitUntil (Task 9 injeta o processador real).
 import { timingSafeEqual } from "../_shared/crypto.ts";
-import { parseWebhookDelivery } from "./parse.ts";
+import { parseStoryReplyDelivery, parseWebhookDelivery } from "./parse.ts";
 
 type DbClient = {
   // deno-lint-ignore no-explicit-any
@@ -25,7 +25,9 @@ export interface EventRow {
   id: string;
   delivery_id: string;
   ig_user_id: string;
-  comment_id: string;
+  kind: "comment" | "story_reply";
+  comment_id: string | null;
+  message_mid: string | null;
   raw: unknown;
 }
 
@@ -89,19 +91,35 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
     }
 
     const events = parseWebhookDelivery(body);
-    if (events.length === 0) {
+    const storyEvents = parseStoryReplyDelivery(body);
+    if (events.length === 0 && storyEvents.length === 0) {
       return new Response(null, { status: 200 });
     }
 
     const svc = deps.createServiceDb();
     const deliveryId = randomUUID();
-    const rows: EventRow[] = events.map((e) => ({
-      id: randomUUID(),
-      delivery_id: deliveryId,
-      ig_user_id: e.igUserId,
-      comment_id: e.commentId,
-      raw: e.raw,
-    }));
+    // Toda linha leva todas as chaves: o insert em lote do PostgREST usa a união
+    // das chaves, e o CHECK exige comment_id XOR message_mid conforme o kind.
+    const rows: EventRow[] = [
+      ...events.map((e): EventRow => ({
+        id: randomUUID(),
+        delivery_id: deliveryId,
+        ig_user_id: e.igUserId,
+        kind: "comment",
+        comment_id: e.commentId,
+        message_mid: null,
+        raw: e.raw,
+      })),
+      ...storyEvents.map((e): EventRow => ({
+        id: randomUUID(),
+        delivery_id: deliveryId,
+        ig_user_id: e.igUserId,
+        kind: "story_reply",
+        comment_id: null,
+        message_mid: e.messageMid,
+        raw: e.raw,
+      })),
+    ];
 
     const { error } = await svc.from("instagram_webhook_events").insert(rows);
     if (error) {

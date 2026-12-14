@@ -190,6 +190,8 @@ interface RowCtx {
 }
 
 async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<void> {
+  // Resposta a story: processada na próxima task. Sem carimbo, para o sweep pegar depois.
+  if (row.kind === "story_reply" || row.comment_id === null) return;
   const nowDate = ctx.now();
 
   // 1. Candidatos: contas aptas para este ig_user_id.
