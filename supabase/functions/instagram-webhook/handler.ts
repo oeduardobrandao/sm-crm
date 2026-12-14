@@ -38,6 +38,7 @@ export interface InstagramWebhookDeps {
   waitUntil: (p: Promise<void>) => void;
   processDelivery?: (svc: DbClient, rows: EventRow[]) => Promise<void>;
   randomUUID?: () => string;
+  now?: () => Date;
 }
 
 async function hmacSha256Hex(secret: string, body: string): Promise<string> {
@@ -50,6 +51,7 @@ async function hmacSha256Hex(secret: string, body: string): Promise<string> {
 
 export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
   const randomUUID = deps.randomUUID ?? (() => crypto.randomUUID());
+  const now = deps.now ?? (() => new Date());
   const processDelivery = deps.processDelivery ??
     ((_svc: DbClient, rows: EventRow[]) => {
       console.log(`[instagram-webhook] processDelivery ausente; ${rows.length} evento(s) ficam para o cron`);
@@ -98,6 +100,7 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
 
     const svc = deps.createServiceDb();
     const deliveryId = randomUUID();
+    const ingestedAt = now().toISOString();
     // Toda linha leva todas as chaves: o insert em lote do PostgREST usa a união
     // das chaves, e o CHECK exige comment_id XOR message_mid conforme o kind.
     const rows: EventRow[] = [
@@ -117,7 +120,9 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
         kind: "story_reply",
         comment_id: null,
         message_mid: e.messageMid,
-        raw: e.raw,
+        // Sem timestamp utilizável da Meta vale o instante da ingestão: sem idade
+        // gravada, todo reprocessamento trataria a mensagem como nova.
+        raw: { ...e.raw, timestamp: e.raw.timestamp ?? ingestedAt },
       })),
     ];
 

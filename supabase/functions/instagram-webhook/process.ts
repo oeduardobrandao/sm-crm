@@ -506,8 +506,8 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
   }
 
   // 2. Skips: mensagem da própria conta (anti-loop, além do is_echo do parser) ou
-  // fora da janela de DM. Sem timestamp no payload, vale o instante do
-  // processamento, como no comentário.
+  // fora da janela de DM. A ingestão sempre grava um timestamp; se faltar, vale o
+  // instante do processamento, como no comentário.
   const messageAt = event.timestamp ?? nowDate.toISOString();
   const tooOld = new Date(messageAt).getTime() <= nowDate.getTime() - STORY_RETRY_WINDOW_MS;
   if (event.senderId === row.ig_user_id || tooOld) {
@@ -625,6 +625,10 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   const windowMs = isStory ? STORY_RETRY_WINDOW_MS : RETRY_WINDOW_MS;
   const windowExpired = (at: Date): boolean =>
     new Date(send.comment_created_at).getTime() <= at.getTime() - windowMs;
+  // Falha temporária que não volta mais a ser tentada. A janela de story é curta e já
+  // foi conferida na entrada: relê o relógio, que andou durante as chamadas.
+  const retriesExhausted = (): boolean =>
+    send.attempts >= MAX_ATTEMPTS || windowExpired(isStory ? ctx.now() : nowDate);
 
   // 0. Story fora da janela de 24 h: a Meta recusaria a DM, então nem tenta. Uma DM
   // que já saiu segue para o fechamento normal.
@@ -736,7 +740,8 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   // 2. Token (o já resolvido no claim; a revalidação acima só confirma aptidão).
   const token = await ctx.decryptToken(send.encrypted_access_token);
 
-  // 3. DM: private reply no comentário, DM por IGSID na resposta a story. Retry com dm_status já 'sent' pula direto pra resposta pública.
+  // 3. DM: private reply no comentário, DM por IGSID na resposta a story. Retry com
+  // dm_status já 'sent' pula direto pra resposta pública.
   // `dmDelivered` separa "a Meta aceitou o DM" de "gravamos que aceitou": o
   // try/catch classifica SÓ o resultado de `sendPrivateReply` (a chamada
   // externa); `mark_automation_dm_sent` roda DEPOIS, fora do catch -- uma falha
@@ -779,7 +784,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
         imageUrl = ctx.signMediaUrl ? await ctx.signMediaUrl(media.key) : await signGetUrl(media.key, 7 * 24 * 3600);
       } catch (e) {
         console.error(`[instagram-webhook] presign da mídia falhou no send ${send.send_id}:`, errMessage(e));
-        if (send.attempts >= MAX_ATTEMPTS || windowExpired(nowDate)) {
+        if (retriesExhausted()) {
           const { error } = await ctx.svc
             .from("instagram_automation_sends")
             .update({ status: "failed", error_code: "retry_exhausted" })
@@ -886,9 +891,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
           if (error) throw new Error(`instagram_automation_sends (token_expired): ${errMessage(error)}`);
           return;
         } else if (kind === "transient" || kind === "timeout") {
-          // A janela de story é curta e já foi conferida na entrada: relê o relógio, que
-          // andou durante as chamadas.
-          if (send.attempts >= MAX_ATTEMPTS || windowExpired(isStory ? ctx.now() : nowDate)) {
+          if (retriesExhausted()) {
             const { error } = await ctx.svc
               .from("instagram_automation_sends")
               .update({ status: "failed", error_code: "retry_exhausted" })

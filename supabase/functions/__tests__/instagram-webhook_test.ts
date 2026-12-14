@@ -6,6 +6,7 @@
 import { assertEquals } from "./assert.ts";
 import { createInstagramWebhookHandler } from "../instagram-webhook/handler.ts";
 import type { EventRow, InstagramWebhookDeps } from "../instagram-webhook/handler.ts";
+import { createProcessDelivery } from "../instagram-webhook/process.ts";
 import { createSupabaseQueryMock } from "../../../test/shared/supabaseMock.ts";
 import type { QueryCall } from "../../../test/shared/supabaseMock.ts";
 
@@ -273,4 +274,86 @@ Deno.test("POST só com DMs comuns: 200, sem insert nem processamento", async ()
   );
   assertEquals(res.status, 200);
   assertEquals(callsFor(db, "instagram_webhook_events", "insert").length, 0);
+});
+
+Deno.test("resposta a story sem timestamp utilizável grava o instante da ingestão; a com timestamp e o comentário ficam como vieram", async () => {
+  const INGESTED_AT = new Date("2026-08-14T12:00:00.000Z");
+  const story = (mid: string, timestamp?: unknown) => ({
+    sender: { id: "u2" },
+    recipient: { id: "acc1" },
+    ...(timestamp === undefined ? {} : { timestamp }),
+    message: { mid, text: "quero", reply_to: { story: { id: "st1" } } },
+  });
+  const commentChange = { field: "comments", value: { id: "c1", text: "promo" } };
+  const body = JSON.stringify({
+    object: "instagram",
+    entry: [{
+      id: "acc1",
+      time: 1,
+      changes: [commentChange],
+      messaging: [story("sem"), story("ilegivel", "not-a-date"), story("segundos", 1723640400), story("ok", 1723640400000)],
+    }],
+  });
+
+  const db = createSupabaseQueryMock();
+  const processed: EventRow[] = [];
+  const handler = createInstagramWebhookHandler(baseDeps(db, {
+    now: () => INGESTED_AT,
+    waitUntil: () => {},
+    processDelivery: (_svc, rows) => {
+      processed.push(...rows);
+      return Promise.resolve();
+    },
+  }));
+  const res = await handler(
+    new Request("https://x/instagram-webhook", {
+      method: "POST",
+      headers: { "X-Hub-Signature-256": await sign(body) },
+      body,
+    }),
+  );
+  assertEquals(res.status, 200);
+
+  const rows = callsFor(db, "instagram_webhook_events", "insert")[0].payload as EventRow[];
+  assertEquals(rows[0].raw, commentChange);
+  assertEquals(
+    rows.slice(1).map((r) => [r.message_mid, (r.raw as Record<string, unknown>).timestamp]),
+    [
+      ["sem", INGESTED_AT.toISOString()],
+      ["ilegivel", INGESTED_AT.toISOString()],
+      ["segundos", INGESTED_AT.toISOString()],
+      ["ok", "2024-08-14T13:00:00.000Z"],
+    ],
+  );
+  assertEquals(processed, rows);
+
+  // Com a idade gravada, o sweep que só a alcança 24 h depois carimba sem claim.
+  for (const [hours, claims] of [[23, 1], [24, 0]]) {
+    const later = createSupabaseQueryMock();
+    later.queue("instagram_accounts", "select", {
+      data: [{ id: "a1", client_id: 1, instagram_user_id: "acc1", encrypted_access_token: "enc" }],
+      error: null,
+    });
+    later.queue("instagram_comment_automations", "select", {
+      data: [{
+        id: "auto-1",
+        conta_id: "conta-1",
+        client_id: 1,
+        ig_media_id: null,
+        workflow_post_id: null,
+        story_media_ids: null,
+        keywords: [],
+        trigger_kind: "story_reply",
+        created_at: "2026-08-01T00:00:00.000Z",
+      }],
+      error: null,
+    });
+    later.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "cooldown" }], error: null });
+    await createProcessDelivery({
+      now: () => new Date(INGESTED_AT.getTime() + hours * 60 * 60 * 1000),
+      decryptToken: () => Promise.reject(new Error("sem token no teste")),
+    })(later as never, [rows[1]]);
+    assertEquals(callsFor(later, "rpc:claim_story_automation_send", "rpc").length, claims, `${hours} h`);
+    assertEquals(callsFor(later, "instagram_webhook_events", "update").length, 1, `${hours} h`);
+  }
 });

@@ -2555,6 +2555,39 @@ Deno.test("executeSend story: a janela vence durante a chamada que falhou -> fai
   assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "retry_exhausted" }]);
 });
 
+Deno.test("executeSend: presign da mídia falha e a janela vence no meio -> story esgota, comentário segue com o relógio da entrada", async () => {
+  const cases: Array<[string, unknown, ClaimedSend, number]> = [
+    ["story", revalidatedStoryAutomation({ dm_media: CARD_MEDIA }), storySend(), 24],
+    ["comment", revalidatedAutomation({ dm_media: CARD_MEDIA }), baseClaimedSend(), 7 * 24],
+  ];
+  for (const [kind, automation, send, windowHours] of cases) {
+    const db = createSupabaseQueryMock();
+    queueStoryRevalidation(db, automation);
+    let clock = FIXED_NOW;
+    await executeSend(
+      baseSendCtx(db, {
+        now: () => clock,
+        signMediaUrl: () => {
+          clock = new Date(FIXED_NOW.getTime() + 10_000);
+          return Promise.reject(new Error("r2 down"));
+        },
+      }),
+      { ...send, comment_created_at: new Date(FIXED_NOW.getTime() - windowHours * HOUR_MS + 5_000).toISOString() },
+    );
+    assertEquals(
+      sendUpdatePayloads(db),
+      [
+        kind === "story" ? { status: "failed", error_code: "retry_exhausted" } : {
+          status: "retry",
+          next_attempt_at: new Date(FIXED_NOW.getTime() + BACKOFF_SECONDS[0] * 1000).toISOString(),
+          attempts: 1,
+        },
+      ],
+      kind,
+    );
+  }
+});
+
 Deno.test("executeSend comentário: 25 h atrás + transient continua em retry (janela de 7 dias intacta)", async () => {
   const db = createSupabaseQueryMock();
   db.queue("instagram_comment_automations", "select", { data: revalidatedAutomation(), error: null });
