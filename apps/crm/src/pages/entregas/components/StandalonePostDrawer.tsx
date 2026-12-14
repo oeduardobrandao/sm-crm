@@ -297,8 +297,10 @@ export function StandalonePostDrawer({
     queryKey: ['workspace-slug'],
     queryFn: getWorkspaceSlug,
   });
+  // Never the bare ['hub-token', id]: the client pages cache the whole token row there, and this
+  // query resolves to a plain string. Nesting under it keeps invalidateHubTokenQueries working.
   const { data: hubToken } = useQuery({
-    queryKey: ['hub-token', clienteId],
+    queryKey: ['hub-token', clienteId, 'usable'],
     queryFn: async () => {
       const { data } = await supabase
         .from('client_hub_tokens')

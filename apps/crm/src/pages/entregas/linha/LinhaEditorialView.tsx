@@ -134,8 +134,9 @@ export function LinhaEditorialView({
     queryKey: ['workspace-slug'],
     queryFn: getWorkspaceSlug,
   });
-  // Own key: StandalonePostDrawer caches a plain token string under ['hub-token', id], and both
-  // mount together when a converted post is opened from here.
+  // Own key, separate from the ['hub-token', id] family: StandalonePostDrawer caches a plain token
+  // string under ['hub-token', id, 'usable'], and both mount together when a converted post is
+  // opened from here.
   const { data: hubToken } = useQuery({
     queryKey: ['linha-hub-token', selectedId],
     queryFn: () => getHubToken(selectedId!),
