@@ -172,7 +172,9 @@ export function AutomationFormPhone({
             <li className="phone-cell phone-auto-li">
               <div className="phone-af__warning">
                 <AlertTriangle aria-hidden="true" />
-                <span>{t('form.reconnectWarning')}</span>
+                <span>
+                  {isStory ? t('form.trigger.reconnectWarning') : t('form.reconnectWarning')}
+                </span>
                 <Link
                   to={`/clientes/${form.clientId}/redes-sociais`}
                   className="phone-af__warning-cta"
@@ -190,7 +192,7 @@ export function AutomationFormPhone({
           header={<span id="automacao-gatilho-titulo">{t('form.trigger.label')}</span>}
           footer={
             isStory ? (
-              <span className="phone-af__info">
+              <span className="phone-af__info" role="status">
                 <Info aria-hidden="true" />
                 <span>
                   <strong>{t('form.trigger.messagesAccessTitle')}</strong>
@@ -336,6 +338,7 @@ export function AutomationFormPhone({
                     addKeyword();
                   }
                 }}
+                onBlur={isStory ? addKeyword : undefined}
               />
             </div>
           </li>

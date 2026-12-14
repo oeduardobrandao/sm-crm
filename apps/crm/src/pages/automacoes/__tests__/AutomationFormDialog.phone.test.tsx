@@ -407,6 +407,39 @@ describe('AutomationFormDialog on phones', () => {
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
     });
 
+    it('sair do campo transforma a palavra digitada em chip, só no gatilho de story', async () => {
+      renderForm();
+      await screen.findByRole('dialog', { name: 'form.createTitle' });
+      const input = screen.getByPlaceholderText('form.keywordPlaceholder');
+      const chip = { name: 'form.keywordRemove:{"keyword":"quero"}' };
+      fireEvent.change(input, { target: { value: 'Quero' } });
+      fireEvent.blur(input);
+      expect(input).toHaveValue('Quero');
+      expect(screen.queryByRole('button', chip)).toBeNull();
+
+      fireEvent.click(screen.getByRole('radio', { name: 'form.trigger.storyReply' }));
+      fireEvent.blur(input);
+      expect(input).toHaveValue('');
+      expect(screen.getByRole('button', chip)).toBeInTheDocument();
+    });
+
+    it('avisos do story: acesso às mensagens é um status e a reconexão fala de mensagens', async () => {
+      mockGetStatuses.mockResolvedValue(
+        new Map([[7, { revoked: false, expired: false, canPublish: true, canAutomate: false }]]),
+      );
+      renderForm();
+      await pickClient();
+      expect(await screen.findByText('form.reconnectWarning')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('radio', { name: 'form.trigger.storyReply' }));
+      expect(screen.getByText('form.trigger.reconnectWarning')).toBeInTheDocument();
+      expect(screen.queryByText('form.reconnectWarning')).toBeNull();
+      expect(screen.getByRole('link', { name: 'form.reconnectCta' })).toBeInTheDocument();
+      expect(
+        screen.getByText('form.trigger.messagesAccessTitle').closest('[role="status"]'),
+      ).toHaveTextContent('form.trigger.messagesAccessText');
+    });
+
     it('a Prévia de story mostra a DM com o contexto do story, sem a resposta pública', async () => {
       renderForm();
       await screen.findByRole('dialog', { name: 'form.createTitle' });

@@ -1271,7 +1271,9 @@ export default function AutomationFormDialog({
                         className="h-4 w-4"
                         style={{ color: 'var(--warning)', flexShrink: 0 }}
                       />
-                      <span style={{ flex: 1 }}>{t('form.reconnectWarning')}</span>
+                      <span style={{ flex: 1 }}>
+                        {isStory ? t('form.trigger.reconnectWarning') : t('form.reconnectWarning')}
+                      </span>
                       <Button asChild size="sm" variant="outline">
                         <Link to={`/clientes/${form.clientId}/redes-sociais`}>
                           {t('form.reconnectCta')}
@@ -1289,6 +1291,7 @@ export default function AutomationFormDialog({
 
                 {isStory && (
                   <div
+                    role="status"
                     className="flex items-start gap-2"
                     style={{
                       padding: '0.625rem 0.75rem',
@@ -1440,7 +1443,16 @@ export default function AutomationFormDialog({
                   <label className="text-sm font-medium">
                     {isStory ? t('form.trigger.keywordsLabel') : t('form.keywordsLabel')}
                   </label>
-                  <div className="flex flex-wrap gap-1.5" style={{ marginTop: 6, marginBottom: 6 }}>
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    style={{
+                      marginTop: 6,
+                      marginBottom: 6,
+                      // A story keyword becomes a chip on blur: keep the first one's line
+                      // reserved, so a click on Salvar does not land on a footer that moved.
+                      minHeight: isStory ? '1.5rem' : undefined,
+                    }}
+                  >
                     {form.keywords.map((k) => (
                       <Badge
                         key={k}
@@ -1474,6 +1486,7 @@ export default function AutomationFormDialog({
                         addKeyword();
                       }
                     }}
+                    onBlur={isStory ? addKeyword : undefined}
                     placeholder={t('form.keywordPlaceholder')}
                     aria-describedby={isStory ? 'automacao-palavras-ajuda' : undefined}
                   />

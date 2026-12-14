@@ -1520,6 +1520,49 @@ describe('AutomationFormDialog', () => {
       expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ keywords: ['quero'] }));
     });
 
+    it('sair do campo transforma a palavra digitada em chip, só no gatilho de story', async () => {
+      renderWith();
+      await screen.findByRole('button', { name: 'Clinica X' });
+      const input = screen.getByPlaceholderText('form.keywordPlaceholder');
+      fireEvent.change(input, { target: { value: ' Quero ' } });
+      fireEvent.blur(input);
+      expect(input).toHaveValue(' Quero ');
+      expect(screen.queryByText('quero')).not.toBeInTheDocument();
+
+      fireEvent.click(storyRadio());
+      fireEvent.blur(input);
+      expect(input).toHaveValue('');
+      expect(
+        screen.getByRole('button', { name: 'form.keywordRemove:{"keyword":"quero"}' }),
+      ).toBeInTheDocument();
+    });
+
+    it('o aviso de acesso às mensagens é um status', async () => {
+      renderWith({ initialTriggerKind: 'story_reply' });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      const notice = screen
+        .getByText('form.trigger.messagesAccessTitle')
+        .closest('[role="status"]');
+      expect(notice).toHaveTextContent('form.trigger.messagesAccessText');
+    });
+
+    it('conta sem permissão: o aviso de reconexão fala de mensagens no gatilho de story', async () => {
+      mockGetStatuses.mockResolvedValue(
+        new Map([[7, { revoked: false, expired: false, canPublish: true, canAutomate: false }]]),
+      );
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      expect(await screen.findByText('form.reconnectWarning')).toBeInTheDocument();
+
+      fireEvent.click(storyRadio());
+      expect(screen.getByText('form.trigger.reconnectWarning')).toBeInTheDocument();
+      expect(screen.queryByText('form.reconnectWarning')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'form.reconnectCta' })).toHaveAttribute(
+        'href',
+        '/clientes/7/redes-sociais',
+      );
+    });
+
     it('alvo e resposta pública preenchidos antes da troca não vão no payload de story', async () => {
       renderWith();
       fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
