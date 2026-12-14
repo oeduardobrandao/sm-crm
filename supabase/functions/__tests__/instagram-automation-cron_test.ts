@@ -957,3 +957,365 @@ Deno.test("cron_skips_workspace_when_feature_off: retry de workspace sem o plano
   assertEquals(callsFor(db, "instagram_comment_automations", "update").length, 0);
   assertEquals(callsFor(db, "cron_failures", "insert").length, 0);
 });
+
+// ══════════════ Resposta a story: sweep, retry, re-check, 7b, purge ══════════
+
+const STORY_AUTOMATION_REF = { client_id: CLIENT_ID, conta_id: CONTA_ID, trigger_kind: "story_reply" };
+const COMMENT_AUTOMATION_REF = { client_id: CLIENT_ID, conta_id: CONTA_ID, trigger_kind: "comment" };
+const VELHO = "2026-08-13T11:00:00.000+00:00"; // 25 h antes de FIXED_NOW
+const RECENTE = "2026-08-14T11:00:00.000+00:00"; // 1 h antes de FIXED_NOW
+const TICK_MS = 5 * 60 * 1000;
+
+async function runCron(db: Db, overrides: Partial<InstagramAutomationCronDeps> = {}) {
+  const handler = createInstagramAutomationCronHandler(baseDeps(db, overrides));
+  const response = await handler(
+    new Request("https://example.test/instagram-automation-cron", {
+      headers: { "x-cron-secret": CRON_SECRET },
+    }),
+  );
+  assertEquals(response.status, 200);
+  return await readJson(response);
+}
+
+// Fases 4 e 7 (esta alimenta também a 7b) leem a mesma tabela, nessa ordem.
+function queueAutomations(db: Db, active: unknown[]) {
+  db.queue("instagram_comment_automations", "select", { data: [], error: null });
+  db.queue("instagram_comment_automations", "select", { data: active, error: null });
+  db.queueRpc("claim_retryable_automation_sends", { data: [], error: null });
+}
+
+const plainToken = (t: string) => Promise.resolve(`plain:${t}`);
+
+// Graph falso das assinaturas: registra "METODO token" e deixa cada conta (pelo
+// token) falhar no POST ou não confirmar `messages` no GET.
+function subscriptionsGraph(opts: { failPost?: string[]; fieldsFor?: (token: string) => string[] } = {}) {
+  const calls: Array<{ method: string; path: string; token: string }> = [];
+  const fetchFn = ((input: unknown, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const method = (init?.method ?? "GET").toUpperCase();
+    const token = new Headers(init?.headers).get("Authorization")!.replace("Bearer plain:", "");
+    if (!url.pathname.endsWith("/me/subscribed_apps")) throw new Error(`fetch não mapeado: ${url}`);
+    calls.push({ method, path: `/me/subscribed_apps${url.search}`, token });
+    if (method === "POST") {
+      const body = opts.failPost?.includes(token) ? { error: { message: "graph recusou", code: 10 } } : { success: true };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }
+    const fields = opts.fieldsFor?.(token) ?? ["comments", "messages"];
+    return Promise.resolve(new Response(JSON.stringify({ data: [{ subscribed_fields: fields }] }), { status: 200 }));
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls };
+}
+
+function accountRow(n: number) {
+  return { id: `acct-${String(n).padStart(2, "0")}`, client_id: CLIENT_ID + n, encrypted_access_token: `tok-${n}` };
+}
+
+function storyRefs(n: number) {
+  return Array.from({ length: n }, (_, i) => ({ ...STORY_AUTOMATION_REF, client_id: CLIENT_ID + i }));
+}
+
+Deno.test("instagram-automation-cron: evento órfão de story é reprocessado pelo caminho de story, não carimbado em silêncio", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "select", {
+    data: [{
+      id: "row-story-1",
+      delivery_id: "delivery-1",
+      ig_user_id: "ig-user-1",
+      kind: "story_reply",
+      comment_id: null,
+      message_mid: "mid-1",
+      raw: {
+        kind: "story_reply",
+        sender_id: "igsid-1",
+        mid: "mid-1",
+        text: "quero",
+        story_id: "story-1",
+        timestamp: "2026-08-14T11:30:00.000Z",
+      },
+    }],
+    error: null,
+  });
+  db.queue("instagram_accounts", "select", {
+    data: [{ ...accountRow(0), instagram_user_id: "ig-user-1" }],
+    error: null,
+  });
+  db.queue("instagram_comment_automations", "select", { data: [], error: null }); // fase 4
+  db.queue("instagram_comment_automations", "select", {
+    data: [{
+      id: AUTOMATION_ID,
+      ...STORY_AUTOMATION_REF,
+      ig_media_id: null,
+      workflow_post_id: null,
+      story_media_ids: null,
+      keywords: [],
+      created_at: "2026-08-01T00:00:00.000Z",
+    }],
+    error: null,
+  });
+  db.queueRpc("claim_story_automation_send", { data: [{ send_id: null, outcome: "duplicate" }], error: null });
+  db.queueRpc("claim_retryable_automation_sends", { data: [], error: null });
+
+  assertEquals(await runCron(db), { ok: true, failed: 0 });
+
+  const [sweep] = callsFor(db, "instagram_webhook_events", "select");
+  const columns = String(sweep.selectArgs[0][0]).split(",").map((c) => c.trim());
+  for (const column of ["kind", "comment_id", "message_mid"]) assert(columns.includes(column), `sweep sem ${column}`);
+  assert(hasModifier(sweep, "order", ["received_at", { ascending: true }]));
+
+  const claims = rpcCallsFor(db, "claim_story_automation_send");
+  assertEquals(claims.length, 1);
+  assertEquals((claims[0].payload as Record<string, unknown>).p_message_mid, "mid-1");
+  assertEquals(rpcCallsFor(db, "claim_automation_send").length, 0);
+  assertEquals(callsFor(db, "instagram_webhook_events", "update").length, 1);
+});
+
+Deno.test("instagram-automation-cron: retry de story manda a DM pelo IGSID, não como private reply", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_comment_automations", "select", { data: [], error: null }); // fase 4
+  db.queueRpc("claim_retryable_automation_sends", {
+    data: [claimedSendFixture({
+      trigger_kind: "story_reply",
+      comment_id: null,
+      message_mid: "mid-1",
+      media_id: "story-1",
+      commenter_id: "igsid-1",
+    })],
+    error: null,
+  });
+  db.queue("instagram_comment_automations", "select", {
+    data: {
+      ativo: true,
+      dm_message: "msg",
+      public_reply: null,
+      client_id: CLIENT_ID,
+      ig_media_id: null,
+      workflow_post_id: null,
+      trigger_kind: "story_reply",
+      story_media_ids: null,
+    },
+    error: null,
+  });
+  db.queue("instagram_accounts", "select", { data: { id: ACCOUNT_ROW_ID }, error: null }); // aptidão
+
+  const bodies: unknown[] = [];
+  const fetchFn = ((_input: unknown, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(new Response(JSON.stringify({ message_id: "m1" }), { status: 200 }));
+  }) as unknown as typeof fetch;
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+  assertEquals(bodies, [{ recipient: { id: "igsid-1" }, message: { text: "msg" } }]);
+  assertEquals(callsFor(db, "instagram_automation_sends", "update")[0].payload, { status: "sent" });
+});
+
+Deno.test("instagram-automation-cron: re-check sem 'messages' -> limpa só messages_subscribed_at e notifica quem tem story ativa", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, [COMMENT_AUTOMATION_REF, STORY_AUTOMATION_REF]);
+  db.queue("instagram_accounts", "select", {
+    data: [{ ...accountRow(0), comments_subscribed_at: RECENTE, messages_subscribed_at: VELHO }],
+    error: null,
+  });
+  db.queueRpc("resolve_notification_targets", { data: ["user-1"], error: null });
+  const { fetchFn, calls } = subscriptionsGraph({ fieldsFor: () => ["comments"] });
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+
+  const recheck = callsFor(db, "instagram_accounts", "select")[0];
+  const cutoff = new Date(FIXED_NOW.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  assert(hasModifier(recheck, "or", [`comments_subscribed_at.lt.${cutoff},messages_subscribed_at.lt.${cutoff}`]));
+  assertEquals(calls.length, 1);
+  const updates = callsFor(db, "instagram_accounts", "update");
+  assertEquals(updates.map((u: QueryCall) => u.payload), [{ messages_subscribed_at: null }]);
+  const notified = rpcCallsFor(db, "insert_notification_batch");
+  assertEquals(notified.length, 1);
+  assertEquals(
+    ((notified[0].payload as Record<string, unknown>).p_metadata as Record<string, unknown>).reason,
+    "subscription_lost",
+  );
+});
+
+Deno.test("instagram-automation-cron: re-check sem 'messages' não notifica cliente sem automação de story", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, [COMMENT_AUTOMATION_REF]);
+  db.queue("instagram_accounts", "select", {
+    data: [{ ...accountRow(0), comments_subscribed_at: null, messages_subscribed_at: VELHO }],
+    error: null,
+  });
+  const { fetchFn } = subscriptionsGraph({ fieldsFor: () => [] });
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+
+  // comments nulo continua nulo: o carimbo que não estava posto não entra no update.
+  assertEquals(callsFor(db, "instagram_accounts", "update").map((u: QueryCall) => u.payload), [
+    { messages_subscribed_at: null },
+  ]);
+  assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 0);
+});
+
+Deno.test("instagram-automation-cron: re-check com os dois carimbos vencidos -> um GET, um update, um aviso", async () => {
+  for (
+    const [fields, payload, notices] of [
+      [["comments", "messages"], {
+        comments_subscribed_at: FIXED_NOW.toISOString(),
+        messages_subscribed_at: FIXED_NOW.toISOString(),
+      }, 0],
+      [["messages"], { comments_subscribed_at: null, messages_subscribed_at: FIXED_NOW.toISOString() }, 1],
+      [[], { comments_subscribed_at: null, messages_subscribed_at: null }, 1],
+    ] as Array<[string[], Record<string, unknown>, number]>
+  ) {
+    const db = createSupabaseQueryMock();
+    queueAutomations(db, [STORY_AUTOMATION_REF]);
+    db.queue("instagram_accounts", "select", {
+      data: [{ ...accountRow(0), comments_subscribed_at: VELHO, messages_subscribed_at: VELHO }],
+      error: null,
+    });
+    db.queueRpc("resolve_notification_targets", { data: ["user-1"], error: null });
+    const { fetchFn, calls } = subscriptionsGraph({ fieldsFor: () => fields });
+
+    assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+    assertEquals(calls.map((c) => c.method), ["GET"]);
+    assertEquals(callsFor(db, "instagram_accounts", "update").map((u: QueryCall) => u.payload), [payload]);
+    assertEquals(rpcCallsFor(db, "insert_notification_batch").length, notices);
+  }
+});
+
+Deno.test("instagram-automation-cron: 7b assina messages na conta apta com story ativa e carimba só o que o GET confirma", async () => {
+  const db = createSupabaseQueryMock();
+  // Dois clientes: só o primeiro tem automação de story.
+  queueAutomations(db, [STORY_AUTOMATION_REF, { ...COMMENT_AUTOMATION_REF, client_id: 999 }]);
+  db.queue("instagram_accounts", "select", { data: [], error: null }); // fase 7
+  db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null }); // fase 7b
+  const { fetchFn, calls } = subscriptionsGraph();
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+
+  const eligible = callsFor(db, "instagram_accounts", "select")[1];
+  assert(hasModifier(eligible, "in", ["client_id", [CLIENT_ID]]), "conta sem automação de story não é tocada");
+  assert(hasModifier(eligible, "eq", ["authorization_status", "active"]));
+  assert(hasModifier(eligible, "contains", ["permissions", [
+    "instagram_business_manage_comments",
+    "instagram_business_manage_messages",
+  ]]));
+  assert(hasModifier(eligible, "not", ["encrypted_access_token", "is", null]));
+  assert(hasModifier(eligible, "is", ["messages_subscribed_at", null]));
+  assertEquals(calls, [
+    { method: "POST", path: "/me/subscribed_apps?subscribed_fields=comments,messages", token: "tok-0" },
+    { method: "GET", path: "/me/subscribed_apps", token: "tok-0" },
+  ]);
+  const updates = callsFor(db, "instagram_accounts", "update");
+  assertEquals(updates.map((u: QueryCall) => u.payload), [{ messages_subscribed_at: FIXED_NOW.toISOString() }]);
+  assert(hasModifier(updates[0], "eq", ["id", "acct-00"]));
+});
+
+Deno.test("instagram-automation-cron: 7b sem confirmação no GET -> não carimba, não conta falha e não notifica", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, [STORY_AUTOMATION_REF]);
+  db.queue("instagram_accounts", "select", { data: [], error: null });
+  db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null });
+  const { fetchFn, calls } = subscriptionsGraph({ fieldsFor: () => ["comments"] });
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
+  assertEquals(calls.map((c) => c.method), ["POST", "GET"]);
+  assertEquals(callsFor(db, "instagram_accounts", "update").length, 0);
+  assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 0);
+});
+
+Deno.test("instagram-automation-cron: 7b não roda para quem só tem automação de comentário", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, [COMMENT_AUTOMATION_REF]);
+  assertEquals(await runCron(db), { ok: true, failed: 0 });
+  assertEquals(callsFor(db, "instagram_accounts", "select").length, 1); // só a fase 7
+});
+
+Deno.test("instagram-automation-cron: 7b, falha de uma conta não para as outras nem notifica o cliente", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, storyRefs(3));
+  db.queue("instagram_accounts", "select", { data: [], error: null });
+  db.queue("instagram_accounts", "select", { data: [0, 1, 2].map(accountRow), error: null });
+  const { fetchFn } = subscriptionsGraph({ failPost: ["tok-1"] });
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+
+  const stamped = callsFor(db, "instagram_accounts", "update").map((u: QueryCall) => u.modifiers[0].args[1]);
+  assertEquals([...stamped].sort(), ["acct-00", "acct-02"]);
+  assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 0);
+  const detail = (callsFor(db, "cron_failures", "insert")[0].payload as Record<string, unknown>)
+    .error_detail as { errors: Array<{ accountId?: string }> };
+  assertEquals(detail.errors.map((e) => e.accountId), ["acct-01"]);
+  assert(!JSON.stringify(detail).includes("tok-1"), "token não pode ir para o relatório de falha");
+});
+
+Deno.test("instagram-automation-cron: 7b roda mesmo com a busca de contas da fase 7 falhando", async () => {
+  const db = createSupabaseQueryMock();
+  queueAutomations(db, [STORY_AUTOMATION_REF]);
+  db.queue("instagram_accounts", "select", { data: null, error: { message: "db indisponível" } });
+  db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null });
+  const { fetchFn } = subscriptionsGraph();
+
+  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+  assertEquals(callsFor(db, "instagram_accounts", "update").length, 1);
+});
+
+Deno.test("instagram-automation-cron: 7b tenta no máximo 10 contas por tick e gira: quem nunca confirma não trava as demais", async () => {
+  const attempted = new Set<string>();
+  for (const tick of [0, 1, 2]) {
+    const db = createSupabaseQueryMock();
+    queueAutomations(db, storyRefs(25));
+    db.queue("instagram_accounts", "select", { data: [], error: null });
+    db.queue("instagram_accounts", "select", { data: Array.from({ length: 25 }, (_, i) => accountRow(i)), error: null });
+    const { fetchFn, calls } = subscriptionsGraph({ fieldsFor: () => [] }); // ninguém confirma
+    await runCron(db, {
+      fetchFn,
+      decryptToken: plainToken,
+      now: () => new Date(FIXED_NOW.getTime() + tick * TICK_MS),
+    });
+
+    assert(hasModifier(callsFor(db, "instagram_accounts", "select")[1], "order", ["id", { ascending: true }]));
+    const posts = calls.filter((c) => c.method === "POST").map((c) => c.token);
+    assertEquals(new Set(posts).size, 10);
+    assertEquals(posts.length, 10);
+    posts.forEach((t) => attempted.add(t));
+  }
+  assertEquals(attempted.size, 25, "em 3 ticks as 25 contas precisam ter sido tentadas");
+});
+
+Deno.test("instagram-automation-cron: purge apaga story com mais de 30 dias mesmo sem processed_at, e um delete não depende do outro", async () => {
+  const cutoff = new Date(FIXED_NOW.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  for (const failing of [0, 1]) {
+    const db = createSupabaseQueryMock();
+    // Evento preso: a busca de contas falha, então a linha fica sem carimbo.
+    db.queue("instagram_webhook_events", "select", {
+      data: [{ id: "row-preso", ig_user_id: "ig-user-1", kind: "story_reply", comment_id: null, message_mid: "mid-1", raw: {} }],
+      error: null,
+    });
+    db.queue("instagram_accounts", "select", { data: null, error: { message: "db indisponível" } });
+    queueAutomations(db, []);
+    for (const i of [0, 1]) {
+      db.queue("instagram_webhook_events", "delete", {
+        data: null,
+        error: i === failing ? { message: "delete indisponível" } : null,
+      });
+    }
+
+    assertEquals(await runCron(db), { ok: true, failed: 1 });
+
+    const purges = callsFor(db, "instagram_webhook_events", "delete");
+    assertEquals(purges.length, 2);
+    assertEquals(purges[0].modifiers, [
+      { method: "not", args: ["processed_at", "is", null] },
+      { method: "lt", args: ["received_at", cutoff] },
+    ]);
+    assertEquals(purges[1].modifiers, [
+      { method: "eq", args: ["kind", "story_reply"] },
+      { method: "lt", args: ["received_at", cutoff] },
+    ]);
+  }
+});
+
+Deno.test("instagram-automation-cron: sweep com erro -> o purge de story roda mesmo assim", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "select", { data: null, error: { message: "select indisponível" } });
+  queueAutomations(db, []);
+  assertEquals(await runCron(db), { ok: true, failed: 1 });
+  assertEquals(callsFor(db, "instagram_webhook_events", "delete").length, 2);
+});
