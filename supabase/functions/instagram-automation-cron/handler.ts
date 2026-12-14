@@ -40,14 +40,14 @@
 //   7b. Assinatura de `messages`: contas aptas com automação de story ativa e
 //      `messages_subscribed_at` nulo (conectadas antes do gatilho de story, ou
 //      que a fase 7 acabou de limpar) -> POST dos dois campos + GET, carimba só
-//      o confirmado. Até 10 contas por tick, em rodízio; falha vai só para o log
-//      e a triagem do cron, nunca para o cliente.
+//      o confirmado. Até 10 contas por tick, em rodízio. Falha de uma conta (token
+//      ou Graph) fica só no log; erro de banco conta como falha do cron.
 //   8. Purge: eventos processados há mais de 30 dias e respostas a story (texto
 //      de DM) com mais de 30 dias, processadas ou não.
 import { createProcessDelivery, executeSend } from "../instagram-webhook/process.ts";
 import type { ClaimedSend } from "../instagram-webhook/process.ts";
 import type { EventRow } from "../instagram-webhook/handler.ts";
-import { fetchSubscribedFields, subscribeToAutomationFields } from "../_shared/instagram-messaging.ts";
+import { fetchSubscribedFields, IgApiError, subscribeToAutomationFields } from "../_shared/instagram-messaging.ts";
 import type { IgMessagingDeps } from "../_shared/instagram-messaging.ts";
 import { IG_OPTIONAL_SCOPES } from "../_shared/instagram-scopes.ts";
 import { decryptToken as defaultDecryptToken } from "../_shared/instagram-publish-utils.ts";
@@ -163,7 +163,9 @@ export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<
 
 /**
  * Fase 7b: assina `messages` nas contas já conectadas dos clientes com automação de
- * story ativa. Devolve as falhas por conta; só lança se a busca das contas falhar.
+ * story ativa. Devolve os carimbos que o banco recusou; lança se a busca das contas falhar.
+ * Falha de token ou da Graph numa conta só vai para o log: ela é tentada de novo a cada
+ * tick, e como falha do cron viraria um e-mail de alerta a cada 5 minutos, sem fim.
  *
  * Rodízio: não há coluna de "última tentativa", e um ORDER BY com LIMIT 10 deixaria dez
  * contas que nunca confirmam travando as demais para sempre. Por isso busca todas as
@@ -198,22 +200,28 @@ async function upgradeStorySubscriptions(
 
   const failures: CronErrorEntry[] = [];
   for (const account of batch) {
+    let confirmed: boolean;
     try {
       const token = await deps.decryptToken(account.encrypted_access_token);
       await subscribeToAutomationFields(deps.msgDeps, token);
-      const fields = await fetchSubscribedFields(deps.msgDeps, token);
-      if (!fields.includes("messages")) {
-        console.warn(`[${CRON_NAME}] assinatura de messages não confirmada (conta ${account.id})`);
-        continue;
-      }
-      const { error: updErr } = await svc
-        .from("instagram_accounts")
-        .update({ messages_subscribed_at: deps.now.toISOString() })
-        .eq("id", account.id);
-      if (updErr) throw new Error(errMessage(updErr));
+      confirmed = (await fetchSubscribedFields(deps.msgDeps, token)).includes("messages");
     } catch (err) {
-      console.error(`[${CRON_NAME}] assinatura de messages falhou (conta ${account.id}):`, errMessage(err));
-      failures.push({ accountId: account.id, error: `story subscription: ${errMessage(err)}` });
+      // Só o tipo do erro: o detalhe da Graph já foi logado por igRequest.
+      const reason = err instanceof IgApiError ? `${err.kind}, code ${err.graphCode ?? "?"}` : "erro interno";
+      console.error(`[${CRON_NAME}] assinatura de messages falhou (conta ${account.id}): ${reason}`);
+      continue;
+    }
+    if (!confirmed) {
+      console.warn(`[${CRON_NAME}] assinatura de messages não confirmada (conta ${account.id})`);
+      continue;
+    }
+    const { error: updErr } = await svc
+      .from("instagram_accounts")
+      .update({ messages_subscribed_at: deps.now.toISOString() })
+      .eq("id", account.id);
+    if (updErr) {
+      console.error(`[${CRON_NAME}] carimbo de messages falhou (conta ${account.id}):`, errMessage(updErr));
+      failures.push({ accountId: account.id, error: `story subscription: ${errMessage(updErr)}` });
     }
   }
   return failures;

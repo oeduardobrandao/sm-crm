@@ -1227,22 +1227,62 @@ Deno.test("instagram-automation-cron: 7b não roda para quem só tem automação
   assertEquals(callsFor(db, "instagram_accounts", "select").length, 1); // só a fase 7
 });
 
-Deno.test("instagram-automation-cron: 7b, falha de uma conta não para as outras nem notifica o cliente", async () => {
+Deno.test("instagram-automation-cron: 7b, falha de uma conta não para as outras, não notifica o cliente nem vira alerta do cron", async () => {
   const db = createSupabaseQueryMock();
-  queueAutomations(db, storyRefs(3));
+  queueAutomations(db, storyRefs(4));
   db.queue("instagram_accounts", "select", { data: [], error: null });
-  db.queue("instagram_accounts", "select", { data: [0, 1, 2].map(accountRow), error: null });
+  db.queue("instagram_accounts", "select", { data: [0, 1, 2, 3].map(accountRow), error: null });
   const { fetchFn } = subscriptionsGraph({ failPost: ["tok-1"] });
+  // tok-1 é recusada pela Graph; tok-3 nem descriptografa.
+  const decryptToken = (t: string) =>
+    t === "tok-3" ? Promise.reject(new Error(`falha ao abrir ${t}`)) : plainToken(t);
 
-  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+  const logs: string[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => logs.push(args.map(String).join(" "));
+  try {
+    assertEquals(await runCron(db, { fetchFn, decryptToken }), { ok: true, failed: 0 });
+  } finally {
+    console.error = originalError;
+  }
 
   const stamped = callsFor(db, "instagram_accounts", "update").map((u: QueryCall) => u.modifiers[0].args[1]);
   assertEquals([...stamped].sort(), ["acct-00", "acct-02"]);
+  // Só o carimbo é gravado: authorization_status não muda por esta fase.
+  for (const u of callsFor(db, "instagram_accounts", "update")) {
+    assertEquals(u.payload, { messages_subscribed_at: FIXED_NOW.toISOString() });
+  }
   assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 0);
-  const detail = (callsFor(db, "cron_failures", "insert")[0].payload as Record<string, unknown>)
-    .error_detail as { errors: Array<{ accountId?: string }> };
-  assertEquals(detail.errors.map((e) => e.accountId), ["acct-01"]);
-  assert(!JSON.stringify(detail).includes("tok-1"), "token não pode ir para o relatório de falha");
+  assertEquals(callsFor(db, "cron_failures", "insert").length, 0);
+  for (const id of ["acct-01", "acct-03"]) assert(logs.some((l) => l.includes(id)), `falha de ${id} sem log`);
+  assert(!logs.some((l) => l.includes("tok-")), "token não pode ir para o log");
+});
+
+Deno.test("instagram-automation-cron: 7b, erro de banco (busca ou carimbo) conta como falha e é reportado", async () => {
+  for (const failing of ["select", "update"] as const) {
+    const db = createSupabaseQueryMock();
+    queueAutomations(db, storyRefs(2));
+    db.queue("instagram_accounts", "select", { data: [], error: null }); // fase 7
+    db.queue(
+      "instagram_accounts",
+      "select",
+      failing === "select"
+        ? { data: null, error: { message: "db indisponível" } }
+        : { data: [0, 1].map(accountRow), error: null },
+    );
+    if (failing === "update") {
+      db.queue("instagram_accounts", "update", { data: null, error: { message: "db indisponível" } });
+    }
+    const { fetchFn } = subscriptionsGraph();
+
+    assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+
+    // O carimbo que falhou não impede a conta seguinte.
+    assertEquals(callsFor(db, "instagram_accounts", "update").length, failing === "select" ? 0 : 2);
+    const reports = callsFor(db, "cron_failures", "insert");
+    assertEquals(reports.length, 1);
+    assert(String((reports[0].payload as Record<string, unknown>).error_message).includes("story subscription"));
+  }
 });
 
 Deno.test("instagram-automation-cron: 7b roda mesmo com a busca de contas da fase 7 falhando", async () => {
