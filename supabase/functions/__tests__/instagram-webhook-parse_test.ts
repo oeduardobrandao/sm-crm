@@ -1,5 +1,5 @@
 import { assertEquals } from "./assert.ts";
-import { parseWebhookDelivery } from "../instagram-webhook/parse.ts";
+import { parseStoryReplyDelivery, parseWebhookDelivery, storyEventFromRaw } from "../instagram-webhook/parse.ts";
 
 const value = (id: string) => ({
   id,
@@ -78,7 +78,6 @@ Deno.test("malformed timestamp (NaN, Infinity, out-of-range): vira undefined; ch
 // ---------------------------------------------------------------------------
 // Resposta a story (entry[].messaging[])
 // ---------------------------------------------------------------------------
-import { parseStoryReplyDelivery, storyEventFromRaw } from "../instagram-webhook/parse.ts";
 
 const storyMsg = (message: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
   sender: { id: "ig-sender" },
@@ -163,4 +162,81 @@ Deno.test("storyEventFromRaw: devolve o mesmo evento e null para lixo", () => {
   assertEquals(storyEventFromRaw("acc1", { id: "c1", text: "comentário" }), null);
   assertEquals(storyEventFromRaw("acc1", { ...ev.raw, mid: "" }), null);
   assertEquals(storyEventFromRaw("", ev.raw), null);
+});
+
+// Um caractere que o jsonb recusa derrubaria o INSERT único da entrega, e com ele os comentários.
+Deno.test("story reply: NUL e surrogate solto saem do text antes de virar raw", () => {
+  const out = parseStoryReplyDelivery(delivery(
+    storyMsg({ mid: "m1", text: "qu\u0000ero\u0000", reply_to: { story: { id: "st1" } } }),
+    storyMsg({ mid: "m2", text: "oi \ud83d", reply_to: { story: { id: "st1" } } }),
+    storyMsg({ mid: "m3", text: "oi 😍", reply_to: { story: { id: "st1" } } }),
+  ));
+  assertEquals(out.map((e) => e.raw.text), ["quero", "oi \ufffd", "oi 😍"]);
+  assertEquals(out.map((e) => e.text), ["quero", "oi \ufffd", "oi 😍"]);
+});
+
+Deno.test("story reply: timestamp inutilizável ou fora da faixa plausível vira null, sem perder o evento", () => {
+  const story = { reply_to: { story: { id: "st1" } } };
+  const bad: unknown[] = [
+    undefined,
+    null,
+    "",
+    "not-a-date",
+    NaN,
+    Infinity,
+    1e20,
+    {},
+    1723640400000000, // microssegundos lidos como ms: ano 56589
+    "1723640400000000",
+    1723640400, // segundos lidos como ms: 1970
+    -1,
+    "+056589-01-01T00:00:00.000Z",
+  ];
+  const out = parseStoryReplyDelivery(delivery(
+    ...bad.map((timestamp, i) => storyMsg({ mid: `m${i}`, ...story }, { timestamp })),
+  ));
+  assertEquals(out.length, bad.length);
+  assertEquals(out.map((e) => e.raw.timestamp), bad.map(() => null));
+  assertEquals(out.map((e) => e.timestamp), bad.map(() => undefined));
+});
+
+Deno.test("story reply: timestamp string (ISO e ms em dígitos) vira ISO", () => {
+  const story = { reply_to: { story: { id: "st1" } } };
+  const out = parseStoryReplyDelivery(delivery(
+    storyMsg({ mid: "m1", ...story }, { timestamp: "2024-08-14T13:00:00+0000" }),
+    storyMsg({ mid: "m2", ...story }, { timestamp: "1723640400000" }),
+  ));
+  assertEquals(out.map((e) => e.raw.timestamp), ["2024-08-14T13:00:00.000Z", "2024-08-14T13:00:00.000Z"]);
+});
+
+Deno.test("item malformado em messaging[] não derruba a resposta a story nem o comentário da mesma entrega", () => {
+  const body = {
+    object: "instagram",
+    entry: [{
+      id: "acc1",
+      time: 1,
+      changes: [{ field: "comments", value: value("c1") }],
+      messaging: [
+        null,
+        "lixo",
+        { message: "x" },
+        { sender: null, message: { mid: "m0", reply_to: { story: { id: "st1" } } } },
+        { sender: { id: "s" }, message: { mid: 7, reply_to: { story: { id: "st1" } } } },
+        storyMsg({ mid: "m1", text: { a: 1 }, reply_to: "x" }),
+        storyMsg({ mid: "m2", text: "quero", reply_to: { story: { id: "st1" } } }),
+      ],
+    }],
+  };
+  assertEquals(parseStoryReplyDelivery(body).map((e) => e.messageMid), ["m2"]);
+  assertEquals(parseWebhookDelivery(body).map((e) => e.commentId), ["c1"]);
+});
+
+Deno.test("entry que lança no parse não descarta as respostas a story das outras entries", () => {
+  const entry = (id: unknown, mid: string) => ({
+    id,
+    messaging: [storyMsg({ mid, reply_to: { story: { id: "st1" } } })],
+  });
+  // String({ toString: 1 }) lança TypeError.
+  const out = parseStoryReplyDelivery({ entry: [entry("acc1", "m1"), entry({ toString: 1 }, "m2"), entry("acc2", "m3")] });
+  assertEquals(out.map((e) => [e.igUserId, e.messageMid]), [["acc1", "m1"], ["acc2", "m3"]]);
 });

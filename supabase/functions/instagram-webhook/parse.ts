@@ -111,17 +111,23 @@ function nonEmptyString(v: unknown): string | null {
   return typeof v === "string" && v ? v : null;
 }
 
+// Faixa plausível de uma DM: fora dela a unidade veio errada (segundos ou
+// microssegundos lidos como ms), e um ano de 5 dígitos nem é timestamptz válido.
+const MIN_MESSAGE_MS = Date.UTC(2010, 0, 1);
+const MAX_MESSAGE_MS = Date.UTC(2100, 0, 1);
+
 // O timestamp do messaging vem em ms; aceita também string ISO/numérica.
 function messagingTimestampToIso(ts: unknown): string | null {
-  if (typeof ts === "number" && Number.isFinite(ts)) {
-    const d = new Date(ts);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
-  }
-  if (typeof ts === "string" && ts) {
-    const asNumber = /^\d+$/.test(ts) ? Number(ts) : null;
-    return asNumber !== null ? messagingTimestampToIso(asNumber) : toValidIso(ts) ?? null;
-  }
-  return null;
+  let ms = NaN;
+  if (typeof ts === "number") ms = ts;
+  else if (typeof ts === "string" && ts) ms = /^\d+$/.test(ts) ? Number(ts) : new Date(ts).getTime();
+  return ms >= MIN_MESSAGE_MS && ms < MAX_MESSAGE_MS ? new Date(ms).toISOString() : null;
+}
+
+// O jsonb recusa NUL e surrogate solto, e o INSERT da entrega é um só: um texto
+// desses derrubaria também os comentários que vieram junto.
+function toStorableText(text: string): string {
+  return text.replaceAll("\u0000", "").toWellFormed();
 }
 
 function buildStoryEvent(igUserId: string, raw: StoryReplyRaw): NormalizedStoryReplyEvent {
@@ -150,18 +156,19 @@ function normalizeStoryReply(igUserId: string, item: any): NormalizedStoryReplyE
     mid,
     sender_id: senderId,
     story_id: storyId,
-    text: typeof message.text === "string" ? message.text : null,
+    text: typeof message.text === "string" ? toStorableText(message.text) : null,
     timestamp: messagingTimestampToIso(item.timestamp),
   });
 }
 
-// NUNCA lança: entrega que não parseia devolve [].
+// NUNCA lança: entrega que não parseia devolve [], e um erro inesperado numa entry
+// ou num item pula só ele, sem descartar o que já foi coletado.
 export function parseStoryReplyDelivery(body: unknown): NormalizedStoryReplyEvent[] {
   const out: NormalizedStoryReplyEvent[] = [];
-  try {
-    // deno-lint-ignore no-explicit-any
-    const entries = Array.isArray((body as any)?.entry) ? (body as any).entry : [];
-    for (const entry of entries) {
+  // deno-lint-ignore no-explicit-any
+  const entries = Array.isArray((body as any)?.entry) ? (body as any).entry : [];
+  for (const entry of entries) {
+    try {
       const igUserId = typeof entry?.id === "string" ? entry.id : String(entry?.id ?? "");
       if (!igUserId || !Array.isArray(entry?.messaging)) continue;
       for (const item of entry.messaging) {
@@ -172,9 +179,9 @@ export function parseStoryReplyDelivery(body: unknown): NormalizedStoryReplyEven
           continue;
         }
       }
+    } catch {
+      continue;
     }
-  } catch {
-    return [];
   }
   return out;
 }
@@ -195,7 +202,7 @@ export function storyEventFromRaw(igUserId: string, raw: unknown): NormalizedSto
       sender_id: senderId,
       story_id: storyId,
       text: typeof r.text === "string" ? r.text : null,
-      timestamp: typeof r.timestamp === "string" ? toValidIso(r.timestamp) ?? null : null,
+      timestamp: messagingTimestampToIso(r.timestamp),
     });
   } catch {
     return null;
