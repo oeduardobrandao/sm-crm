@@ -1,8 +1,10 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/entitlements/_helpers.sql
 
--- Instagram story reply -> DM automations: schema (migration 20261221000001) e RPCs
--- (migration 20261221000002, seções 2 a 6 abaixo).
+-- Instagram story reply -> DM automations: schema (migration 20261221000001), RPCs
+-- (migration 20261221000002, seções 2 a 6 abaixo) e a flag de plano com a trava de
+-- alvo (migration 20261221000003, seções 7 e 8). A flag nasce desligada em todo plano:
+-- "ligada" aqui é sempre um workspace_plan_overrides.
 -- Formas de linha por trigger_kind, imutabilidade de trigger_kind, chave de envio
 -- (comment_id XOR message_mid) e de evento, e compatibilidade com linhas 'comment'
 -- antigas (insert sem trigger_kind). Roda como dono da tabela (os CHECKs e triggers
@@ -23,7 +25,7 @@ begin
   insert into clientes (user_id, conta_id, nome, sigla, cor)
     values (v_uid, v_ws, 'C', 'C', '#000') returning id into v_cli;
   insert into workspace_plan_overrides (workspace_id, feature_overrides)
-    values (v_ws, '{"feature_instagram_automation": true}'::jsonb);
+    values (v_ws, '{"feature_instagram_automation": true, "feature_instagram_story_automation": true}'::jsonb);
 
   -- story_reply valido: keywords vazias, sem media, sem resposta publica
   insert into instagram_comment_automations
@@ -219,10 +221,10 @@ rollback;
 -- service_role; os grants são conferidos na seção 6 e na suite 96.
 -- ---------------------------------------------------------------------------
 
--- Um workspace com a flag ligada, um cliente com conta do Instagram (os dois
+-- Um workspace com as duas flags ligadas, um cliente com conta do Instagram (os dois
 -- escopos, carimbos de assinatura passados pelo caso), duas automações de story e
--- uma de comentário.
-create or replace function et_story_fixture(
+-- uma de comentário. Em pg_temp: some com a sessão, mesmo se a suite parar no meio.
+create or replace function pg_temp.et_story_fixture(
   p_comments_at timestamptz, p_messages_at timestamptz,
   out ws uuid, out owner uuid, out cli bigint,
   out story1 uuid, out story2 uuid, out comment1 uuid)
@@ -230,7 +232,7 @@ language plpgsql as $$
 begin
   ws := et_make_workspace('pro');
   insert into workspace_plan_overrides (workspace_id, feature_overrides)
-    values (ws, '{"feature_instagram_automation": true}'::jsonb);
+    values (ws, '{"feature_instagram_automation": true, "feature_instagram_story_automation": true}'::jsonb);
   owner := gen_random_uuid();
   insert into auth.users (id) values (owner);
   insert into workspace_members (user_id, workspace_id, role) values (owner, ws, 'owner');
@@ -259,7 +261,7 @@ begin;
 do $$
 declare f record; r record; v_s record; v_n int;
 begin
-  select * into f from et_story_fixture(now(), now());
+  select * into f from pg_temp.et_story_fixture(now(), now());
 
   -- A mesma pessoa já recebeu a DM de uma automação de comentário: não reserva o
   -- cooldown da automação de story.
@@ -324,7 +326,7 @@ do $$
 declare f record; r record; v_story uuid; v_comment uuid; v_old uuid; v_stale uuid; v_n int;
 begin
   -- só messages assinado: story sai, comentário não
-  select * into f from et_story_fixture(null, now());
+  select * into f from pg_temp.et_story_fixture(null, now());
   insert into instagram_automation_sends
     (message_mid, trigger_kind, automation_id, conta_id, media_id, commenter_id, comment_created_at,
      status, next_attempt_at, attempts)
@@ -383,7 +385,7 @@ begin;
 do $$
 declare f record; v_n int; v_s record;
 begin
-  select * into f from et_story_fixture(now(), now());
+  select * into f from pg_temp.et_story_fixture(now(), now());
   insert into instagram_automation_sends
     (message_mid, trigger_kind, automation_id, conta_id, comment_created_at, status, next_attempt_at)
     values
@@ -433,7 +435,7 @@ select et_grant_hosted_parity();
 do $$
 declare f record; v_kind text; v_n int; r record;
 begin
-  select * into f from et_story_fixture(now(), now());
+  select * into f from pg_temp.et_story_fixture(now(), now());
   insert into instagram_automation_sends
     (message_mid, trigger_kind, automation_id, conta_id, commenter_id, commenter_username,
      comment_text, comment_created_at, status, dm_status)
@@ -482,6 +484,34 @@ begin
     p_reached_only => true, p_search => null, p_limit => 50, p_offset => 0);
   assert v_n = 2, format('old CRM call: %s', v_n);
   reset role;
+
+  -- Exportação (cursor por created_at, id) com p_origin: as páginas pulam quem só
+  -- comentou, e o total conta só a origem pedida.
+  insert into instagram_automation_sends
+    (message_mid, trigger_kind, automation_id, conta_id, commenter_id, commenter_username,
+     comment_text, comment_created_at, status, dm_status)
+    values ('m-3', 'story_reply', f.story2, f.ws, 'igsid-3', 'caio', 'eu', now(), 'sent', 'sent');
+  update instagram_automation_contacts set created_at = now() - case commenter_username
+      when 'ana' then interval '3 hours' when 'bia' then interval '2 hours' else interval '1 hour' end
+    where conta_id = f.ws;
+
+  set local role authenticated;
+  select * into r from list_instagram_automation_contacts(
+    p_export => true, p_limit => 1, p_origin => 'story_reply');
+  assert r.commenter_username = 'ana' and r.total_count = 2, format('export page 1: %s', row_to_json(r));
+  select * into r from list_instagram_automation_contacts(
+    p_export => true, p_limit => 1, p_origin => 'story_reply', p_cursor_at => r.created_at, p_cursor_id => r.id);
+  assert r.commenter_username = 'caio' and r.origins = array['story_reply'] and r.total_count = 2,
+    format('export page 2: %s', row_to_json(r));
+  select count(*) into v_n from list_instagram_automation_contacts(
+    p_export => true, p_limit => 1, p_origin => 'story_reply', p_cursor_at => r.created_at, p_cursor_id => r.id);
+  assert v_n = 0, format('export page 3: %s', v_n);
+  -- sem p_origin a mesma página 2 é a de quem só comentou
+  select * into r from list_instagram_automation_contacts(p_export => true, p_limit => 1);
+  select * into r from list_instagram_automation_contacts(
+    p_export => true, p_limit => 1, p_cursor_at => r.created_at, p_cursor_id => r.id);
+  assert r.commenter_username = 'bia' and r.total_count = 3, format('export without origin: %s', row_to_json(r));
+  reset role;
   raise notice 'PASS 67 seção 5a: origem dos contatos';
 end $$;
 rollback;
@@ -491,7 +521,7 @@ select et_grant_hosted_parity();
 do $$
 declare f record; r record; v_kind text; v_contact uuid;
 begin
-  select * into f from et_story_fixture(now(), now());
+  select * into f from pg_temp.et_story_fixture(now(), now());
   -- Com o trigger desligado o rebuild é quem INSERE o link (com o link já escrito
   -- pelo trigger, um rebuild que ignorasse o gatilho passaria despercebido).
   alter table instagram_automation_sends disable trigger ias_z1_sync_contact_insert;
@@ -534,7 +564,7 @@ begin;
 do $$
 declare f record; r record; v_auto record;
 begin
-  select * into f from et_story_fixture(now(), now());
+  select * into f from pg_temp.et_story_fixture(now(), now());
   select * into r from claim_story_automation_send(
     'mid-1', f.story1, f.ws, 'story-9', 'igsid-1', 'ana', 'quero', now());
   assert mark_automation_dm_sent(r.send_id, 'text'), 'first transition';
@@ -556,4 +586,129 @@ begin
 end $$;
 rollback;
 
-drop function et_story_fixture(timestamptz, timestamptz);
+-- 7. Flag feature_instagram_story_automation: barra só o INSERT de automação de story.
+begin;
+select et_grant_hosted_parity();
+do $$
+declare
+  v_ws uuid; v_uid uuid := gen_random_uuid(); v_cli bigint;
+  v_story uuid; v_n int; v_flags jsonb; v_expected text;
+begin
+  perform 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'plans'
+      and column_name = 'feature_instagram_story_automation'
+      and data_type = 'boolean' and is_nullable = 'NO' and column_default = 'false';
+  assert found, 'plans.feature_instagram_story_automation: boolean NOT NULL DEFAULT false';
+  select count(*) into v_n from plans where feature_instagram_story_automation;
+  assert v_n = 0, format('%s plan(s) with the story flag on', v_n);
+
+  v_ws := et_make_workspace('pro');
+  insert into auth.users (id) values (v_uid);
+  insert into workspace_members (user_id, workspace_id, role) values (v_uid, v_ws, 'owner');
+  update profiles set conta_id = v_ws, active_workspace_id = v_ws, role = 'owner' where id = v_uid;
+  insert into clientes (user_id, conta_id, nome, sigla, cor)
+    values (v_uid, v_ws, 'C', 'C', '#000') returning id into v_cli;
+  insert into workspace_plan_overrides (workspace_id, feature_overrides) values (v_ws, '{}');
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_uid, 'role', 'authenticated')::text, true);
+
+  -- desligada (ausente ou false): recusa com o mesmo formato de erro da flag irmã. A
+  -- flag de story sozinha não basta: a de automação continua valendo.
+  for v_flags, v_expected in values
+    ('{"feature_instagram_automation": true}'::jsonb, 'feature_disabled:feature_instagram_story_automation'),
+    ('{"feature_instagram_automation": true, "feature_instagram_story_automation": false}'::jsonb,
+      'feature_disabled:feature_instagram_story_automation'),
+    ('{"feature_instagram_story_automation": true}'::jsonb, 'feature_disabled:feature_instagram_automation')
+  loop
+    update workspace_plan_overrides set feature_overrides = v_flags where workspace_id = v_ws;
+    set local role authenticated;
+    begin
+      insert into instagram_comment_automations
+        (conta_id, client_id, name, keywords, dm_message, trigger_kind)
+        values (v_ws, v_cli, 'Story', '{}', 'oi', 'story_reply');
+      raise exception 'story insert must be blocked with %', v_flags;
+    exception when sqlstate 'P0001' then
+      assert sqlerrm = v_expected, format('wrong: %s', sqlerrm);
+    end;
+    reset role;
+  end loop;
+
+  -- comentário, explícito ou no default, não lê a flag de story
+  update workspace_plan_overrides set feature_overrides = '{"feature_instagram_automation": true}'
+    where workspace_id = v_ws;
+  set local role authenticated;
+  insert into instagram_comment_automations (conta_id, client_id, name, keywords, dm_message)
+    values (v_ws, v_cli, 'C1', array['x'], 'oi');
+  insert into instagram_comment_automations
+    (conta_id, client_id, name, keywords, dm_message, trigger_kind)
+    values (v_ws, v_cli, 'C2', array['x'], 'oi', 'comment');
+  reset role;
+
+  -- ligada no override do workspace
+  update workspace_plan_overrides set feature_overrides =
+    '{"feature_instagram_automation": true, "feature_instagram_story_automation": true}'
+    where workspace_id = v_ws;
+  set local role authenticated;
+  insert into instagram_comment_automations
+    (conta_id, client_id, name, keywords, dm_message, trigger_kind)
+    values (v_ws, v_cli, 'Story', '{}', 'oi', 'story_reply') returning id into v_story;
+  reset role;
+
+  -- desligada de novo: a existente segue editável e apagável, e uma nova é recusada
+  update workspace_plan_overrides set feature_overrides = '{"feature_instagram_automation": true}'
+    where workspace_id = v_ws;
+  set local role authenticated;
+  update instagram_comment_automations set ativo = false, dm_message = 'editada' where id = v_story;
+  get diagnostics v_n = row_count;
+  assert v_n = 1, format('update with the flag off: %s', v_n);
+  begin
+    insert into instagram_comment_automations
+      (conta_id, client_id, name, keywords, dm_message, trigger_kind)
+      values (v_ws, v_cli, 'Story2', '{}', 'oi', 'story_reply');
+    raise exception 'new story insert must be blocked again';
+  exception when sqlstate 'P0001' then
+    assert sqlerrm = 'feature_disabled:feature_instagram_story_automation', format('wrong: %s', sqlerrm);
+  end;
+  delete from instagram_comment_automations where id = v_story;
+  get diagnostics v_n = row_count;
+  assert v_n = 1, format('delete with the flag off: %s', v_n);
+  reset role;
+  raise notice 'PASS 67 seção 7: flag de story';
+end $$;
+rollback;
+
+-- 8. ica_story_no_workflow_post_chk. O post é de feed, do mesmo cliente e não publicado:
+--    o resolver de alvo o aceita, então quem recusa é o CHECK.
+begin;
+do $$
+declare f record; v_wf bigint; v_post bigint;
+begin
+  select * into f from pg_temp.et_story_fixture(now(), now());
+  insert into workflows (user_id, conta_id, cliente_id, titulo, status)
+    values (f.owner, f.ws, f.cli, 'WF', 'ativo') returning id into v_wf;
+  insert into workflow_posts (workflow_id, conta_id, titulo)
+    values (v_wf, f.ws, 'Feed') returning id into v_post;
+
+  begin
+    insert into instagram_comment_automations
+      (conta_id, client_id, name, keywords, dm_message, trigger_kind, workflow_post_id)
+      values (f.ws, f.cli, 'X', '{}', 'oi', 'story_reply', v_post);
+    raise exception 'story insert with workflow_post_id must be refused';
+  exception when check_violation then
+    assert sqlerrm like '%ica_story_no_workflow_post_chk%', format('wrong: %s', sqlerrm);
+  end;
+  begin
+    update instagram_comment_automations set workflow_post_id = v_post where id = f.story1;
+    raise exception 'story update with workflow_post_id must be refused';
+  exception when check_violation then
+    assert sqlerrm like '%ica_story_no_workflow_post_chk%', format('wrong: %s', sqlerrm);
+  end;
+
+  -- comentário segue podendo mirar o mesmo post, e a publicação dele liga a automação
+  update instagram_comment_automations set workflow_post_id = v_post where id = f.comment1;
+  update workflow_posts set instagram_media_id = 'IG-1' where id = v_post;
+  assert (select ig_media_id from instagram_comment_automations where id = f.comment1) = 'IG-1',
+    'comment automation linked on publish';
+  raise notice 'PASS 67 seção 8: story sem post interno';
+end $$;
+rollback;
