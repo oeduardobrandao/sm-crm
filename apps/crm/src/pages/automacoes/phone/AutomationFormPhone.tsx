@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Eye, ImagePlus, Plus, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, Eye, ImagePlus, Info, Plus, RefreshCw, X } from 'lucide-react';
 import { BottomActionBar } from '@/components/mobile/BottomActionBar';
 import { BottomSheet } from '@/components/mobile/BottomSheet';
 import { FormRow } from '@/components/mobile/FormRow';
@@ -18,9 +18,10 @@ import { PickerCell } from '@/components/mobile/PickerSheet';
 import { SegmentedControl } from '@/components/mobile/SegmentedControl';
 import { DialogTitle } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import type { Cliente, DmButton } from '../../../store';
+import type { Cliente, DmButton, InstagramAutomationTrigger } from '../../../store';
 import type { AutomationFormState } from '../AutomationFormDialog';
 import { MAX_BUTTON_TITLE, MAX_DM_BUTTONS } from '../dmButtons';
+import { TRIGGER_OPTIONS } from '../TriggerKindPicker';
 import './automacoesPhone.css';
 
 function truncate(text: string, max: number): string {
@@ -36,6 +37,11 @@ export interface AutomationFormPhoneProps {
   /** The picked client's Instagram can run automations; false shows the reconnect warning. */
   canAutomate: boolean;
   onClientChange: (clientId: number) => void;
+  /** Editing: the trigger of a saved automation cannot change. */
+  triggerLocked: boolean;
+  onTriggerChange: (trigger: InstagramAutomationTrigger) => void;
+  /** The target of a story automation, as fixed text. */
+  storyTargetLabel: string;
   dmLimit: number;
   dmOverLimit: boolean;
   /** The desktop's post grids (production / published / live re-target picker). `afterSelect`
@@ -84,6 +90,9 @@ export function AutomationFormPhone({
   selectableClientes,
   canAutomate,
   onClientChange,
+  triggerLocked,
+  onTriggerChange,
+  storyTargetLabel,
   dmLimit,
   dmOverLimit,
   renderTargetGrid,
@@ -110,6 +119,7 @@ export function AutomationFormPhone({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
+  const isStory = form.triggerKind === 'story_reply';
   const targetingPost = form.targetMode === 'post' && typeof form.clientId === 'number';
   const selected = form.selectedPost;
   const selectedLabel = selected
@@ -175,86 +185,129 @@ export function AutomationFormPhone({
         </GroupedList>
       </div>
 
-      <div data-tour="campo-alvo">
+      <div role="radiogroup" aria-labelledby="automacao-gatilho-titulo">
         <GroupedList
-          header={t('form.targetLabel')}
+          header={<span id="automacao-gatilho-titulo">{t('form.trigger.label')}</span>}
           footer={
-            targetingPost && form.targetSource === 'production'
-              ? t('form.productionHint')
-              : undefined
+            isStory ? (
+              <span className="phone-af__info">
+                <Info aria-hidden="true" />
+                <span>
+                  <strong>{t('form.trigger.messagesAccessTitle')}</strong>
+                  <span>{t('form.trigger.messagesAccessText')}</span>
+                </span>
+              </span>
+            ) : undefined
           }
         >
-          <li className="phone-cell phone-auto-li">
-            <div className="phone-af__row">
-              {/* 'deleted' (tombstone) matches no segment: nothing is selected until a
-                  real target replaces it, as the desktop radios do. */}
-              <SegmentedControl<AutomationFormState['targetMode']>
-                aria-label={t('form.targetAria')}
-                className="phone-af__segments"
-                value={form.targetMode}
-                onChange={(v) => {
-                  if (v === 'todos')
-                    setForm((f) => ({ ...f, targetMode: 'todos', selectedPost: null }));
-                  else if (v === 'post') setForm((f) => ({ ...f, targetMode: 'post' }));
-                }}
-                options={[
-                  { value: 'todos', label: t('form.targetAll') },
-                  { value: 'post', label: t('form.targetPost') },
-                ]}
-              />
-            </div>
-          </li>
-          {form.targetMode === 'deleted' && (
-            <li className="phone-cell phone-auto-li">
-              <div className="phone-af__warning">
-                <AlertTriangle aria-hidden="true" />
-                <span>{t('form.deletedTargetHint')}</span>
-              </div>
-            </li>
-          )}
-          {form.targetMode === 'post' && form.clientId === '' && (
-            <li className="phone-cell phone-auto-li">
-              <p className="phone-af__note">{t('form.selectClientForPosts')}</p>
-            </li>
-          )}
-          {targetingPost && (
-            <>
-              <li className="phone-cell phone-auto-li">
-                <div className="phone-af__row">
-                  <span className="phone-af__row-label">{t('form.targetSourceLabel')}</span>
-                  <SegmentedControl
-                    aria-label={t('form.targetSourceLabel')}
-                    className="phone-af__segments phone-af__segments--compact"
-                    value={form.targetSource}
-                    onChange={(v) => setForm((f) => ({ ...f, targetSource: v }))}
-                    options={[
-                      { value: 'production', label: t('form.targetSourceProduction') },
-                      { value: 'published', label: t('form.targetSourcePublished') },
-                    ]}
-                  />
-                </div>
-              </li>
+          {TRIGGER_OPTIONS.map(({ value, labelKey }) => {
+            const selected = form.triggerKind === value;
+            return (
               <Cell
-                label={selectedLabel ?? t('phone.post')}
-                subtitle={
-                  selected
-                    ? selected.kind === 'production'
-                      ? t('form.targetSourceProduction')
-                      : t('form.targetSourcePublished')
-                    : undefined
+                key={value}
+                role="radio"
+                aria-checked={selected}
+                label={t(labelKey)}
+                accessory={
+                  selected ? <Check className="phone-check" aria-hidden="true" /> : undefined
                 }
-                value={selected ? undefined : t('phone.choose')}
-                chevron
-                aria-haspopup="dialog"
-                onClick={() => setPickerOpen(true)}
+                disabled={triggerLocked}
+                onClick={() => onTriggerChange(value)}
               />
-            </>
-          )}
+            );
+          })}
         </GroupedList>
       </div>
 
+      <div data-tour="campo-alvo">
+        {isStory ? (
+          <GroupedList header={t('form.targetLabel')}>
+            <Cell label={storyTargetLabel} />
+          </GroupedList>
+        ) : (
+          <GroupedList
+            header={t('form.targetLabel')}
+            footer={
+              targetingPost && form.targetSource === 'production'
+                ? t('form.productionHint')
+                : undefined
+            }
+          >
+            <li className="phone-cell phone-auto-li">
+              <div className="phone-af__row">
+                {/* 'deleted' (tombstone) matches no segment: nothing is selected until a
+                  real target replaces it, as the desktop radios do. */}
+                <SegmentedControl<AutomationFormState['targetMode']>
+                  aria-label={t('form.targetAria')}
+                  className="phone-af__segments"
+                  value={form.targetMode}
+                  onChange={(v) => {
+                    if (v === 'todos')
+                      setForm((f) => ({ ...f, targetMode: 'todos', selectedPost: null }));
+                    else if (v === 'post') setForm((f) => ({ ...f, targetMode: 'post' }));
+                  }}
+                  options={[
+                    { value: 'todos', label: t('form.targetAll') },
+                    { value: 'post', label: t('form.targetPost') },
+                  ]}
+                />
+              </div>
+            </li>
+            {form.targetMode === 'deleted' && (
+              <li className="phone-cell phone-auto-li">
+                <div className="phone-af__warning">
+                  <AlertTriangle aria-hidden="true" />
+                  <span>{t('form.deletedTargetHint')}</span>
+                </div>
+              </li>
+            )}
+            {form.targetMode === 'post' && form.clientId === '' && (
+              <li className="phone-cell phone-auto-li">
+                <p className="phone-af__note">{t('form.selectClientForPosts')}</p>
+              </li>
+            )}
+            {targetingPost && (
+              <>
+                <li className="phone-cell phone-auto-li">
+                  <div className="phone-af__row">
+                    <span className="phone-af__row-label">{t('form.targetSourceLabel')}</span>
+                    <SegmentedControl
+                      aria-label={t('form.targetSourceLabel')}
+                      className="phone-af__segments phone-af__segments--compact"
+                      value={form.targetSource}
+                      onChange={(v) => setForm((f) => ({ ...f, targetSource: v }))}
+                      options={[
+                        { value: 'production', label: t('form.targetSourceProduction') },
+                        { value: 'published', label: t('form.targetSourcePublished') },
+                      ]}
+                    />
+                  </div>
+                </li>
+                <Cell
+                  label={selectedLabel ?? t('phone.post')}
+                  subtitle={
+                    selected
+                      ? selected.kind === 'production'
+                        ? t('form.targetSourceProduction')
+                        : t('form.targetSourcePublished')
+                      : undefined
+                  }
+                  value={selected ? undefined : t('phone.choose')}
+                  chevron
+                  aria-haspopup="dialog"
+                  onClick={() => setPickerOpen(true)}
+                />
+              </>
+            )}
+          </GroupedList>
+        )}
+      </div>
+
       <div data-tour="campo-palavras">
-        <GroupedList header={t('form.keywordsLabel')}>
+        <GroupedList
+          header={isStory ? t('form.trigger.keywordsLabel') : t('form.keywordsLabel')}
+          footer={isStory ? t('form.trigger.keywordsHelp') : undefined}
+        >
           <li className="phone-cell phone-auto-li">
             <div className="phone-af__keywords">
               {form.keywords.map((k) => (
@@ -274,7 +327,7 @@ export function AutomationFormPhone({
                 enterKeyHint="enter"
                 className="phone-af__keyword-input"
                 value={form.keywordInput}
-                aria-label={t('form.keywordsLabel')}
+                aria-label={isStory ? t('form.trigger.keywordsLabel') : t('form.keywordsLabel')}
                 placeholder={t('form.keywordPlaceholder')}
                 onChange={(e) => setForm((f) => ({ ...f, keywordInput: e.target.value }))}
                 onKeyDown={(e) => {
@@ -420,51 +473,53 @@ export function AutomationFormPhone({
         </GroupedList>
       </div>
 
-      <div data-tour="campo-resposta">
-        <GroupedList header={t('form.repliesLabel')} footer={t('form.repliesHelp')}>
-          {replies.map((r, i) => (
-            <li key={i} className="phone-cell phone-auto-li">
-              <div className="phone-af__pair">
-                <div className="phone-af__pair-fields">
-                  <input
-                    type="text"
-                    className="phone-af__input"
-                    value={r}
-                    maxLength={500}
-                    aria-label={t('form.replyVariationLabel', { index: i + 1 })}
-                    placeholder={t('form.replyPlaceholderVariation')}
-                    onChange={(e) => updateReply(i, e.target.value)}
-                  />
-                  <span className="phone-af__count">
-                    {t('form.replyVariationLabel', { index: i + 1 })} · {r.length}/500
-                  </span>
+      {!isStory && (
+        <div data-tour="campo-resposta">
+          <GroupedList header={t('form.repliesLabel')} footer={t('form.repliesHelp')}>
+            {replies.map((r, i) => (
+              <li key={i} className="phone-cell phone-auto-li">
+                <div className="phone-af__pair">
+                  <div className="phone-af__pair-fields">
+                    <input
+                      type="text"
+                      className="phone-af__input"
+                      value={r}
+                      maxLength={500}
+                      aria-label={t('form.replyVariationLabel', { index: i + 1 })}
+                      placeholder={t('form.replyPlaceholderVariation')}
+                      onChange={(e) => updateReply(i, e.target.value)}
+                    />
+                    <span className="phone-af__count">
+                      {t('form.replyVariationLabel', { index: i + 1 })} · {r.length}/500
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="phone-af__remove"
+                    aria-label={t('form.removeReply')}
+                    onClick={() => removeReply(i)}
+                  >
+                    <X aria-hidden="true" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="phone-af__remove"
-                  aria-label={t('form.removeReply')}
-                  onClick={() => removeReply(i)}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              </div>
-            </li>
-          ))}
-          {form.publicReplies.length < maxReplies && (
-            <Cell
-              label={t('form.addReply')}
-              icon={<Plus aria-hidden="true" />}
-              onClick={() => setForm((f) => ({ ...f, publicReplies: [...f.publicReplies, ''] }))}
-            />
-          )}
-        </GroupedList>
-      </div>
+              </li>
+            ))}
+            {form.publicReplies.length < maxReplies && (
+              <Cell
+                label={t('form.addReply')}
+                icon={<Plus aria-hidden="true" />}
+                onClick={() => setForm((f) => ({ ...f, publicReplies: [...f.publicReplies, ''] }))}
+              />
+            )}
+          </GroupedList>
+        </div>
+      )}
 
       <GroupedList aria-label={t('phone.preview')}>
         <Cell
           label={t('phone.preview')}
           icon={<Eye aria-hidden="true" />}
-          value={t('phone.previewValue')}
+          value={isStory ? t('phone.previewValueStory') : t('phone.previewValue')}
           chevron
           aria-haspopup="dialog"
           onClick={() => setPreviewOpen(true)}

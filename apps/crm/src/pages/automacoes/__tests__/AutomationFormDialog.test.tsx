@@ -1376,4 +1376,349 @@ describe('AutomationFormDialog', () => {
       );
     });
   });
+
+  // ── Gatilho "Responder a um story" ───────────────────────────────────────
+  describe('story reply', () => {
+    const STORY_AUTOMATION: InstagramCommentAutomation = {
+      ...EDITING_BASE,
+      name: 'Story existente',
+      trigger_kind: 'story_reply',
+      story_media_ids: null,
+      story_expires_at: null,
+      keywords: [],
+      dm_buttons: [],
+    };
+
+    const commentRadio = () =>
+      screen.getByRole('radio', { name: 'form.trigger.comment' }) as HTMLInputElement;
+    const storyRadio = () =>
+      screen.getByRole('radio', { name: 'form.trigger.storyReply' }) as HTMLInputElement;
+
+    function renderWith(props: Partial<Parameters<typeof AutomationFormDialog>[0]> = {}) {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <AutomationFormDialog
+              open
+              onOpenChange={vi.fn()}
+              editing={null}
+              onSaved={vi.fn()}
+              {...props}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    }
+
+    /** Nome e DM: tudo o que um story exige além do cliente. */
+    function fillNameAndDm() {
+      fireEvent.change(screen.getByLabelText('form.nameLabel'), {
+        target: { value: 'Resposta ao story' },
+      });
+      fireEvent.change(screen.getByLabelText('form.dmLabel'), {
+        target: { value: 'Segue o link!' },
+      });
+    }
+
+    async function save(mock: typeof mockCreate) {
+      fireEvent.click(screen.getByRole('button', { name: 'form.save' }));
+      await waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+    }
+
+    it('abre em "Comentar num post", com o alvo, a resposta pública e sem o aviso de mensagens', async () => {
+      renderWith();
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(screen.getByRole('radiogroup', { name: 'form.trigger.label' })).toBeInTheDocument();
+      expect(commentRadio().checked).toBe(true);
+      expect(storyRadio().checked).toBe(false);
+      expect(screen.getByRole('radio', { name: 'form.targetAll' })).toBeInTheDocument();
+      expect(screen.getByText('form.repliesLabel')).toBeInTheDocument();
+      expect(screen.queryByText('form.trigger.messagesAccessTitle')).not.toBeInTheDocument();
+      expect(screen.queryByText('form.trigger.previewStoryReply')).not.toBeInTheDocument();
+    });
+
+    it('o gatilho de story troca alvo, palavras-chave e prévia, e voltar para comentário desfaz', async () => {
+      renderWith();
+      await screen.findByRole('button', { name: 'Clinica X' });
+      fireEvent.click(storyRadio());
+
+      expect(storyRadio().checked).toBe(true);
+      expect(screen.getByText('form.trigger.messagesAccessTitle')).toBeInTheDocument();
+      expect(screen.getByText('form.trigger.messagesAccessText')).toBeInTheDocument();
+      expect(screen.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'form.targetAll' })).not.toBeInTheDocument();
+      expect(screen.getByText('form.trigger.keywordsLabel')).toBeInTheDocument();
+      expect(screen.getByText('form.trigger.keywordsHelp')).toBeInTheDocument();
+      expect(screen.queryByText('form.repliesLabel')).not.toBeInTheDocument();
+      expect(screen.queryByText('form.repliesPreviewTitle')).not.toBeInTheDocument();
+      expect(screen.getByText('form.trigger.previewStoryReply')).toBeInTheDocument();
+
+      fireEvent.click(commentRadio());
+      expect(screen.queryByText('form.trigger.messagesAccessTitle')).not.toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'form.targetAll' })).toBeInTheDocument();
+      expect(screen.getByText('form.keywordsLabel')).toBeInTheDocument();
+      expect(screen.queryByText('form.trigger.keywordsHelp')).not.toBeInTheDocument();
+      expect(screen.getByText('form.repliesLabel')).toBeInTheDocument();
+      expect(screen.getByText('form.repliesPreviewTitle')).toBeInTheDocument();
+    });
+
+    it('cria sem palavras-chave, mirando todos os stories', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fireEvent.click(storyRadio());
+      fillNameAndDm();
+      await save(mockCreate);
+
+      expect(mockCreate).toHaveBeenCalledWith({
+        client_id: 7,
+        name: 'Resposta ao story',
+        trigger_kind: 'story_reply',
+        ig_media_id: null,
+        media_permalink: null,
+        media_caption: null,
+        workflow_post_id: null,
+        story_media_ids: null,
+        keywords: [],
+        dm_message: 'Segue o link!',
+        dm_buttons: [],
+        dm_media: null,
+        dm_subtitle: null,
+        public_reply: null,
+        public_replies: [],
+      });
+    });
+
+    it('comentário continua exigindo ao menos uma palavra-chave', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fillNameAndDm();
+      fireEvent.click(screen.getByRole('button', { name: 'form.save' }));
+      expect(toast.error).toHaveBeenCalledWith('form.validationKeyword');
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it('criar por comentário segue com o payload de antes, sem campo de story', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fillNameKeywordAndDm();
+      await save(mockCreate);
+      const payload = mockCreate.mock.calls[0][0];
+      expect(payload).not.toHaveProperty('trigger_kind');
+      expect(payload).not.toHaveProperty('story_media_ids');
+    });
+
+    it('palavra digitada sem Enter entra no payload de story, em vez de virar "qualquer resposta"', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fireEvent.click(storyRadio());
+      fillNameAndDm();
+      fireEvent.change(screen.getByPlaceholderText('form.keywordPlaceholder'), {
+        target: { value: ' Quero ' },
+      });
+      await save(mockCreate);
+      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ keywords: ['quero'] }));
+    });
+
+    it('alvo e resposta pública preenchidos antes da troca não vão no payload de story', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'form.targetPost' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Carrossel de agosto' }));
+      fireEvent.change(screen.getByLabelText('form.replyVariationLabel:{"index":1}'), {
+        target: { value: 'Te chamei na DM!' },
+      });
+      fillNameKeywordAndDm();
+      fireEvent.click(storyRadio());
+      // O que serve aos dois gatilhos continua preenchido.
+      expect(screen.getByLabelText('form.nameLabel')).toHaveValue('Minha automacao');
+      expect(screen.getByLabelText('form.dmLabel')).toHaveValue('Segue o link!');
+      await save(mockCreate);
+
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          trigger_kind: 'story_reply',
+          keywords: ['preco'],
+          ig_media_id: null,
+          workflow_post_id: null,
+          media_caption: null,
+          public_reply: null,
+          public_replies: [],
+        }),
+      );
+    });
+
+    it('ir a story e voltar para comentário devolve o alvo e a resposta pública', async () => {
+      renderWith();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'form.targetPost' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Carrossel de agosto' }));
+      fireEvent.change(screen.getByLabelText('form.replyVariationLabel:{"index":1}'), {
+        target: { value: 'Te chamei na DM!' },
+      });
+      fillNameKeywordAndDm();
+      fireEvent.click(storyRadio());
+      fireEvent.click(commentRadio());
+      expect(screen.getByLabelText('form.replyVariationLabel:{"index":1}')).toHaveValue(
+        'Te chamei na DM!',
+      );
+      await save(mockCreate);
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflow_post_id: 501,
+          media_caption: 'Carrossel de agosto',
+          public_replies: ['Te chamei na DM!'],
+        }),
+      );
+      expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('trigger_kind');
+    });
+
+    it('"Post específico" sem post escolhido não bloqueia o story nem busca a grade escondida', async () => {
+      renderWith({ initialTriggerKind: 'story_reply' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fireEvent.click(commentRadio());
+      fireEvent.click(screen.getByRole('radio', { name: 'form.targetPost' }));
+      fireEvent.click(storyRadio());
+      expect(screen.queryByRole('button', { name: 'Carrossel de agosto' })).not.toBeInTheDocument();
+      fillNameAndDm();
+      await save(mockCreate);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('initialTriggerKind abre a criação em story, sem mandar o post semeado como alvo', async () => {
+      renderWith({
+        initialTriggerKind: 'story_reply',
+        initialTarget: {
+          clientId: 7,
+          target: { kind: 'production', workflow_post_id: 602, titulo: 'Story do dia' },
+        },
+      });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(storyRadio().checked).toBe(true);
+      expect(storyRadio().disabled).toBe(false);
+      expect(mockGetClientePosts).not.toHaveBeenCalled();
+      fillNameAndDm();
+      await save(mockCreate);
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          client_id: 7,
+          trigger_kind: 'story_reply',
+          workflow_post_id: null,
+          media_caption: null,
+        }),
+      );
+    });
+
+    it('editar mostra o gatilho travado e o update de comentário não leva trigger_kind', async () => {
+      // EDITING_BASE não tem trigger_kind: ausente vale comentário.
+      renderWith({ editing: EDITING_BASE, initialTriggerKind: 'story_reply' });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(commentRadio().checked).toBe(true);
+      expect(commentRadio().disabled).toBe(true);
+      expect(storyRadio().disabled).toBe(true);
+      await save(mockUpdate);
+      expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('trigger_kind');
+      expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('story_media_ids');
+    });
+
+    it('editar um story mostra o aviso, "Todos os stories" e salva sem trigger_kind', async () => {
+      renderWith({ editing: STORY_AUTOMATION });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(storyRadio().checked).toBe(true);
+      expect(storyRadio().disabled).toBe(true);
+      expect(screen.getByText('form.trigger.messagesAccessTitle')).toBeInTheDocument();
+      expect(screen.getByText('form.storyTarget.all')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('form.nameLabel'), { target: { value: 'Novo nome' } });
+      await save(mockUpdate);
+      const patch = mockUpdate.mock.calls[0][1];
+      expect(patch).toMatchObject({ name: 'Novo nome', keywords: [], public_replies: [] });
+      expect(patch).not.toHaveProperty('trigger_kind');
+    });
+
+    it.each([
+      ['frames escolhidos', { story_media_ids: ['s-1', 's-2'] }],
+      ['post agendado', { workflow_post_id: 602, media_caption: 'Story do dia' }],
+      ['post agendado excluído', { pending_post_deleted_at: '2026-12-01T00:00:00.000Z' }],
+    ])('um story com alvo específico (%s) sobrevive a uma edição qualquer', async (_, target) => {
+      renderWith({ editing: { ...STORY_AUTOMATION, ...target } });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(screen.getByText('form.storyTarget.specific')).toBeInTheDocument();
+      expect(screen.queryByText('form.storyTarget.all')).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('form.nameLabel'), { target: { value: 'Novo nome' } });
+      await save(mockUpdate);
+      const patch = mockUpdate.mock.calls[0][1];
+      for (const column of [
+        'ig_media_id',
+        'media_permalink',
+        'media_caption',
+        'workflow_post_id',
+        'story_media_ids',
+        'story_expires_at',
+        'pending_post_deleted_at',
+        'trigger_kind',
+      ]) {
+        expect(patch).not.toHaveProperty(column);
+      }
+    });
+
+    it('trocar o cliente de um story zera o alvo, que é da conta antiga', async () => {
+      mockGetClientes.mockResolvedValue([...CLIENTES, { id: 8, nome: 'Loja Y', sigla: 'LY' }]);
+      const ok = { revoked: false, expired: false, canPublish: true, canAutomate: true };
+      mockGetStatuses.mockResolvedValue(
+        new Map([
+          [7, ok],
+          [8, ok],
+        ]),
+      );
+      renderWith({
+        editing: {
+          ...STORY_AUTOMATION,
+          story_media_ids: ['s-1'],
+          story_expires_at: '2026-12-15T00:00:00.000Z',
+        },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Loja Y' }));
+      expect(screen.getByText('form.storyTarget.all')).toBeInTheDocument();
+      await save(mockUpdate);
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'auto-1',
+        expect.objectContaining({
+          client_id: 8,
+          workflow_post_id: null,
+          story_media_ids: null,
+          story_expires_at: null,
+        }),
+      );
+      expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('trigger_kind');
+    });
+
+    it('ir a outro cliente e voltar devolve o alvo salvo, sem tocar nele', async () => {
+      mockGetClientes.mockResolvedValue([...CLIENTES, { id: 8, nome: 'Loja Y', sigla: 'LY' }]);
+      const ok = { revoked: false, expired: false, canPublish: true, canAutomate: true };
+      mockGetStatuses.mockResolvedValue(
+        new Map([
+          [7, ok],
+          [8, ok],
+        ]),
+      );
+      renderWith({ editing: { ...STORY_AUTOMATION, story_media_ids: ['s-1'] } });
+      fireEvent.click(await screen.findByRole('button', { name: 'Loja Y' }));
+      expect(screen.getByText('form.storyTarget.all')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clinica X' }));
+      expect(screen.getByText('form.storyTarget.specific')).toBeInTheDocument();
+      await save(mockUpdate);
+      const patch = mockUpdate.mock.calls[0][1];
+      expect(patch).toMatchObject({ client_id: 7 });
+      expect(patch).not.toHaveProperty('story_media_ids');
+      expect(patch).not.toHaveProperty('workflow_post_id');
+    });
+
+    it('mantém as âncoras do tour dos campos que o story também tem', async () => {
+      renderWith({ initialTriggerKind: 'story_reply' });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      for (const anchor of ['campo-alvo', 'campo-palavras', 'campo-dm', 'campo-botoes']) {
+        expect(document.querySelector(`[data-tour="${anchor}"]`)).not.toBeNull();
+      }
+    });
+  });
 });

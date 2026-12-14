@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, ImagePlus, Plus, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ImagePlus, Info, Plus, RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -55,6 +55,7 @@ import {
   type ClientePost,
   type DmButton,
   type DmMedia,
+  type InstagramAutomationTrigger,
   type InstagramCommentAutomation,
   type IgAccountStatus,
 } from '../../store';
@@ -62,6 +63,7 @@ import DmPreview from './DmPreview';
 import CommentReplyPreview from './CommentReplyPreview';
 import LiveMediaPicker from './LiveMediaPicker';
 import { ProductionCard, PublishedCard } from './TargetCards';
+import { TriggerKindPicker } from './TriggerKindPicker';
 import { dmMessageLimit, MAX_BUTTON_TITLE, MAX_DM_BUTTONS, validateDmButtons } from './dmButtons';
 import TourOverlay, { type TourOverlayProps } from './tour/TourOverlay';
 import { AutomationFormPhone } from './phone/AutomationFormPhone';
@@ -136,10 +138,19 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
+/** The keywords plus whatever is typed in the field and was not confirmed with Enter. */
+function withPendingKeyword(keywords: string[], input: string): string[] {
+  const trimmed = input.trim().toLowerCase().slice(0, MAX_KEYWORD_LENGTH);
+  return !trimmed || keywords.includes(trimmed) ? keywords : [...keywords, trimmed];
+}
+
 function emptyState() {
   return {
     name: '',
     clientId: '' as number | '',
+    // Switching triggers only changes this field: the target and public replies of a
+    // comment stay in the state (hidden, never saved on a story) and come back as typed.
+    triggerKind: 'comment' as InstagramAutomationTrigger,
     targetMode: 'todos' as TargetMode,
     targetSource: 'production' as TargetSource,
     selectedPost: null as SelectedTarget | null,
@@ -198,12 +209,23 @@ function seedTarget(editing: InstagramCommentAutomation): {
   return { targetMode: 'todos', targetSource: 'production', selectedPost: null };
 }
 
+/** Whether a saved story automation listens to less than every story of its client. The
+ * tombstone counts: its scheduled story is gone, but it never meant every story. */
+function hasSpecificStoryTarget(editing: InstagramCommentAutomation): boolean {
+  return (
+    editing.story_media_ids != null ||
+    editing.workflow_post_id != null ||
+    editing.pending_post_deleted_at != null
+  );
+}
+
 export default function AutomationFormDialog({
   open,
   onOpenChange,
   editing,
   initialTab,
   initialTarget,
+  initialTriggerKind = 'comment',
   elevated,
   onSaved,
   tour,
@@ -221,6 +243,8 @@ export default function AutomationFormDialog({
    * editor's entry point). Ignored while `editing`, which carries its own
    * target. */
   initialTarget?: { clientId: number; target: SelectedTarget } | null;
+  /** The trigger a creation opens with. Ignored while `editing`, whose trigger is fixed. */
+  initialTriggerKind?: InstagramAutomationTrigger;
   /** Set by callers that render inside the Entregas drawer, whose panel
    * out-stacks the dialog's default z-50. See DRAWER_ELEVATED_Z. */
   elevated?: boolean;
@@ -279,6 +303,8 @@ export default function AutomationFormDialog({
       setForm({
         name: editing.name,
         clientId: editing.client_id,
+        // Rows cached before the column existed carry no trigger_kind: they are comments.
+        triggerKind: editing.trigger_kind === 'story_reply' ? 'story_reply' : 'comment',
         ...seededTargetState,
         // initialTab só decide qual aba abre -- o alvo em si (targetMode,
         // selectedPost) continua vindo inteiro do seed acima.
@@ -301,22 +327,23 @@ export default function AutomationFormDialog({
     } else if (seed) {
       setForm({
         ...emptyState(),
+        triggerKind: initialTriggerKind,
         clientId: seed.clientId,
         targetMode: 'post',
         targetSource: seed.target.kind === 'production' ? 'production' : 'published',
         selectedPost: seed.target,
       });
     } else {
-      setForm(emptyState());
+      setForm({ ...emptyState(), triggerKind: initialTriggerKind });
     }
     setPostsPage(1);
     setProductionPage(1);
     productionPageSeededRef.current = false;
     setSessionUploadedKeys([]);
-    // initialTab is a plain string prop (not an object callers rebuild every
-    // render like initialTarget), so it is safe straight in the deps array --
-    // no ref/identity dance needed to avoid re-seeding on unrelated re-renders.
-  }, [open, editing, initialTab]);
+    // initialTab and initialTriggerKind are plain string props (not objects callers
+    // rebuild every render like initialTarget), so they are safe straight in the deps
+    // array -- no ref/identity dance needed to avoid re-seeding on unrelated re-renders.
+  }, [open, editing, initialTab, initialTriggerKind]);
 
   // A mídia persistida só guarda a key -- a URL assinada de leitura tem que
   // ser buscada à parte para a prévia (e o thumbnail no campo) terem algo
@@ -510,7 +537,13 @@ export default function AutomationFormDialog({
     else closeDialog();
   };
 
-  const targetingPost = form.targetMode === 'post' && typeof form.clientId === 'number';
+  const isStory = form.triggerKind === 'story_reply';
+  /** Editing, and still on the client the automation was saved with. */
+  const keepsSavedClient = editing != null && form.clientId === editing.client_id;
+
+  /** The post grids belong to the comment trigger: a target left behind by a switch to
+   * story must not keep them fetching. */
+  const targetingPost = !isStory && form.targetMode === 'post' && typeof form.clientId === 'number';
 
   /** Distingue o fluxo de re-mirar um alvo órfão (aberto pela ação da
    * listagem, Task 7) do seletor "Publicados" normal: as duas condições
@@ -653,6 +686,49 @@ export default function AutomationFormDialog({
 
   const saveMutation = useMutation({
     mutationFn: () => {
+      const common = {
+        client_id: form.clientId as number,
+        name: form.name.trim(),
+        dm_message: form.dmMessage.trim(),
+        dm_buttons: form.buttons.map((b) => ({ title: b.title.trim(), url: b.url.trim() })),
+        dm_media: form.dmMedia,
+        dm_subtitle: form.dmMedia && form.dmSubtitle.trim() ? form.dmSubtitle.trim() : null,
+      };
+
+      if (isStory) {
+        const story = {
+          ...common,
+          // No keyword means "any reply", so a word typed without Enter cannot be
+          // dropped in silence here: it would widen the automation to everyone.
+          keywords: withPendingKeyword(form.keywords, form.keywordInput),
+          public_reply: null,
+          public_replies: [],
+        };
+        const allStories = {
+          ig_media_id: null,
+          media_permalink: null,
+          media_caption: null,
+          workflow_post_id: null,
+          story_media_ids: null,
+        };
+        if (!editing) {
+          return createInstagramAutomation({
+            ...story,
+            ...allStories,
+            trigger_kind: 'story_reply',
+          });
+        }
+        // This form cannot change a story target, so it leaves those columns alone...
+        if (keepsSavedClient) return updateInstagramAutomation(editing.id, story);
+        // ...except on a client change: the frames and the post are the old account's.
+        return updateInstagramAutomation(editing.id, {
+          ...story,
+          ...allStories,
+          story_expires_at: null,
+          ...(editing.pending_post_deleted_at != null ? { pending_post_deleted_at: null } : {}),
+        });
+      }
+
       const sel = form.targetMode === 'post' ? form.selectedPost : null;
       const target =
         sel === null
@@ -681,16 +757,11 @@ export default function AutomationFormDialog({
       const cleanedReplies = form.publicReplies.map((r) => r.trim()).filter((r) => r !== '');
 
       const payload = {
-        client_id: form.clientId as number,
-        name: form.name.trim(),
+        ...common,
         ...target,
         keywords: form.keywords,
-        dm_message: form.dmMessage.trim(),
-        dm_buttons: form.buttons.map((b) => ({ title: b.title.trim(), url: b.url.trim() })),
         public_replies: cleanedReplies,
         public_reply: cleanedReplies[0] ?? null,
-        dm_media: form.dmMedia,
-        dm_subtitle: form.dmMedia && form.dmSubtitle.trim() ? form.dmSubtitle.trim() : null,
       };
       if (!editing) return createInstagramAutomation(payload);
 
@@ -727,13 +798,12 @@ export default function AutomationFormDialog({
   });
 
   const addKeyword = () => {
-    const trimmed = form.keywordInput.trim().toLowerCase().slice(0, MAX_KEYWORD_LENGTH);
-    if (!trimmed) return;
-    setForm((f) =>
-      f.keywords.includes(trimmed)
-        ? { ...f, keywordInput: '' }
-        : { ...f, keywords: [...f.keywords, trimmed], keywordInput: '' },
-    );
+    if (!form.keywordInput.trim()) return;
+    setForm((f) => ({
+      ...f,
+      keywords: withPendingKeyword(f.keywords, f.keywordInput),
+      keywordInput: '',
+    }));
   };
   const removeKeyword = (k: string) =>
     setForm((f) => ({ ...f, keywords: f.keywords.filter((x) => x !== k) }));
@@ -1013,17 +1083,20 @@ export default function AutomationFormDialog({
       toast.error(t('form.validationName'));
       return;
     }
-    if (form.targetMode === 'deleted') {
-      toast.error(t('form.validationDeletedTarget'));
-      return;
-    }
-    if (form.targetMode === 'post' && !form.selectedPost) {
-      toast.error(t('form.validationPost'));
-      return;
-    }
-    if (form.keywords.length === 0) {
-      toast.error(t('form.validationKeyword'));
-      return;
+    // A story has no post to pick and answers any reply when it has no keyword.
+    if (!isStory) {
+      if (form.targetMode === 'deleted') {
+        toast.error(t('form.validationDeletedTarget'));
+        return;
+      }
+      if (form.targetMode === 'post' && !form.selectedPost) {
+        toast.error(t('form.validationPost'));
+        return;
+      }
+      if (form.keywords.length === 0) {
+        toast.error(t('form.validationKeyword'));
+        return;
+      }
     }
     if (!form.dmMessage.trim()) {
       toast.error(t('form.validationDm'));
@@ -1041,6 +1114,15 @@ export default function AutomationFormDialog({
     saveMutation.mutate();
   };
 
+  const selectTrigger = (triggerKind: InstagramAutomationTrigger) =>
+    setForm((f) => ({ ...f, triggerKind }));
+
+  // Fixed text: every story, or a narrower target already saved on the row.
+  const storyTargetLabel =
+    keepsSavedClient && hasSpecificStoryTarget(editing)
+      ? t('form.storyTarget.specific')
+      : t('form.storyTarget.all');
+
   const previews = (
     <>
       <DmPreview
@@ -1052,17 +1134,21 @@ export default function AutomationFormDialog({
         buttons={form.buttons}
         mediaUrl={form.dmMediaPreviewUrl || null}
         subtitle={form.dmSubtitle}
+        context={form.triggerKind}
+        keyword={form.keywords[0] ?? null}
       />
-      <div style={{ marginTop: '1.25rem' }}>
-        <CommentReplyPreview
-          clientName={selectedCliente?.nome ?? null}
-          clientSigla={selectedCliente?.sigla ?? null}
-          clientCor={selectedCliente?.cor ?? null}
-          clientFotos={fotosDe(selectedCliente)}
-          replies={form.publicReplies}
-          keyword={form.keywords[0] ?? null}
-        />
-      </div>
+      {!isStory && (
+        <div style={{ marginTop: '1.25rem' }}>
+          <CommentReplyPreview
+            clientName={selectedCliente?.nome ?? null}
+            clientSigla={selectedCliente?.sigla ?? null}
+            clientCor={selectedCliente?.cor ?? null}
+            clientFotos={fotosDe(selectedCliente)}
+            replies={form.publicReplies}
+            keyword={form.keywords[0] ?? null}
+          />
+        </div>
+      )}
     </>
   );
 
@@ -1090,6 +1176,9 @@ export default function AutomationFormDialog({
               selectableClientes={selectableClientes}
               canAutomate={canAutomate}
               onClientChange={changeClient}
+              triggerLocked={editing != null}
+              onTriggerChange={selectTrigger}
+              storyTargetLabel={storyTargetLabel}
               dmLimit={dmLimit}
               dmOverLimit={dmOverLimit}
               renderTargetGrid={renderTargetGrid}
@@ -1192,122 +1281,165 @@ export default function AutomationFormDialog({
                   )}
                 </div>
 
+                <TriggerKindPicker
+                  value={form.triggerKind}
+                  onChange={selectTrigger}
+                  disabled={editing != null}
+                />
+
+                {isStory && (
+                  <div
+                    className="flex items-start gap-2"
+                    style={{
+                      padding: '0.625rem 0.75rem',
+                      borderRadius: 8,
+                      background: 'color-mix(in srgb, var(--teal) 12%, transparent)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.8rem',
+                    }}
+                  >
+                    <Info
+                      className="h-4 w-4"
+                      aria-hidden="true"
+                      style={{ flexShrink: 0, marginTop: 2 }}
+                    />
+                    <div>
+                      <strong style={{ display: 'block', fontWeight: 600 }}>
+                        {t('form.trigger.messagesAccessTitle')}
+                      </strong>
+                      <span>{t('form.trigger.messagesAccessText')}</span>
+                    </div>
+                  </div>
+                )}
+
                 <div data-tour="campo-alvo">
                   <label className="text-sm font-medium">{t('form.targetLabel')}</label>
-                  <div
-                    role="radiogroup"
-                    aria-label={t('form.targetAria')}
-                    className="flex gap-4"
-                    style={{ marginTop: 6 }}
-                  >
-                    <label
-                      className="flex items-center gap-2 text-sm"
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <input
-                        type="radio"
-                        name="automacao-alvo"
-                        value="todos"
-                        checked={form.targetMode === 'todos'}
-                        onChange={() =>
-                          setForm((f) => ({ ...f, targetMode: 'todos', selectedPost: null }))
-                        }
-                      />
-                      {t('form.targetAll')}
-                    </label>
-                    <label
-                      className="flex items-center gap-2 text-sm"
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <input
-                        type="radio"
-                        name="automacao-alvo"
-                        value="post"
-                        checked={form.targetMode === 'post'}
-                        onChange={() => setForm((f) => ({ ...f, targetMode: 'post' }))}
-                      />
-                      {t('form.targetPost')}
-                    </label>
-                  </div>
+                  {isStory ? (
+                    <p className="text-sm" style={{ margin: '6px 0 0' }}>
+                      {storyTargetLabel}
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        role="radiogroup"
+                        aria-label={t('form.targetAria')}
+                        className="flex gap-4"
+                        style={{ marginTop: 6 }}
+                      >
+                        <label
+                          className="flex items-center gap-2 text-sm"
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <input
+                            type="radio"
+                            name="automacao-alvo"
+                            value="todos"
+                            checked={form.targetMode === 'todos'}
+                            onChange={() =>
+                              setForm((f) => ({ ...f, targetMode: 'todos', selectedPost: null }))
+                            }
+                          />
+                          {t('form.targetAll')}
+                        </label>
+                        <label
+                          className="flex items-center gap-2 text-sm"
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <input
+                            type="radio"
+                            name="automacao-alvo"
+                            value="post"
+                            checked={form.targetMode === 'post'}
+                            onChange={() => setForm((f) => ({ ...f, targetMode: 'post' }))}
+                          />
+                          {t('form.targetPost')}
+                        </label>
+                      </div>
 
-                  {form.targetMode === 'deleted' && (
-                    <div
-                      className="flex items-start gap-2"
-                      style={{
-                        marginTop: 8,
-                        padding: '0.625rem 0.75rem',
-                        borderRadius: 8,
-                        background: 'rgba(245, 163, 66, 0.12)',
-                        color: 'var(--text-main)',
-                        fontSize: '0.8rem',
-                      }}
-                    >
-                      <AlertTriangle
-                        className="h-4 w-4"
-                        style={{ color: 'var(--warning)', flexShrink: 0, marginTop: 2 }}
-                      />
-                      <span>{t('form.deletedTargetHint')}</span>
-                    </div>
-                  )}
+                      {form.targetMode === 'deleted' && (
+                        <div
+                          className="flex items-start gap-2"
+                          style={{
+                            marginTop: 8,
+                            padding: '0.625rem 0.75rem',
+                            borderRadius: 8,
+                            background: 'rgba(245, 163, 66, 0.12)',
+                            color: 'var(--text-main)',
+                            fontSize: '0.8rem',
+                          }}
+                        >
+                          <AlertTriangle
+                            className="h-4 w-4"
+                            style={{ color: 'var(--warning)', flexShrink: 0, marginTop: 2 }}
+                          />
+                          <span>{t('form.deletedTargetHint')}</span>
+                        </div>
+                      )}
 
-                  {form.targetMode === 'post' &&
-                    (form.clientId === '' ? (
-                      <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 6 }}>
-                        {t('form.selectClientForPosts')}
-                      </p>
-                    ) : (
-                      <div style={{ marginTop: 8 }}>
-                        {/* Mesmo ToggleGroup nos dois casos (fluxo normal e
+                      {form.targetMode === 'post' &&
+                        (form.clientId === '' ? (
+                          <p
+                            style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 6 }}
+                          >
+                            {t('form.selectClientForPosts')}
+                          </p>
+                        ) : (
+                          <div style={{ marginTop: 8 }}>
+                            {/* Mesmo ToggleGroup nos dois casos (fluxo normal e
                         re-mirar): é o mesmo controle, no mesmo lugar do mesmo
                         diálogo, então precisa ter a mesma aparência
                         independente do caminho de entrada. */}
-                        <div
-                          className="flex items-center justify-between"
-                          style={{ marginBottom: 8 }}
-                        >
-                          <ToggleGroup
-                            type="single"
-                            aria-label={t('form.targetSourceLabel')}
-                            value={form.targetSource}
-                            onValueChange={(v) => {
-                              if (!v || v === form.targetSource) return;
-                              setForm((f) => ({ ...f, targetSource: v as TargetSource }));
-                            }}
-                            className="justify-start"
-                          >
-                            <ToggleGroupItem value="production" size="sm">
-                              {t('form.targetSourceProduction')}
-                            </ToggleGroupItem>
-                            <ToggleGroupItem value="published" size="sm">
-                              {t('form.targetSourcePublished')}
-                            </ToggleGroupItem>
-                          </ToggleGroup>
-
-                          {form.targetSource === 'published' && !retargetMode && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={syncingPosts}
-                              onClick={handleRefreshPosts}
+                            <div
+                              className="flex items-center justify-between"
+                              style={{ marginBottom: 8 }}
                             >
-                              {syncingPosts ? (
-                                <Spinner size="sm" />
-                              ) : (
-                                <RefreshCw className="h-4 w-4" />
-                              )}
-                              {t('form.refreshPosts')}
-                            </Button>
-                          )}
-                        </div>
+                              <ToggleGroup
+                                type="single"
+                                aria-label={t('form.targetSourceLabel')}
+                                value={form.targetSource}
+                                onValueChange={(v) => {
+                                  if (!v || v === form.targetSource) return;
+                                  setForm((f) => ({ ...f, targetSource: v as TargetSource }));
+                                }}
+                                className="justify-start"
+                              >
+                                <ToggleGroupItem value="production" size="sm">
+                                  {t('form.targetSourceProduction')}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="published" size="sm">
+                                  {t('form.targetSourcePublished')}
+                                </ToggleGroupItem>
+                              </ToggleGroup>
 
-                        {renderTargetGrid()}
-                      </div>
-                    ))}
+                              {form.targetSource === 'published' && !retargetMode && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={syncingPosts}
+                                  onClick={handleRefreshPosts}
+                                >
+                                  {syncingPosts ? (
+                                    <Spinner size="sm" />
+                                  ) : (
+                                    <RefreshCw className="h-4 w-4" />
+                                  )}
+                                  {t('form.refreshPosts')}
+                                </Button>
+                              )}
+                            </div>
+
+                            {renderTargetGrid()}
+                          </div>
+                        ))}
+                    </>
+                  )}
                 </div>
 
                 <div data-tour="campo-palavras">
-                  <label className="text-sm font-medium">{t('form.keywordsLabel')}</label>
+                  <label className="text-sm font-medium">
+                    {isStory ? t('form.trigger.keywordsLabel') : t('form.keywordsLabel')}
+                  </label>
                   <div className="flex flex-wrap gap-1.5" style={{ marginTop: 6, marginBottom: 6 }}>
                     {form.keywords.map((k) => (
                       <Badge
@@ -1343,7 +1475,20 @@ export default function AutomationFormDialog({
                       }
                     }}
                     placeholder={t('form.keywordPlaceholder')}
+                    aria-describedby={isStory ? 'automacao-palavras-ajuda' : undefined}
                   />
+                  {isStory && (
+                    <p
+                      id="automacao-palavras-ajuda"
+                      style={{
+                        color: 'var(--text-muted)',
+                        fontSize: '0.75rem',
+                        margin: '0.35rem 0 0',
+                      }}
+                    >
+                      {t('form.trigger.keywordsHelp')}
+                    </p>
+                  )}
                 </div>
 
                 <div data-tour="campo-dm">
@@ -1585,65 +1730,70 @@ export default function AutomationFormDialog({
                   </div>
                 </div>
 
-                <div data-tour="campo-resposta">
-                  <span className="text-sm font-medium">{t('form.repliesLabel')}</span>
-                  <p
-                    style={{
-                      fontSize: '0.75rem',
-                      color: 'var(--text-muted)',
-                      margin: '0.1rem 0 0.5rem',
-                    }}
-                  >
-                    {t('form.repliesHelp')}
-                  </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    {(form.publicReplies.length > 0 ? form.publicReplies : ['']).map((r, i) => (
-                      <div key={i} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                        <Input
-                          value={r}
-                          maxLength={500}
-                          aria-label={t('form.replyVariationLabel', { index: i + 1 })}
-                          placeholder={t('form.replyPlaceholderVariation')}
-                          onChange={(e) => updateReply(i, e.target.value)}
-                        />
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            color: 'var(--text-muted)',
-                            flexShrink: 0,
-                            width: '3.2rem',
-                            textAlign: 'right',
-                          }}
+                {!isStory && (
+                  <div data-tour="campo-resposta">
+                    <span className="text-sm font-medium">{t('form.repliesLabel')}</span>
+                    <p
+                      style={{
+                        fontSize: '0.75rem',
+                        color: 'var(--text-muted)',
+                        margin: '0.1rem 0 0.5rem',
+                      }}
+                    >
+                      {t('form.repliesHelp')}
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      {(form.publicReplies.length > 0 ? form.publicReplies : ['']).map((r, i) => (
+                        <div
+                          key={i}
+                          style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}
                         >
-                          {r.length}/500
-                        </span>
+                          <Input
+                            value={r}
+                            maxLength={500}
+                            aria-label={t('form.replyVariationLabel', { index: i + 1 })}
+                            placeholder={t('form.replyPlaceholderVariation')}
+                            onChange={(e) => updateReply(i, e.target.value)}
+                          />
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              color: 'var(--text-muted)',
+                              flexShrink: 0,
+                              width: '3.2rem',
+                              textAlign: 'right',
+                            }}
+                          >
+                            {r.length}/500
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('form.removeReply')}
+                            onClick={() => removeReply(i)}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                      {form.publicReplies.length < MAX_PUBLIC_REPLIES && (
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t('form.removeReply')}
-                          onClick={() => removeReply(i)}
+                          variant="outline"
+                          size="sm"
+                          style={{ alignSelf: 'flex-start' }}
+                          onClick={() =>
+                            setForm((f) => ({ ...f, publicReplies: [...f.publicReplies, ''] }))
+                          }
                         >
-                          <X className="h-4 w-4" />
+                          <Plus className="h-4 w-4" style={{ marginRight: '0.35rem' }} />
+                          {t('form.addReply')}
                         </Button>
-                      </div>
-                    ))}
-                    {form.publicReplies.length < MAX_PUBLIC_REPLIES && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        style={{ alignSelf: 'flex-start' }}
-                        onClick={() =>
-                          setForm((f) => ({ ...f, publicReplies: [...f.publicReplies, ''] }))
-                        }
-                      >
-                        <Plus className="h-4 w-4" style={{ marginRight: '0.35rem' }} />
-                        {t('form.addReply')}
-                      </Button>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               <div className="md:sticky md:top-0 self-start">{previews}</div>

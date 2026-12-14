@@ -78,6 +78,22 @@
     "clientPlaceholder": "Selecione um cliente com Instagram conectado",
     "reconnectWarning": "Esse cliente precisa reconectar o Instagram com permissão para comentários antes de automatizar.",
     "reconnectCta": "Reconectar Instagram",
+    "trigger": {
+      "label": "Quando alguém…",
+      "comment": "Comentar num post",
+      "commentHint": "Como já funciona hoje",
+      "storyReply": "Responder a um story",
+      "storyReplyHint": "A resposta chega no direct",
+      "messagesAccessTitle": "Permita o acesso às mensagens no Instagram",
+      "messagesAccessText": "No app do cliente: Configurações > Mensagens e respostas a stories > Ferramentas conectadas > Permitir acesso às mensagens. Se outra ferramenta já responde stories nesta conta, desligue lá para a pessoa não receber duas DMs.",
+      "keywordsLabel": "Palavras-chave (opcional)",
+      "keywordsHelp": "Deixe vazio para responder a qualquer resposta ao story.",
+      "previewStoryReply": "Respondeu ao seu story"
+    },
+    "storyTarget": {
+      "all": "Todos os stories",
+      "specific": "Um story específico"
+    },
     "targetLabel": "Alvo *",
     "targetAria": "Alvo da automação",
     "targetAll": "Todos os posts",
@@ -256,6 +272,7 @@
     "actionsHeader": "Ações",
     "preview": "Prévia",
     "previewValue": "DM e resposta",
+    "previewValueStory": "DM",
     "mediaPick": "Enviar imagem",
     "mediaLimit": "até 8 MB",
     "post": "Post",

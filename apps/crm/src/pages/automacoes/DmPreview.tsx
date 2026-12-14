@@ -3,10 +3,11 @@
 // template como bolhas empilhadas e a barra "Responder..." ao pé. Cores FIXAS
 // do Instagram light de propósito (é um mockup do app, não uma superfície do
 // CRM), então o painel fica idêntico nos temas claro e escuro do CRM.
+// Com o gatilho de story, a resposta do seguidor aparece acima da DM como contexto.
 // Monograma: sigla/cor do cadastro do cliente; hash do nome só como fallback.
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DmButton } from '@/store';
+import type { DmButton, InstagramAutomationTrigger } from '@/store';
 import { avatarColorClass } from '@/lib/avatarColor';
 import { getInitials } from '@/store';
 import { sanitizeExternalUrl } from '@/utils/security';
@@ -17,6 +18,9 @@ const IG = {
   bubble: '#efefef',
   text: '#111111',
   muted: '#8e8e8e',
+  secondary: '#6b6b6b',
+  sentBubble: '#3797f0',
+  sentText: '#06233f',
   hairline: '#dbdbdb',
 };
 
@@ -61,6 +65,69 @@ export function Avatar({
   );
 }
 
+/** A resposta fictícia do seguidor ao story, do lado direito do chat. O story é só uma
+ * forma: a automação pode valer para qualquer um. */
+function StoryReplyContext({ keyword }: { keyword?: string | null }) {
+  const { t } = useTranslation('automations');
+  const trimmedKeyword = keyword?.trim();
+  return (
+    <div
+      style={{
+        alignSelf: 'flex-end',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        gap: 5,
+        maxWidth: '85%',
+        marginBottom: 10,
+      }}
+    >
+      <span style={{ fontSize: '0.68rem', color: IG.secondary }}>
+        {t('form.trigger.previewStoryReply')}
+      </span>
+      <span
+        aria-hidden="true"
+        style={{
+          position: 'relative',
+          width: 62,
+          height: 108,
+          borderRadius: 10,
+          overflow: 'hidden',
+          background: '#c8553d',
+        }}
+      >
+        <span
+          style={{
+            position: 'absolute',
+            top: -14,
+            left: 14,
+            width: 62,
+            height: 62,
+            borderRadius: '50%',
+            background: '#f2b880',
+          }}
+        />
+      </span>
+      <span
+        style={{
+          maxWidth: '100%',
+          padding: '0.45rem 0.75rem',
+          borderRadius: 18,
+          background: IG.sentBubble,
+          color: IG.sentText,
+          fontSize: '0.8rem',
+          lineHeight: 1.35,
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {trimmedKeyword
+          ? t('form.commentPreviewSample', { keyword: trimmedKeyword })
+          : t('form.commentPreviewSampleGeneric')}
+      </span>
+    </div>
+  );
+}
+
 export default function DmPreview({
   clientName,
   clientSigla,
@@ -70,6 +137,8 @@ export default function DmPreview({
   buttons,
   mediaUrl,
   subtitle,
+  context = 'comment',
+  keyword,
 }: {
   clientName: string | null;
   clientSigla?: string | null;
@@ -82,6 +151,10 @@ export default function DmPreview({
   mediaUrl?: string | null;
   /** Subtítulo do cartão. Só faz sentido junto de `mediaUrl`. */
   subtitle?: string | null;
+  /** O que disparou a DM. Em `story_reply`, a resposta ao story aparece acima dela. */
+  context?: InstagramAutomationTrigger;
+  /** Palavra-chave usada como texto de exemplo da resposta ao story. */
+  keyword?: string | null;
 }) {
   const { t } = useTranslation('automations');
   const trimmedText = text.trim();
@@ -187,6 +260,7 @@ export default function DmPreview({
           >
             {t('form.previewNow')}
           </div>
+          {context === 'story_reply' && <StoryReplyContext keyword={keyword} />}
           {empty ? (
             <p style={{ color: IG.muted, fontSize: '0.78rem', margin: 0, textAlign: 'center' }}>
               {t('form.previewEmpty')}

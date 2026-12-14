@@ -78,6 +78,22 @@
     "clientPlaceholder": "Select a client with Instagram connected",
     "reconnectWarning": "This client needs to reconnect Instagram with the comments permission before automating.",
     "reconnectCta": "Reconnect Instagram",
+    "trigger": {
+      "label": "When someone…",
+      "comment": "Comments on a post",
+      "commentHint": "Works the way it does today",
+      "storyReply": "Replies to a story",
+      "storyReplyHint": "The reply arrives as a DM",
+      "messagesAccessTitle": "Allow access to messages on Instagram",
+      "messagesAccessText": "In the client's app: Settings > Messages and story replies > Connected tools > Allow access to messages. If another tool already replies to stories on this account, turn it off there so people don't get two DMs.",
+      "keywordsLabel": "Keywords (optional)",
+      "keywordsHelp": "Leave empty to respond to any reply to the story.",
+      "previewStoryReply": "Replied to your story"
+    },
+    "storyTarget": {
+      "all": "All stories",
+      "specific": "A specific story"
+    },
     "targetLabel": "Target *",
     "targetAria": "Automation target",
     "targetAll": "All posts",
@@ -256,6 +272,7 @@
     "actionsHeader": "Actions",
     "preview": "Preview",
     "previewValue": "DM and reply",
+    "previewValueStory": "DM",
     "mediaPick": "Upload image",
     "mediaLimit": "up to 8 MB",
     "post": "Post",
