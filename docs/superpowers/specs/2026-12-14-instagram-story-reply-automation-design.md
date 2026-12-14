@@ -1,0 +1,361 @@
+# Automação de resposta a story → DM no Instagram
+
+Data: 2026-12-14 · Status: rascunho para aprovação do dono
+
+Base: `2026-08-14-instagram-comment-dm-automation-design.md` (núcleo comentário → DM)
+e as extensões posteriores (botões, cartão de mídia, variações de resposta pública,
+alvo órfão, contatos). Tudo o que este documento não muda continua como lá.
+
+## Problema e por quê
+
+As automações de hoje só disparam em comentário de post. Story é o outro grande
+canal de captação no Instagram ("responde EU QUERO no story que eu te mando o
+link"), e as agências que usam ManyChat para isso continuam pagando ManyChat à
+parte. Paridade com o ManyChat em stories é o objetivo.
+
+Story não tem comentário: a resposta a um story chega como DM, pelo campo
+`messages` do webhook, e não pelo `comments` que o pipeline atual escuta
+(`instagram-webhook/parse.ts:69` descarta todo o resto).
+
+## Escopo do v1
+
+- Gatilho novo **"Resposta a story"**, ao lado do "Comentário em post".
+- Alvo: **todos os stories** da conta **ou um story específico**, escolhido entre
+  os stories ao vivo agora ou os stories agendados no Mesaas (decisão do dono, B).
+- Palavras-chave **opcionais** neste gatilho: vazio = qualquer resposta dispara
+  (padrão do ManyChat). Com palavras-chave, o matching é o mesmo dos comentários
+  (`_shared/instagram-comment-matching.ts`).
+- Ação: a mesma DM de hoje (texto, botões de link, cartão de mídia), com o
+  mesmo editor e a mesma prévia.
+- Mesmo cooldown (24 h por automação e pessoa), mesmo teto por hora por cliente
+  (contado junto com as de comentário), mesma lista de contatos.
+
+### Fora do v1
+
+- **Menções em story** (decisão do dono: depois, só após teste real em staging;
+  a página dedicada da Meta responde 404 e o payload só aparece de passagem).
+- Resposta pública (story não tem onde responder em público).
+- Fluxos de várias etapas, quick replies, follow-up depois da DM.
+- Superfície no Hub do cliente, ferramentas do MCP.
+
+### Anti-objetivos
+
+- **Nunca guardar DM que não seja resposta a story.** Assinar `messages` faz a
+  Meta mandar ao nosso webhook toda DM que o cliente recebe; o que não for
+  resposta a story é descartado antes de qualquer escrita no banco.
+- Não quebrar nada do fluxo de comentário: todo comportamento atual é coberto
+  pelos testes existentes, que passam sem alteração.
+
+## Abordagens consideradas
+
+1. **Estender o que existe (escolhida pelo dono).** A tabela de automações ganha
+   um tipo de gatilho; envios, eventos e contatos ganham um segundo tipo de
+   chave (o `mid` da DM ao lado do `comment_id`). Reaproveita claim, cooldown,
+   teto, contadores, contatos, editor e lista. Custo: migrations em tabelas
+   quentes e copy-forward das RPCs que citam `comment_id`.
+2. **Tabelas próprias para story.** Zero risco ao fluxo de comentário, mas
+   duplica claim, contadores, contatos e teto (que teria de somar duas tabelas),
+   e a UI teria de juntar duas listas. Os dois fluxos derivariam com o tempo.
+3. **Mesma tabela de automações, envios separados.** Meio-termo que paga a maior
+   parte das migrations da 1 e parte da duplicação da 2.
+
+A 1 venceu porque a maquinaria de "exatamente uma vez" do pipeline de comentário
+é a que queremos para stories; o que muda (janela, destinatário, gatilho) é
+parâmetro, não sistema.
+
+## Fatos da API (Instagram API com Instagram Login)
+
+Lidos na documentação oficial em 2026-12-14 (webhooks, webhooks/examples,
+webhooks/fields, messaging-api). O que a doc não confirma está marcado
+**verificar em staging**.
+
+- Resposta a story chega em `entry[].messaging[]`, não em `entry[].changes[]`:
+  `{ sender: {id}, recipient: {id}, timestamp, message: { mid, text,
+  reply_to: { story: { id, url } } } }`. A doc chama `id` de "story ID";
+  **verificar em staging** que é o media id do frame (o mesmo que a publicação
+  grava em `story_segments[].media_id`).
+- Campo `messages` exige `instagram_business_basic` +
+  `instagram_business_manage_messages`, os mesmos escopos que a automação de
+  comentário já exige. Sem App Review novo.
+- Assinatura por conta: `POST /me/subscribed_apps?subscribed_fields=...`. O POST
+  **substitui** o conjunto: sempre mandar `comments,messages` juntos.
+- Mensagens enviadas pela própria conta voltam com `is_echo: true`.
+- Envio: `POST /{ig_user_id}/messages` com `recipient: {id: <IGSID do remetente>}`,
+  dentro da janela padrão de 24 h. Texto, mídia e templates são aceitos.
+- Quem não segue a conta cai na pasta de Solicitações; a doc não diz que o
+  webhook deixa de chegar nesse caso. **Verificar em staging** com uma conta que
+  não segue.
+- A conta precisa de "Permitir acesso às mensagens" ligado no app do Instagram
+  (Configurações > Mensagens > Ferramentas conectadas); sem isso, nenhum webhook
+  de `messages` chega. A API não expõe esse estado.
+- **Verificar em staging** que o IGSID de quem responde story é o mesmo `from.id`
+  de quem comenta (decide se o contato é deduplicado entre os dois gatilhos).
+
+## Spike em staging primeiro (decisão do dono)
+
+O plano começa por um spike descartável em staging, antes de qualquer migration
+ou UI: assinar `messages` numa conta de teste com papel no app, responder a
+stories (um publicado pelo Mesaas com vários frames e um postado no app) a
+partir de uma conta que segue e de uma que não segue, e registrar os payloads.
+Ele responde aos itens "verificar em staging" acima. O resultado decide o
+escopo:
+
+- **(a) `reply_to.story.id` não bate** com `story_segments[].media_id` nem com
+  o id de `GET /me/stories`: o v1 sai só com **"Todos os stories"**. Saem do
+  plano o seletor "Ao vivo agora", "Agendados no Mesaas", `story_media_ids`,
+  `story_expires_at`, o ramo de story das funções de vínculo e o drawer do post.
+- **(b) resposta de quem não segue não chega** ao webhook: sai assim mesmo, com
+  um aviso no formulário de que só respostas de seguidores disparam.
+- IGSID diferente entre comentário e story: os contatos não são deduplicados
+  entre os dois gatilhos (aceito; a coluna "Origem" deixa claro).
+
+## Dados
+
+Numeração a partir do tail de `main` no momento do PR (hoje `20261220000001`).
+
+### `instagram_comment_automations`
+
+Não renomeia (preserva RLS, grants, FKs, gate e os 20+ consumidores); o nome
+fica impreciso e um `COMMENT ON TABLE` registra isso.
+
+- `trigger_kind text NOT NULL DEFAULT 'comment' CHECK (trigger_kind IN
+  ('comment','story_reply'))`. Imutável depois de criada (trigger
+  `BEFORE UPDATE` recusa a troca), porque envios e contatos antigos dependem dele.
+- `story_media_ids text[] NULL`: os media ids dos frames do story alvo. Story
+  ao vivo escolhido no seletor: o(s) frame(s) escolhido(s). Story agendado no
+  Mesaas: preenchido quando o post publica, a partir de
+  `workflow_posts.story_segments[].media_id`.
+- `story_expires_at timestamptz NULL`: publicação do story + 24 h. Só exibição
+  ("Story expirou"); o processador não lê.
+- CHECKs novos (linhas existentes são `comment` e já satisfazem):
+  - `keywords`: o CHECK atual `array_length(keywords,1) >= 1` **não muda**. Ele já
+    aceita `'{}'` (`array_length` de array vazio é NULL e CHECK com NULL passa),
+    então story com palavras-chave vazias já cabe. "Comentário exige ao menos uma"
+    continua sendo regra do formulário (`AutomationFormDialog.tsx:1024`), não do
+    banco: endurecer com `coalesce(...,0) >= 1` poderia recusar linhas antigas.
+    *Decisão do redator.*
+  - `story_reply` ⇒ `ig_media_id IS NULL`, `public_reply IS NULL`,
+    `public_replies = '[]'`.
+  - `comment` ⇒ `story_media_ids IS NULL`, `story_expires_at IS NULL`.
+- Alvo de story = uma de três formas, como no comentário:
+  - todos os stories: `workflow_post_id IS NULL AND story_media_ids IS NULL`;
+  - story específico ao vivo: `story_media_ids` preenchido;
+  - story agendado no Mesaas: `workflow_post_id` apontando para post
+    `tipo = 'stories'` ainda não publicado; `story_media_ids` nulo até publicar
+    (pendente nunca casa, como hoje).
+- Vínculo do story agendado: as funções de vínculo (`resolve_ica_workflow_post_target`,
+  `link_pending_instagram_automations`, `sweep_pending_instagram_automation_links`,
+  `reconcile_unlinked_automation_targets`, `tombstone_pending_instagram_automations`)
+  hoje excluem `tipo = 'stories'` de propósito. Elas ganham um ramo para
+  `trigger_kind = 'story_reply'`: alvo válido só se o post é `stories`; ao
+  publicar, grava `story_media_ids` (todos os frames com media id) e
+  `story_expires_at`; story marcado `postado` sem media id vira alvo órfão pelo
+  mesmo `target_unlinked_at`. O ramo de comentário continua excluindo stories.
+  Copy-forward verbatim, só as linhas do ramo novo mudam.
+- **Quando o vínculo acontece** (*decisão do redator*): na conclusão, como hoje.
+  O `instagram-publish-cron` publica os frames em vários ticks e só grava
+  `instagram_media_id` (que dispara o vínculo) quando todos terminam; o vínculo
+  lê então todos os `story_segments[].media_id`. Respostas a um frame publicado
+  antes da conclusão (minutos) se perdem: custo aceito para não copiar adiante o
+  `set_story_segment_field`. Story que termina em `falha_publicacao` com parte
+  dos frames no ar nunca vincula e aparece como alvo órfão (mesmo
+  `target_unlinked_at`), e o dono re-mira pelo seletor "Ao vivo agora".
+
+### `instagram_accounts`
+
+- `messages_subscribed_at timestamptz NULL`, mesma semântica de
+  `comments_subscribed_at` (gravada só pelo callback OAuth e pelo cron).
+
+### `instagram_webhook_events`
+
+- `kind text NOT NULL DEFAULT 'comment' CHECK (kind IN ('comment','story_reply'))`,
+  `message_mid text NULL`. CHECK: `comment` ⇒ `comment_id` não nulo;
+  `story_reply` ⇒ `message_mid` não nulo.
+- Para story, `raw` guarda só o mínimo normalizado (`sender_id`, `mid`, `text`,
+  `story_id`, `timestamp`), nunca a entrega inteira nem a URL do CDN.
+
+### `instagram_automation_sends`
+
+- `comment_id` passa a nulo; `message_mid text UNIQUE` (novo);
+  `trigger_kind text NOT NULL DEFAULT 'comment'`; CHECK de exatamente um entre
+  `comment_id` e `message_mid`, coerente com `trigger_kind`.
+- Colunas reaproveitadas com sentido estendido (documentar em `COMMENT ON
+  COLUMN`): `commenter_id` = IGSID de quem respondeu, `comment_text` = trecho da
+  resposta, `comment_created_at` = timestamp da mensagem, `media_id` = id do
+  story respondido. Colunas de resposta pública ficam nulas em story.
+
+### RPCs
+
+- **`claim_story_automation_send(p_message_mid, p_automation_id, p_conta_id,
+  p_story_media_id, p_sender_id, p_sender_username, p_text, p_message_at,
+  p_cooldown_hours)`**: espelho de `claim_automation_send`, mesmo
+  `pg_advisory_xact_lock` (namespace e chave `automation_id:commenter_id`),
+  mesmo cooldown (exclusão da própria linha por `message_mid`, não por
+  `comment_id`), `ON CONFLICT (message_mid) DO NOTHING`. Só `service_role`.
+- **`claim_retryable_automation_sends`**: o `RETURNS TABLE` ganha `message_mid` e
+  `trigger_kind` (muda a assinatura: `DROP` + `CREATE` + re-grant só
+  `service_role`, na mesma migration). Elegibilidade por gatilho: comentário
+  exige `comments_subscribed_at`; story exige `messages_subscribed_at`.
+  Story fora da janela de 24 h não é claimado; `fail_ineligible_automation_sends`
+  o encerra como `failed` com o código que já existe, `reply_window_expired`
+  (a janela passa a depender de `trigger_kind`: 7 dias ou 24 h).
+- **`mark_automation_dm_sent`** e as RPCs de contatos
+  (`sync_instagram_automation_contact`, `rebuild_…`, `snapshot_…`,
+  `instagram_automation_contact_source`): conferir cada uma e ajustar onde
+  `comment_id` aparece; o contato continua chaveado por (`client_id`,
+  `commenter_id`). `instagram_automation_contacts.last_comment_text` recebe o
+  texto da resposta. O CSV de contatos ganha a coluna "Origem" (comentário/story).
+
+## Fluxo
+
+### Assinatura
+
+- Callback OAuth (`instagram-integration`): o POST passa a mandar
+  `subscribed_fields=comments,messages` (troca em `_shared/instagram-messaging.ts`;
+  todo POST de assinatura manda sempre os dois, porque o POST substitui o
+  conjunto). Confirmação por `GET subscribed_apps`, gravando cada carimbo de forma
+  independente (`comments` confirmado não depende de `messages`, e vice-versa).
+- Re-verificação diária do cron: hoje é só GET (limpa `comments_subscribed_at`
+  quando o campo sumiu) e só olha contas com `comments_subscribed_at` velho. Ela
+  ganha a mesma checagem, independente, para `messages_subscribed_at` (seleção
+  própria pela idade desse carimbo). Continua sem POST.
+- Contas já conectadas (e contas cuja re-verificação limpou `messages`): o cron,
+  a cada tick, faz o POST `comments,messages` nas contas aptas que têm automação
+  de story ativa e `messages_subscribed_at` nulo (token já está no banco; sem
+  reconexão), e confirma por GET. Lote pequeno por tick.
+- Painel do app Meta: assinar o campo `messages` no nível do app (passo manual do
+  deploy, prod e staging).
+
+### Webhook (`instagram-webhook`)
+
+1. `parse.ts` passa a ler também `entry[].messaging[]`. Normaliza em evento de
+   story **só** quando é um `message` com `message.reply_to.story.id`,
+   `message.mid` e `is_echo` diferente de `true`, **seja qual for o conteúdo**:
+   texto, emoji da barra de reações rápidas (chega como mensagem de texto),
+   foto, áudio, figurinha ou GIF. Todo o resto de `messaging[]` é descartado sem
+   escrita: DM comum (sem `reply_to.story`), curtida de story e reações a
+   mensagens (`message_reactions`/`reaction`), lida, postback, eco. Payload que
+   não parseia continua virando `[]`. *Decisão do redator*: "qualquer resposta"
+   é qualquer mensagem que responde ao story; quem quiser menos põe
+   palavras-chave.
+2. Persistência e `waitUntil` iguais aos de hoje, com `kind = 'story_reply'`.
+   **Re-parse:** o `processRow` e a varredura de eventos órfãos do cron hoje
+   re-parseiam `raw` embrulhando-o como `changes[]`; com `raw` mínimo de story
+   isso não acharia nada e carimbaria o evento como processado em silêncio. As
+   duas leituras ramificam por `kind`: story lê o `raw` normalizado direto.
+3. Processamento (`process.ts`, função irmã de `processRow`, compartilhando
+   candidatos, conflito entre workspaces, desempate, teto e `executeSend`):
+   - candidatos = contas aptas para `entry.id` com `messages_subscribed_at`;
+   - automações ativas `trigger_kind = 'story_reply'` dos clientes candidatos;
+   - alvo: todos os stories casa qualquer `story_id`; específico casa se
+     `story_id = ANY(story_media_ids)`; pendente nunca casa;
+   - descarta se `sender.id = entry.id` (anti-loop, além do `is_echo`);
+   - palavras-chave: vazio casa qualquer resposta normalizada no passo 1
+     (inclusive sem texto, como foto ou figurinha); com palavras, só texto que
+     casa;
+   - desempate: story específico > todos os stories; depois `created_at`, `id`
+     (mesma regra de hoje). Comentário e story nunca concorrem;
+   - mais de um workspace casando → fail-closed e notificação, como hoje;
+   - claim por `claim_story_automation_send`, teto por hora (mesma consulta,
+     que já conta por automações do cliente), envio.
+
+### Envio
+
+- `executeSend` ramifica no destinatário: comentário → `recipient.comment_id`
+  (private reply); story → `recipient.id` = IGSID. A montagem da mensagem
+  (texto, botões, cartão e a lista de fallbacks de forma) é a mesma.
+- Janela: 24 h a partir do timestamp da mensagem (comentário segue com 7 dias).
+- **Resultado incerto em story segue a política de retry de hoje** (decisão do
+  dono): timeout, erro de rede, erro `transient`, linha `processing` órfã
+  reclamada depois de 10 min e falha do `mark_automation_dm_sent` depois de a
+  Meta aceitar voltam a tentar, com o mesmo backoff e o mesmo teto de tentativas,
+  dentro da janela de 24 h. **Duplicata rara é aceita**: no comentário a Meta
+  recusa a segunda private reply (`already_replied` corrige o estado); numa DM
+  comum não há essa trava, então um crash ou timeout depois da entrega pode
+  mandar a mesma DM duas vezes. Preferimos isso a perder a DM.
+- Por isso `dm_status` **não** ganha `'unknown'` (a seção de dados não muda esse
+  CHECK). "Já respondido" (`already_replied`) não existe para story; esse
+  mapeamento fica só no ramo de comentário.
+- Erros permanentes (usuário bloqueou, fora da janela) → `failed`, sem
+  notificação, como hoje. Código 190 → conta `expired` + notificação, como hoje.
+
+### Cron (`instagram-automation-cron`)
+
+Além do que já faz: re-assinatura de `messages` (acima), retry de envios de
+story pela RPC estendida e encerramento de story fora da janela.
+
+## UI (CRM)
+
+Mockups em artifact acompanham o plano (regra da casa para planos de UI).
+
+- **Formulário** (`AutomationFormDialog` e `AutomationFormPhone`): primeiro passo
+  "Quando alguém…": **Comentar num post** | **Responder a um story**. Com story:
+  - alvo: **Todos os stories** | **Um story específico**, com duas abas: "Ao vivo
+    agora" (stories atuais da conta, cada frame selecionável; rota nova
+    `live-stories` ao lado de `published-media`, que lê `GET /me/stories`) e
+    "Agendados no Mesaas" (posts `tipo = 'stories'` do cliente ainda não
+    publicados, mesmo cartão `ProductionCard`);
+  - palavras-chave com o texto de ajuda "Deixe vazio para responder a qualquer
+    resposta";
+  - sem a seção de resposta pública;
+  - prévia da DM (`DmPreview`) igual, com a bolha da resposta ao story como
+    contexto.
+- **Lista** (`AutomacoesPage`, `AutomacoesPhone`, `AutomationDetailSheet`): ícone
+  e rótulo do gatilho em cada linha; selo "Story expirou" quando
+  `story_expires_at` passou (a automação continua ativa e inofensiva; o dono
+  pausa ou exclui).
+- **Drawer do post** (`PostAutomationSection`): em post `tipo = 'stories'` que
+  vai para o Instagram, a seção aparece e cria automação de resposta a story já
+  mirada nele (hoje a seção se esconde em stories, linha 72).
+- **Checklist** (`AutomacoesChecklist`): passo novo "Permitir acesso às
+  mensagens no Instagram", com o caminho no app, mostrado quando o workspace
+  tem automação de story. O mesmo passo avisa: se a conta ainda estiver ligada
+  a outra ferramenta de automação (ManyChat e similares) com regra de story, a
+  pessoa recebe duas DMs. Em comentário a Meta impede a segunda private reply;
+  em story, não. *Decisão do redator*: aviso, sem detecção.
+- **Contatos**: coluna/filtro "Origem" (comentário, story).
+- Textos novos em pt e en; sem travessão em texto de interface.
+- Tour existente não muda.
+
+## Plano e permissões
+
+- Mesma flag `feature_instagram_automation` e o mesmo gate INSERT-only. Nenhuma
+  coluna nova em `plans`, então nenhum redeploy dos importadores de
+  `_shared/entitlements.ts`.
+- Mesmos papéis: mutação só owner/admin, agent lê. Acesso por cliente:
+  a tabela já tem o predicado; os campos novos não mudam isso.
+
+## Testes
+
+- Deno: parser (story reply, eco, DM comum descartada, reação, payload
+  quebrado), processamento (alvo todos/específico/pendente, keywords vazias,
+  anti-loop, desempate, conflito entre workspaces, teto compartilhado), envio
+  (destinatário por gatilho, timeout → retry, janela de 24 h),
+  assinatura com os dois campos, cron (re-assinatura, retry, janela).
+- SQL (`supabase/tests/entitlements/`): CHECKs novos, `trigger_kind` imutável,
+  claim de story (cooldown, duplicata), vínculo de story agendado ao publicar.
+- Vitest: formulário (desktop e phone), lista, drawer do post, checklist,
+  contatos.
+- Todos os testes atuais de comentário passam sem alteração.
+- Staging: o spike no início (acima) e, antes do merge, o fluxo inteiro de novo
+  com conta que segue e conta que não segue.
+
+## Ordem de deploy
+
+1. Painel do app Meta (staging e prod): assinar o campo `messages`.
+2. Migration (aditiva para o fluxo de comentário).
+3. `instagram-webhook`, `instagram-automation-cron` e `instagram-integration`
+   (todas `--no-verify-jwt`). Antes da migration o webhook novo falha ao gravar
+   `kind`; por isso a migration vem antes.
+4. Merge (frontend).
+
+Rollback: frontend, depois as functions; a migration pode ficar (a function
+antiga lê só `changes[]` e descarta tudo de `messaging[]`; a assinatura de
+`messages` pode ficar).
+
+## O que fica para quem constrói
+
+Nomes de componentes e arquivos novos, a forma exata da rota `live-stories`,
+o layout do seletor de frames, o tamanho do lote de re-assinatura por tick e
+a organização interna de `process.ts` (função irmã ou ramificação), desde que
+os testes de comentário não mudem.
