@@ -1,5 +1,5 @@
 import { i18n } from '@mesaas/i18n';
-import type { DownscalePlan } from './downscalePlan';
+import { VIDEO_BITRATE_CAP, type DownscalePlan } from './downscalePlan';
 
 export type Adjustment = {
   width: number;
@@ -86,7 +86,9 @@ export function videoArguments(
     filter = `[0:v]split[bg][fg];[bg]${cropFilter(1.08, 0.5, 0.5)},boxblur=20:2[blur];[fg]scale=${a.width}:${a.height}:force_original_aspect_ratio=decrease:force_divisible_by=2[front];[blur][front]overlay=(W-w)/2:(H-h)/2,setsar=1[v]`;
   }
   // Leave room for audio/container overhead; validate actual bytes after encoding.
-  const bitrate = Math.floor(Math.min(8_000_000, (maxBytes * 8 * 0.88) / duration - 128_000));
+  const bitrate = Math.floor(
+    Math.min(VIDEO_BITRATE_CAP, (maxBytes * 8 * 0.88) / duration - 128_000),
+  );
   if (bitrate < 100_000) throw new Error(i18n.t('posts:mediaEditor.cannotFitSize'));
   return [
     '-i',

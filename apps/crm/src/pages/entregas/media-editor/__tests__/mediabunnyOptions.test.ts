@@ -27,7 +27,7 @@ describe('buildConversionOptions', () => {
   });
 
   it('carries the plan bitrate as quantitative quality', () => {
-    expect(videoQuality).toEqual({ bitrate: 8_000_000, bitrateMode: 'variable' });
+    expect(videoQuality).toEqual({ bitrate: 20_000_000, bitrateMode: 'variable' });
   });
 
   it('re-encodes audio to AAC', () => {

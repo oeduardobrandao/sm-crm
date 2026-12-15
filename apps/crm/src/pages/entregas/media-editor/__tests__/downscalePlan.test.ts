@@ -30,8 +30,8 @@ describe('planDownscale', () => {
     expect((p.width % 2) + (p.height % 2)).toBe(0);
   });
 
-  it('caps bitrate at 8 Mbps and budgets long videos', () => {
-    expect(planDownscale(src(2160, 3840), { maxBytes: MAX })!.bitrate).toBe(8_000_000);
+  it('caps bitrate at 20 Mbps and budgets long videos', () => {
+    expect(planDownscale(src(2160, 3840), { maxBytes: MAX })!.bitrate).toBe(20_000_000);
     expect(planDownscale(src(2160, 3840, 600), { maxBytes: MAX })!.bitrate).toBe(
       Math.floor((MAX * 8 * 0.88) / 600 - 128_000),
     );

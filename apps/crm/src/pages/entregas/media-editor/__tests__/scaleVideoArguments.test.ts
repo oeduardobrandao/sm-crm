@@ -15,7 +15,7 @@ describe('scaleVideoArguments', () => {
     expect(has('-map', '0:a:0?')).toBe(true);
     expect(has('-vf', 'scale=1080:1920:force_divisible_by=2')).toBe(true);
     expect(has('-pix_fmt', 'yuv420p')).toBe(true);
-    expect(has('-b:v', '8000000')).toBe(true);
+    expect(has('-b:v', '20000000')).toBe(true);
     expect(has('-c:a', 'aac')).toBe(true);
     expect(has('-movflags', '+faststart')).toBe(true);
     expect(args.at(-1)).toBe('output.mp4');
