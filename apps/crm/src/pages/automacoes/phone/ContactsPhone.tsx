@@ -27,6 +27,8 @@ import { Pill, TriggerPill } from './Pill';
 import './automacoesPhone.css';
 
 export interface ContactsPhoneProps {
+  /** The story trigger is visible: origin pills, filter and chip. */
+  showOrigin: boolean;
   filters: ContactFilters;
   setFilters: (patch: Partial<ContactFilters>) => void;
   searchInput: string;
@@ -68,6 +70,7 @@ function truncate(text: string, max: number) {
  * tab owns the URL-backed filters, the queries and the export.
  */
 export function ContactsPhone({
+  showOrigin,
   filters,
   setFilters,
   searchInput,
@@ -126,7 +129,9 @@ export function ContactsPhone({
 
   return (
     <div className="phone-auto-contacts">
-      <p className="phone-auto__hint phone-auto-contacts__intro">{t('contacts.intro')}</p>
+      <p className="phone-auto__hint phone-auto-contacts__intro">
+        {showOrigin ? t('contacts.introStory') : t('contacts.intro')}
+      </p>
 
       <div className="phone-auto-contacts__toolbar">
         <label className="phone-auto-contacts__search">
@@ -245,11 +250,13 @@ export function ContactsPhone({
                         {r.reached ? t('contacts.yes') : t('contacts.no')}
                       </Pill>
                     </div>
-                    <span className="phone-auto-contact__origins">
-                      {contactOrigins(r).map((kind) => (
-                        <TriggerPill key={kind} kind={kind} />
-                      ))}
-                    </span>
+                    {showOrigin && (
+                      <span className="phone-auto-contact__origins">
+                        {contactOrigins(r).map((kind) => (
+                          <TriggerPill key={kind} kind={kind} />
+                        ))}
+                      </span>
+                    )}
                     {sub && <span className="phone-auto-contact__meta">{sub}</span>}
                     <span className="phone-auto-contact__meta">
                       {t('contacts.col.interactions')}: {r.interactions_count} ·{' '}
@@ -330,16 +337,18 @@ export function ContactsPhone({
                   value={filters.automationId}
                   onChange={(v) => setFilters({ automationId: v })}
                 />
-                <PickerCell<InstagramAutomationTrigger>
-                  label={t('contacts.filterOrigin')}
-                  options={CONTACT_ORIGINS.map((origin) => ({
-                    value: origin,
-                    label: t(triggerMeta(origin).labelKey),
-                  }))}
-                  emptyOption={{ label: t('contacts.allOrigins') }}
-                  value={filters.origin ?? null}
-                  onChange={(v) => setFilters({ origin: v ?? undefined })}
-                />
+                {showOrigin && (
+                  <PickerCell<InstagramAutomationTrigger>
+                    label={t('contacts.filterOrigin')}
+                    options={CONTACT_ORIGINS.map((origin) => ({
+                      value: origin,
+                      label: t(triggerMeta(origin).labelKey),
+                    }))}
+                    emptyOption={{ label: t('contacts.allOrigins') }}
+                    value={filters.origin ?? null}
+                    onChange={(v) => setFilters({ origin: v ?? undefined })}
+                  />
+                )}
               </GroupedList>
             ),
           },

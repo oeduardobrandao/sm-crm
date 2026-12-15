@@ -82,6 +82,10 @@ export interface FeatureFlags {
   /** Comentários do Instagram com leitura por IA. Optional: read it only as
    *  `features?.feature_instagram_comments_ai === true`, never through hasFeature. */
   feature_instagram_comments_ai?: boolean;
+  /** Gatilho "Responder a um story" nas automações. Optional: read it only as
+   *  `features?.feature_instagram_story_automation === true` (storyUiOn in
+   *  pages/automacoes/automationTrigger.ts), never through hasFeature. */
+  feature_instagram_story_automation?: boolean;
 }
 
 interface WorkspaceLimitsResponse {

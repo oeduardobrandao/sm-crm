@@ -49,12 +49,12 @@ const ROW = {
   created_at: '2026-10-01T10:00:00Z',
 };
 
-function renderTab(url = '/automacoes?aba=contatos') {
+function renderTab(url = '/automacoes?aba=contatos', showOrigin?: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[url]}>
-        <ContactsTab />
+        <ContactsTab showOrigin={showOrigin} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -129,52 +129,6 @@ describe('ContactsTab on phones', () => {
     );
   });
 
-  it('mostra a origem de cada contato', async () => {
-    mockList.mockResolvedValue({
-      rows: [{ ...ROW, origins: ['comment', 'story_reply'] }],
-      total: 1,
-    });
-    renderTab();
-    await screen.findByRole('link', { name: '@ana' });
-    const list = within(screen.getByRole('list', { name: 'contacts.tabContacts' }));
-    expect(list.getByText('trigger.comment')).toBeInTheDocument();
-    expect(list.getByText('trigger.storyReply')).toBeInTheDocument();
-  });
-
-  it('filtra por origem no sheet', async () => {
-    renderTab();
-    await screen.findByRole('link', { name: '@ana' });
-    fireEvent.click(screen.getByRole('button', { name: 'phone.filters' }));
-    const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
-    fireEvent.click(within(sheet).getByRole('button', { name: /contacts\.filterOrigin/ }));
-    const picker = await screen.findByRole('dialog', { name: 'contacts.filterOrigin' });
-    fireEvent.click(within(picker).getByRole('button', { name: 'trigger.storyReply' }));
-    await waitFor(() =>
-      expect(mockList).toHaveBeenLastCalledWith(
-        expect.objectContaining({ origin: 'story_reply' }),
-        1,
-      ),
-    );
-  });
-
-  it('o chip de origem remove o filtro', async () => {
-    renderTab('/automacoes?aba=contatos&origem=story_reply');
-    await screen.findByRole('link', { name: '@ana' });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'contacts.filterOrigin: trigger.storyReply' }),
-    );
-    await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
-  });
-
-  it('"Limpar" no sheet também tira a origem', async () => {
-    renderTab('/automacoes?aba=contatos&origem=story_reply');
-    await screen.findByRole('link', { name: '@ana' });
-    fireEvent.click(screen.getByRole('button', { name: /phone\.filters/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Limpar' }));
-    await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
-  });
-
   it('shows active filters as removable chips', async () => {
     renderTab('/automacoes?aba=contatos&cliente=14&todos=1');
     await screen.findByRole('link', { name: '@ana' });
@@ -224,5 +178,77 @@ describe('ContactsTab on phones', () => {
     renderTab();
     expect(await screen.findByText('contacts.loadError')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'contacts.retry' })).toBeInTheDocument();
+  });
+
+  describe('sem o gatilho de story visível (flag desligada)', () => {
+    it('sem selo, filtro nem chip de origem, mesmo com ?origem= na URL', async () => {
+      mockList.mockResolvedValue({
+        rows: [{ ...ROW, origins: ['comment', 'story_reply'] }],
+        total: 1,
+      });
+      renderTab('/automacoes?aba=contatos&origem=story_reply');
+      await screen.findByRole('link', { name: '@ana' });
+      expect(screen.queryByText(/^trigger\./)).toBeNull();
+      expect(screen.queryByRole('button', { name: /contacts\.filterOrigin/ })).toBeNull();
+      expect(screen.getByText('contacts.intro')).toBeInTheDocument();
+      for (const [filters] of mockList.mock.calls) expect(filters).not.toHaveProperty('origin');
+      fireEvent.click(screen.getByRole('button', { name: 'phone.filters' }));
+      const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
+      expect(within(sheet).queryByRole('button', { name: /contacts\.filterOrigin/ })).toBeNull();
+    });
+  });
+
+  describe('com o gatilho de story visível (showOrigin)', () => {
+    it('mostra a origem de cada contato', async () => {
+      mockList.mockResolvedValue({
+        rows: [{ ...ROW, origins: ['comment', 'story_reply'] }],
+        total: 1,
+      });
+      renderTab(undefined, true);
+      await screen.findByRole('link', { name: '@ana' });
+      const list = within(screen.getByRole('list', { name: 'contacts.tabContacts' }));
+      expect(list.getByText('trigger.comment')).toBeInTheDocument();
+      expect(list.getByText('trigger.storyReply')).toBeInTheDocument();
+    });
+
+    it('filtra por origem no sheet', async () => {
+      renderTab(undefined, true);
+      await screen.findByRole('link', { name: '@ana' });
+      fireEvent.click(screen.getByRole('button', { name: 'phone.filters' }));
+      const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
+      fireEvent.click(within(sheet).getByRole('button', { name: /contacts\.filterOrigin/ }));
+      const picker = await screen.findByRole('dialog', { name: 'contacts.filterOrigin' });
+      fireEvent.click(within(picker).getByRole('button', { name: 'trigger.storyReply' }));
+      await waitFor(() =>
+        expect(mockList).toHaveBeenLastCalledWith(
+          expect.objectContaining({ origin: 'story_reply' }),
+          1,
+        ),
+      );
+    });
+
+    it('o chip de origem remove o filtro', async () => {
+      renderTab('/automacoes?aba=contatos&origem=story_reply', true);
+      await screen.findByRole('link', { name: '@ana' });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'contacts.filterOrigin: trigger.storyReply' }),
+      );
+      await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
+    });
+
+    it('"Limpar" no sheet também tira a origem', async () => {
+      renderTab('/automacoes?aba=contatos&origem=story_reply', true);
+      await screen.findByRole('link', { name: '@ana' });
+      fireEvent.click(screen.getByRole('button', { name: /phone\.filters/ }));
+      const sheet = await screen.findByRole('dialog', { name: 'phone.filters' });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Limpar' }));
+      await waitFor(() => expect(mockList.mock.lastCall?.[0].origin).toBeUndefined());
+    });
+
+    it('o texto de abertura fala de comentário ou story', async () => {
+      renderTab(undefined, true);
+      await screen.findByRole('link', { name: '@ana' });
+      expect(screen.getByText('contacts.introStory')).toBeInTheDocument();
+    });
   });
 });

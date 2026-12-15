@@ -37,6 +37,10 @@ export interface AutomationFormPhoneProps {
   /** The picked client's Instagram can run automations; false shows the reconnect warning. */
   canAutomate: boolean;
   onClientChange: (clientId: number) => void;
+  /** The form is a story (the dialog decides, flag included). */
+  isStory: boolean;
+  /** Whether the trigger group shows at all: never on a comment form without the flag. */
+  showTrigger: boolean;
   /** Editing: the trigger of a saved automation cannot change. */
   triggerLocked: boolean;
   onTriggerChange: (trigger: InstagramAutomationTrigger) => void;
@@ -90,6 +94,8 @@ export function AutomationFormPhone({
   selectableClientes,
   canAutomate,
   onClientChange,
+  isStory,
+  showTrigger,
   triggerLocked,
   onTriggerChange,
   storyTargetLabel,
@@ -119,7 +125,6 @@ export function AutomationFormPhone({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const isStory = form.triggerKind === 'story_reply';
   const targetingPost = form.targetMode === 'post' && typeof form.clientId === 'number';
   const selected = form.selectedPost;
   const selectedLabel = selected
@@ -187,39 +192,41 @@ export function AutomationFormPhone({
         </GroupedList>
       </div>
 
-      <div role="radiogroup" aria-labelledby="automacao-gatilho-titulo">
-        <GroupedList
-          header={<span id="automacao-gatilho-titulo">{t('form.trigger.label')}</span>}
-          footer={
-            isStory ? (
-              <span className="phone-af__info" role="status">
-                <Info aria-hidden="true" />
-                <span>
-                  <strong>{t('form.trigger.messagesAccessTitle')}</strong>
-                  <span>{t('form.trigger.messagesAccessText')}</span>
+      {showTrigger && (
+        <div role="radiogroup" aria-labelledby="automacao-gatilho-titulo">
+          <GroupedList
+            header={<span id="automacao-gatilho-titulo">{t('form.trigger.label')}</span>}
+            footer={
+              isStory ? (
+                <span className="phone-af__info" role="status">
+                  <Info aria-hidden="true" />
+                  <span>
+                    <strong>{t('form.trigger.messagesAccessTitle')}</strong>
+                    <span>{t('form.trigger.messagesAccessText')}</span>
+                  </span>
                 </span>
-              </span>
-            ) : undefined
-          }
-        >
-          {TRIGGER_OPTIONS.map(({ value, labelKey }) => {
-            const selected = form.triggerKind === value;
-            return (
-              <Cell
-                key={value}
-                role="radio"
-                aria-checked={selected}
-                label={t(labelKey)}
-                accessory={
-                  selected ? <Check className="phone-check" aria-hidden="true" /> : undefined
-                }
-                disabled={triggerLocked}
-                onClick={() => onTriggerChange(value)}
-              />
-            );
-          })}
-        </GroupedList>
-      </div>
+              ) : undefined
+            }
+          >
+            {TRIGGER_OPTIONS.map(({ value, labelKey }) => {
+              const selected = form.triggerKind === value;
+              return (
+                <Cell
+                  key={value}
+                  role="radio"
+                  aria-checked={selected}
+                  label={t(labelKey)}
+                  accessory={
+                    selected ? <Check className="phone-check" aria-hidden="true" /> : undefined
+                  }
+                  disabled={triggerLocked}
+                  onClick={() => onTriggerChange(value)}
+                />
+              );
+            })}
+          </GroupedList>
+        </div>
+      )}
 
       <div data-tour="campo-alvo">
         {isStory ? (

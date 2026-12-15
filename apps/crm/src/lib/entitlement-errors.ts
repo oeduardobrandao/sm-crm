@@ -45,6 +45,7 @@ const FEATURE_LABELS: Record<string, string> = {
   feature_google_business: 'Google Meu Negócio',
   feature_instagram_comments_ai: 'Comentários com IA',
   feature_acesso_por_cliente: 'Acesso por cliente',
+  feature_instagram_story_automation: 'Automação de resposta a story',
 };
 
 /** Normalizes a DB-raised message or an edge-function JSON error into an EntitlementError, or null. */

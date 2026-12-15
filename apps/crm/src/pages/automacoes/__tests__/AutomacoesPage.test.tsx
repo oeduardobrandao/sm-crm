@@ -73,7 +73,9 @@ vi.mock('../../../store', async () => {
 });
 
 vi.mock('../contacts/ContactsTab', () => ({
-  ContactsTab: () => <div data-testid="contacts-tab" />,
+  ContactsTab: ({ showOrigin }: { showOrigin?: boolean }) => (
+    <div data-testid="contacts-tab" data-show-origin={String(showOrigin === true)} />
+  ),
 }));
 
 vi.mock('../../../context/AuthContext', () => ({ useAuth: mockUseAuth }));
@@ -512,6 +514,12 @@ describe('AutomacoesPage', () => {
   ])('gatilho (%s)', (_, width) => {
     beforeEach(() => {
       viewport.width = width;
+      // The workspace has the story flag: every row names its trigger.
+      entitlementsMock.mockReturnValue({
+        isLoading: false,
+        hasFeature: () => true,
+        features: { feature_instagram_story_automation: true },
+      });
     });
     afterEach(() => {
       viewport.width = 899;
@@ -919,6 +927,80 @@ describe('AutomacoesPage', () => {
       const dialog = await screen.findByTestId('automation-dialog');
       expect(dialog).toHaveAttribute('data-tour-step', TOUR_STEPS[1].id);
       expect(screen.queryByText('tour.step1Title')).not.toBeInTheDocument();
+    });
+  });
+
+  describe.each([
+    ['lista de cartões', 899],
+    ['tabela', 1200],
+  ])('sem a flag do gatilho de story (%s)', (_, width) => {
+    beforeEach(() => {
+      viewport.width = width;
+    });
+    afterEach(() => {
+      viewport.width = 899;
+    });
+
+    const row = async (name: string) =>
+      (await screen.findByText(name)).closest('tr, .team-card') as HTMLElement;
+
+    it('nenhum gatilho nas linhas de comentário, e o aviso é o de comentário', async () => {
+      renderPage();
+      const comment = within(await row('Promo de agosto'));
+      expect(comment.queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHint')).toBeInTheDocument();
+      expect(screen.queryByText('tiebreakHintStory')).toBeNull();
+      expect(screen.queryByRole('columnheader', { name: 'table.trigger' })).toBeNull();
+    });
+
+    it('uma linha de story ainda mostra o próprio gatilho, e só ela', async () => {
+      mockGetAutomations.mockResolvedValue([...AUTOMATIONS, AUTOMATION_STORY]);
+      renderPage();
+      const story = within(await row('Boas-vindas do story'));
+      expect(story.getByText('trigger.storyReply')).toBeInTheDocument();
+      expect(story.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(within(await row('Promo de agosto')).queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHintStory')).toBeInTheDocument();
+    });
+  });
+
+  describe('contatos e exclusão com e sem stories', () => {
+    it('sem a flag e sem story, Contatos não mostra a origem', async () => {
+      renderPage('/automacoes?aba=contatos');
+      expect(await screen.findByTestId('contacts-tab')).toHaveAttribute(
+        'data-show-origin',
+        'false',
+      );
+    });
+
+    it('com a flag, Contatos mostra a origem', async () => {
+      entitlementsMock.mockReturnValue({
+        isLoading: false,
+        hasFeature: () => true,
+        features: { feature_instagram_story_automation: true },
+      });
+      renderPage('/automacoes?aba=contatos');
+      expect(await screen.findByTestId('contacts-tab')).toHaveAttribute('data-show-origin', 'true');
+    });
+
+    it('sem a flag mas com uma automação de story, Contatos mostra a origem', async () => {
+      mockGetAutomations.mockResolvedValue([...AUTOMATIONS, AUTOMATION_STORY]);
+      renderPage('/automacoes?aba=contatos');
+      await waitFor(() =>
+        expect(screen.getByTestId('contacts-tab')).toHaveAttribute('data-show-origin', 'true'),
+      );
+    });
+
+    it('excluir um story usa o texto que não fala só de comentários', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION_STORY]);
+      renderPage();
+      fireEvent.keyDown(
+        await screen.findByRole('button', { name: 'rowActions:{"name":"Boas-vindas do story"}' }),
+        { key: 'Enter' },
+      );
+      fireEvent.click(await screen.findByText('delete'));
+      expect(await screen.findByText('deleteDescriptionStory')).toBeInTheDocument();
+      expect(screen.queryByText('deleteDescription')).toBeNull();
     });
   });
 });

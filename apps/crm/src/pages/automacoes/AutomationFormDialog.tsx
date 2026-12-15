@@ -217,6 +217,7 @@ export default function AutomationFormDialog({
   initialTab,
   initialTarget,
   initialTriggerKind = 'comment',
+  storyUi = false,
   elevated,
   onSaved,
   tour,
@@ -236,6 +237,11 @@ export default function AutomationFormDialog({
   initialTarget?: { clientId: number; target: SelectedTarget } | null;
   /** The trigger a creation opens with. Ignored while `editing`, whose trigger is fixed. */
   initialTriggerKind?: InstagramAutomationTrigger;
+  /** The workspace's story-trigger flag (`storyUiOn`). Off (the default, and what every
+   * caller but the Automações page gets), creating is the comment form, with no trigger
+   * picker; editing a saved story still renders and saves it as a story. Read on every
+   * render, never seeded: a flag that lands after the form opened leaves what was typed. */
+  storyUi?: boolean;
   /** Set by callers that render inside the Entregas drawer, whose panel
    * out-stacks the dialog's default z-50. See DRAWER_ELEVATED_Z. */
   elevated?: boolean;
@@ -528,7 +534,10 @@ export default function AutomationFormDialog({
     else closeDialog();
   };
 
-  const isStory = form.triggerKind === 'story_reply';
+  /** A creation is a story only while the flag is on; a saved story stays one. */
+  const isStory = form.triggerKind === 'story_reply' && (storyUi || editing != null);
+  /** The trigger picker, which a comment form without the flag never shows. */
+  const showTrigger = storyUi || isStory;
   /** Editing, and still on the client the automation was saved with. */
   const keepsSavedClient = editing != null && form.clientId === editing.client_id;
 
@@ -1125,7 +1134,7 @@ export default function AutomationFormDialog({
         buttons={form.buttons}
         mediaUrl={form.dmMediaPreviewUrl || null}
         subtitle={form.dmSubtitle}
-        context={form.triggerKind}
+        context={isStory ? 'story_reply' : 'comment'}
         keyword={form.keywords[0] ?? null}
       />
       {!isStory && (
@@ -1167,6 +1176,8 @@ export default function AutomationFormDialog({
               selectableClientes={selectableClientes}
               canAutomate={canAutomate}
               onClientChange={changeClient}
+              isStory={isStory}
+              showTrigger={showTrigger}
               triggerLocked={editing != null}
               onTriggerChange={selectTrigger}
               storyTargetLabel={storyTargetLabel}
@@ -1274,11 +1285,13 @@ export default function AutomationFormDialog({
                   )}
                 </div>
 
-                <TriggerKindPicker
-                  value={form.triggerKind}
-                  onChange={selectTrigger}
-                  disabled={editing != null}
-                />
+                {showTrigger && (
+                  <TriggerKindPicker
+                    value={form.triggerKind}
+                    onChange={selectTrigger}
+                    disabled={editing != null}
+                  />
+                )}
 
                 {isStory && (
                   <div

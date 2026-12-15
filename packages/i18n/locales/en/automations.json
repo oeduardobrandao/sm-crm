@@ -1,6 +1,7 @@
 {
   "title": "Automations",
-  "tiebreakHint": "If more than one automation matches the same comment or story reply, the oldest one wins.",
+  "tiebreakHint": "If more than one automation matches the same comment, the oldest one wins.",
+  "tiebreakHintStory": "If more than one automation matches the same comment or story reply, the oldest one wins.",
   "newAutomation": "New automation",
   "featureLabel": "Instagram automations",
   "filterByClient": "Filter by client",
@@ -52,7 +53,8 @@
   "edit": "Edit",
   "delete": "Delete",
   "deleteTitle": "Delete \"{{name}}\"?",
-  "deleteDescription": "The automation stops replying immediately and its send history is removed as well.",
+  "deleteDescription": "The automation stops replying to comments immediately and its send history is removed as well.",
+  "deleteDescriptionStory": "The automation stops replying immediately and its send history is removed as well.",
   "cancel": "Cancel",
   "sendStatus": {
     "sent": "Sent",
@@ -226,7 +228,8 @@
   "contacts": {
     "tabAutomations": "Automations",
     "tabContacts": "Contacts",
-    "intro": "People who triggered your automations with a comment or a story reply.",
+    "intro": "People who commented a keyword from your automations.",
+    "introStory": "People who triggered your automations with a comment or a story reply.",
     "filterClient": "Client",
     "allClients": "All clients",
     "filterAutomation": "Automation",
@@ -251,7 +254,8 @@
       "first": "First interaction",
       "last": "Last interaction",
       "automation": "Automation",
-      "comment": "Last message"
+      "comment": "Last comment",
+      "message": "Last message"
     },
     "yes": "Yes",
     "no": "No",
@@ -259,7 +263,8 @@
     "showing": "Showing {{from}}-{{to}} of {{total}}",
     "prev": "Previous",
     "next": "Next",
-    "emptyNone": "When someone triggers an automation, they show up here.",
+    "emptyNone": "When someone comments a keyword, they show up here.",
+    "emptyNoneStory": "When someone triggers an automation, they show up here.",
     "emptyFiltered": "No contacts match these filters.",
     "emptyNoneReached": "Nobody got the DM yet.",
     "loadError": "Could not load the contacts.",

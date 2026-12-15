@@ -16,7 +16,7 @@ import { CardListSkeleton } from '@/components/ui/skeletons';
 import type { Cliente, InstagramAutomationSend, InstagramCommentAutomation } from '../../../store';
 import type { AutomacoesTab } from '../contacts/useContactsFilters';
 import { AutomationDetailSheet } from './AutomationDetailSheet';
-import { answersAnyReply } from '../automationTrigger';
+import { answersAnyReply, showsTrigger } from '../automationTrigger';
 import { shortDate, targetSummary } from './phoneFormat';
 import { Pill, TriggerPill } from './Pill';
 import './automacoesPhone.css';
@@ -30,6 +30,10 @@ export interface AutomacoesPhoneProps {
   createAction: ReactNode;
   /** The FeatureGate upgrade nudge when the plan lacks the feature, or null. */
   lockedNotice: ReactNode;
+  /** The workspace's story-trigger flag (`storyUiOn`): off, only story rows show a trigger. */
+  storyUi: boolean;
+  /** The list footer, already picked by the page (with or without stories). */
+  tiebreakHint: string;
   tab: AutomacoesTab;
   onTabChange: (tab: AutomacoesTab) => void;
   /** The Contatos panel (ContactsTab). */
@@ -89,6 +93,8 @@ export function AutomacoesPhone(props: AutomacoesPhoneProps) {
     canEdit,
     detailId,
     onOpenDetail,
+    storyUi,
+    tiebreakHint,
   } = props;
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
 
@@ -155,15 +161,16 @@ export function AutomacoesPhone(props: AutomacoesPhoneProps) {
             ) : automations.length === 0 ? (
               <>
                 <p className="phone-auto__empty">{hasAny ? t('emptyForClient') : t('emptyNone')}</p>
-                <p className="phone-auto__hint">{t('tiebreakHint')}</p>
+                <p className="phone-auto__hint">{tiebreakHint}</p>
               </>
             ) : (
-              <GroupedList aria-label={t('title')} footer={t('tiebreakHint')}>
+              <GroupedList aria-label={t('title')} footer={tiebreakHint}>
                 {automations.map((a) => (
                   <AutomationPhoneRow
                     key={a.id}
                     automation={a}
                     clienteNome={clienteNome(a)}
+                    storyUi={storyUi}
                     canEdit={canEdit}
                     onOpen={() => onOpenDetail(a.id)}
                     onToggle={props.onToggle}
@@ -194,6 +201,7 @@ export function AutomacoesPhone(props: AutomacoesPhoneProps) {
         automation={detail}
         onClose={() => onOpenDetail(null)}
         clienteNome={detail ? clienteNome(detail) : ''}
+        storyUi={storyUi}
         canEdit={canEdit}
         reachedCount={detail ? (props.reachedByAutomation.get(detail.id) ?? 0) : 0}
         sends={props.sends}
@@ -213,6 +221,7 @@ export function AutomacoesPhone(props: AutomacoesPhoneProps) {
 interface RowProps {
   automation: Automation;
   clienteNome: string;
+  storyUi: boolean;
   canEdit: boolean;
   onOpen: () => void;
   onToggle: (automation: Automation, ativo: boolean) => void;
@@ -229,6 +238,7 @@ interface RowProps {
 function AutomationPhoneRow({
   automation: a,
   clienteNome,
+  storyUi,
   canEdit,
   onOpen,
   onToggle,
@@ -283,7 +293,7 @@ function AutomationPhoneRow({
           className="phone-auto-row__hold"
           preview={
             <div className="phone-auto-row__preview">
-              <RowBody automation={a} clienteNome={clienteNome} />
+              <RowBody automation={a} clienteNome={clienteNome} storyUi={storyUi} />
             </div>
           }
         >
@@ -291,6 +301,7 @@ function AutomationPhoneRow({
             <RowMain
               automation={a}
               clienteNome={clienteNome}
+              storyUi={storyUi}
               onOpen={onOpen}
               triggerProps={triggerProps}
             />
@@ -317,11 +328,13 @@ function AutomationPhoneRow({
 function RowMain({
   automation: a,
   clienteNome,
+  storyUi,
   onOpen,
   triggerProps,
 }: {
   automation: Automation;
   clienteNome: string;
+  storyUi: boolean;
   onOpen: () => void;
   triggerProps: ContextMenuTriggerProps;
 }) {
@@ -334,7 +347,7 @@ function RowMain({
         aria-haspopup="dialog"
         onClick={onOpen}
       >
-        <RowBody automation={a} clienteNome={clienteNome} />
+        <RowBody automation={a} clienteNome={clienteNome} storyUi={storyUi} />
       </button>
       {/* The menu's explicit trigger, for keyboard and screen readers: hidden until
           focused, since the long press and the swipe actions cover touch. */}
@@ -349,27 +362,39 @@ function RowMain({
   );
 }
 
-function RowBody({ automation: a, clienteNome }: { automation: Automation; clienteNome: string }) {
+function RowBody({
+  automation: a,
+  clienteNome,
+  storyUi,
+}: {
+  automation: Automation;
+  clienteNome: string;
+  storyUi: boolean;
+}) {
   const { t } = useTranslation('automations');
   const target = targetSummary(a, t);
   const buttons = (a.dm_buttons ?? []).length;
   const subtitle = target.text ? `${clienteNome} · ${target.text}` : clienteNome;
+  const trigger = showsTrigger(a, storyUi);
+  const hasPills = trigger || a.keywords.length > 0 || buttons > 0 || a.dm_media || target.badge;
   return (
     <span className="phone-auto-row__body">
       <strong className="phone-auto-row__title">{a.name}</strong>
       <span className="phone-auto-row__subtitle">{subtitle}</span>
-      <span className="phone-auto-row__pills">
-        <TriggerPill kind={a.trigger_kind} />
-        {answersAnyReply(a) && <Pill>{t('anyReply')}</Pill>}
-        {a.keywords.map((k) => (
-          <Pill key={k} mono>
-            {k}
-          </Pill>
-        ))}
-        {buttons > 0 && <Pill>{t('table.buttonsCount', { count: buttons })}</Pill>}
-        {a.dm_media && <Pill tone="info">{t('table.cardBadge')}</Pill>}
-        {target.badge && <Pill tone={target.badge.tone}>{target.badge.label}</Pill>}
-      </span>
+      {hasPills && (
+        <span className="phone-auto-row__pills">
+          {trigger && <TriggerPill kind={a.trigger_kind} />}
+          {answersAnyReply(a) && <Pill>{t('anyReply')}</Pill>}
+          {a.keywords.map((k) => (
+            <Pill key={k} mono>
+              {k}
+            </Pill>
+          ))}
+          {buttons > 0 && <Pill>{t('table.buttonsCount', { count: buttons })}</Pill>}
+          {a.dm_media && <Pill tone="info">{t('table.cardBadge')}</Pill>}
+          {target.badge && <Pill tone={target.badge.tone}>{target.badge.label}</Pill>}
+        </span>
+      )}
       <span className="phone-auto-row__meta">
         {t('table.dmsSent')}: {a.dms_sent_count} ·{' '}
         {a.last_triggered_at ? shortDate(a.last_triggered_at) : t('neverTriggered')}

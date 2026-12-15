@@ -1404,6 +1404,8 @@ describe('AutomationFormDialog', () => {
               onOpenChange={vi.fn()}
               editing={null}
               onSaved={vi.fn()}
+              // These cases are about the story trigger: the workspace has the flag.
+              storyUi
               {...props}
             />
           </MemoryRouter>
@@ -1762,6 +1764,108 @@ describe('AutomationFormDialog', () => {
       for (const anchor of ['campo-alvo', 'campo-palavras', 'campo-dm', 'campo-botoes']) {
         expect(document.querySelector(`[data-tour="${anchor}"]`)).not.toBeNull();
       }
+    });
+  });
+
+  // ── Flag feature_instagram_story_automation desligada (o padrão) ───────────
+  describe('sem a flag do gatilho de story', () => {
+    const STORY_ROW: InstagramCommentAutomation = {
+      ...EDITING_BASE,
+      name: 'Story existente',
+      trigger_kind: 'story_reply',
+      story_media_ids: null,
+      story_expires_at: null,
+      keywords: [],
+      dm_buttons: [],
+    };
+
+    function renderOff(props: Partial<Parameters<typeof AutomationFormDialog>[0]> = {}) {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (extra: Partial<Parameters<typeof AutomationFormDialog>[0]> = {}) => (
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <AutomationFormDialog
+              open
+              onOpenChange={vi.fn()}
+              editing={null}
+              onSaved={vi.fn()}
+              {...props}
+              {...extra}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      const view = render(ui());
+      return {
+        ...view,
+        rerenderWith: (extra: Parameters<typeof ui>[0]) => view.rerender(ui(extra)),
+      };
+    }
+
+    it('criar não mostra o seletor de gatilho nem nada de story', async () => {
+      renderOff();
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(screen.queryByRole('radiogroup', { name: 'form.trigger.label' })).toBeNull();
+      expect(screen.queryByRole('radio', { name: 'form.trigger.storyReply' })).toBeNull();
+      expect(screen.queryByText('form.trigger.label')).toBeNull();
+      expect(screen.getByRole('radio', { name: 'form.targetAll' })).toBeInTheDocument();
+      expect(screen.getByText('form.keywordsLabel')).toBeInTheDocument();
+      expect(screen.getByText('form.repliesLabel')).toBeInTheDocument();
+    });
+
+    it('initialTriggerKind de story sem a flag cria um comentário', async () => {
+      renderOff({ initialTriggerKind: 'story_reply' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      expect(screen.queryByText('form.trigger.messagesAccessTitle')).toBeNull();
+      expect(screen.queryByText('form.trigger.previewStoryReply')).toBeNull();
+      fillNameKeywordAndDm();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'form.save' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'form.save' }));
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('trigger_kind');
+      expect(mockCreate.mock.calls[0][0]).toMatchObject({ keywords: ['preco'] });
+    });
+
+    it('editar um comentário é o formulário de antes, sem o seletor', async () => {
+      renderOff({ editing: EDITING_BASE });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(screen.queryByRole('radio', { name: 'form.trigger.comment' })).toBeNull();
+      expect(screen.getByText('form.repliesLabel')).toBeInTheDocument();
+    });
+
+    it('editar um story existente continua sendo story, e salva como story', async () => {
+      renderOff({ editing: STORY_ROW });
+      await screen.findByRole('button', { name: 'Clinica X' });
+      expect(
+        (screen.getByRole('radio', { name: 'form.trigger.storyReply' }) as HTMLInputElement)
+          .checked,
+      ).toBe(true);
+      expect(screen.getByText('form.trigger.messagesAccessTitle')).toBeInTheDocument();
+      expect(screen.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(screen.queryByText('form.repliesLabel')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'form.save' }));
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+      expect(mockUpdate.mock.calls[0][1]).toMatchObject({
+        keywords: [],
+        public_reply: null,
+        public_replies: [],
+      });
+      expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('trigger_kind');
+    });
+
+    it('a flag que chega depois mostra o seletor sem apagar o que foi digitado', async () => {
+      const { rerenderWith } = renderOff();
+      fireEvent.click(await screen.findByRole('button', { name: 'Clinica X' }));
+      fillNameKeywordAndDm();
+      expect(screen.queryByRole('radio', { name: 'form.trigger.storyReply' })).toBeNull();
+
+      rerenderWith({ storyUi: true });
+      expect(screen.getByRole('radio', { name: 'form.trigger.comment' })).toBeChecked();
+      expect(screen.getByLabelText('form.nameLabel')).toHaveValue('Minha automacao');
+      expect(screen.getByLabelText('form.dmLabel')).toHaveValue('Segue o link!');
+      expect(
+        screen.getByRole('button', { name: 'form.keywordRemove:{"keyword":"preco"}' }),
+      ).toBeInTheDocument();
     });
   });
 });

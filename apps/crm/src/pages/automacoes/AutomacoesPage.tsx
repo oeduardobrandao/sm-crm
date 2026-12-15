@@ -69,6 +69,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { usePageToolbar } from '@/components/layout/PageToolbarContext';
 import { avatarColorClass } from '@/lib/avatarColor';
+import { cn } from '@/lib/utils';
 import { handleEntitlementMutationError } from '../../lib/entitlement-toast';
 import { deleteAutomationMedia } from '../../services/automationMedia';
 import {
@@ -92,7 +93,7 @@ import {
 import AutomationFormDialog from './AutomationFormDialog';
 import { AutomationTargetCell } from './AutomationTargetCell';
 import { TriggerBadge } from './TriggerBadge';
-import { answersAnyReply } from './automationTrigger';
+import { answersAnyReply, hasStoryAutomation, showsTrigger, storyUiOn } from './automationTrigger';
 import AutomacoesChecklist from './AutomacoesChecklist';
 import { ContactsTab } from './contacts/ContactsTab';
 import { contactsHref, useAutomacoesTab } from './contacts/useContactsFilters';
@@ -302,8 +303,13 @@ export default function AutomacoesPage() {
 
   const columnCount = 9;
 
-  const { hasFeature, isLoading: entLoading } = useEntitlements();
+  const { hasFeature, isLoading: entLoading, features } = useEntitlements();
   const canCreate = !entLoading && hasFeature('feature_instagram_automation');
+  // Story trigger, off unless the workspace's flag says so (fail closed). Copy and
+  // contacts also talk about stories when a story automation already exists, so a
+  // workspace turned off later still reads its own history.
+  const storyUi = storyUiOn(features);
+  const storiesVisible = storyUi || hasStoryAutomation(automations);
   const flagOff = !entLoading && !hasFeature('feature_instagram_automation');
 
   const readyQuery = useQuery({
@@ -446,6 +452,7 @@ export default function AutomacoesPage() {
         onOpenChange={closeForm}
         editing={editing}
         initialTab={retargetTab}
+        storyUi={storyUi}
         tour={
           tour.activeStep?.surface === 'dialog'
             ? {
@@ -467,6 +474,11 @@ export default function AutomacoesPage() {
       />
     </>
   );
+
+  const deleteDescription =
+    deleteTarget?.trigger_kind === 'story_reply'
+      ? t('deleteDescriptionStory')
+      : t('deleteDescription');
 
   if (isPhone) {
     return (
@@ -496,7 +508,9 @@ export default function AutomacoesPage() {
           }
           tab={activeTab}
           onTabChange={setTab}
-          contacts={<ContactsTab />}
+          storyUi={storyUi}
+          tiebreakHint={storiesVisible ? t('tiebreakHintStory') : t('tiebreakHint')}
+          contacts={<ContactsTab showOrigin={storiesVisible} />}
           checklist={
             !checklistDismissed && automationsQuery.isSuccess && readyQuery.isSuccess ? (
               <AutomacoesChecklist
@@ -540,7 +554,7 @@ export default function AutomacoesPage() {
         <PhoneConfirmSheet
           open={deleteTarget != null}
           title={t('deleteTitle', { name: deleteTarget?.name ?? '' })}
-          message={t('deleteDescription')}
+          message={deleteDescription}
           cancelLabel={t('cancel')}
           onCancel={() => setDeleteTarget(null)}
           actions={[
@@ -578,7 +592,7 @@ export default function AutomacoesPage() {
         style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: '0 0 1rem' }}
       >
         <Info className="h-3.5 w-3.5" style={{ flexShrink: 0 }} />
-        {t('tiebreakHint')}
+        {storiesVisible ? t('tiebreakHintStory') : t('tiebreakHint')}
       </p>
 
       <Tabs
@@ -593,7 +607,7 @@ export default function AutomacoesPage() {
       </Tabs>
 
       {activeTab === 'contatos' ? (
-        <ContactsTab />
+        <ContactsTab showOrigin={storiesVisible} />
       ) : (
         <>
           {!checklistDismissed && automationsQuery.isSuccess && readyQuery.isSuccess && (
@@ -681,9 +695,11 @@ export default function AutomacoesPage() {
                           </TableCell>
                           <TableCell style={{ fontWeight: 600, paddingLeft: '0.5rem' }}>
                             {a.name}
-                            <div style={{ marginTop: 4 }}>
-                              <TriggerBadge kind={a.trigger_kind} />
-                            </div>
+                            {showsTrigger(a, storyUi) && (
+                              <div style={{ marginTop: 4 }}>
+                                <TriggerBadge kind={a.trigger_kind} />
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -716,7 +732,12 @@ export default function AutomacoesPage() {
                             />
                           </TableCell>
                           <TableCell>
-                            <div className="flex flex-wrap items-center gap-1">
+                            <div
+                              className={cn(
+                                'flex flex-wrap gap-1',
+                                answersAnyReply(a) && 'items-center',
+                              )}
+                            >
                               {answersAnyReply(a) && <span>{t('anyReply')}</span>}
                               {a.keywords.map((k) => (
                                 <Badge key={k} variant="outline" size="sm">
@@ -887,7 +908,7 @@ export default function AutomacoesPage() {
                           style={{ marginTop: 6 }}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <TriggerBadge kind={a.trigger_kind} />
+                          {showsTrigger(a, storyUi) && <TriggerBadge kind={a.trigger_kind} />}
                           <AutomationTargetCell
                             automation={a}
                             canEdit={can('automacoes', 'editar') === true}
@@ -899,7 +920,10 @@ export default function AutomacoesPage() {
                           (a.dm_buttons ?? []).length > 0 ||
                           a.dm_media) && (
                           <div
-                            className="flex flex-wrap items-center gap-1"
+                            className={cn(
+                              'flex flex-wrap gap-1',
+                              answersAnyReply(a) && 'items-center',
+                            )}
                             style={{ marginTop: 6 }}
                           >
                             {answersAnyReply(a) && (
@@ -1036,7 +1060,7 @@ export default function AutomacoesPage() {
             <AlertDialogTitle>
               {t('deleteTitle', { name: deleteTarget?.name ?? '' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('deleteDescription')}</AlertDialogDescription>
+            <AlertDialogDescription>{deleteDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>

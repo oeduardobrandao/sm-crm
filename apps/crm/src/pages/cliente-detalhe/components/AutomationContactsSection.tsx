@@ -25,9 +25,12 @@ const PREVIEW = 10;
 export function AutomationContactsSection({
   clienteId,
   clienteNome,
+  showOrigin = false,
 }: {
   clienteId: number;
   clienteNome: string;
+  /** The workspace's story-trigger flag: "Origem" column and CSV column. */
+  showOrigin?: boolean;
 }) {
   const { t } = useTranslation('automations');
   const { can } = useAuth();
@@ -74,7 +77,10 @@ export function AutomationContactsSection({
   const onExport = async () => {
     setExporting(true);
     try {
-      const n = await exportContactsCsv(filters, clientesById, clienteNome);
+      // Without the origin column, the call made before the story trigger: three arguments.
+      const n = showOrigin
+        ? await exportContactsCsv(filters, clientesById, clienteNome, { withOrigin: true })
+        : await exportContactsCsv(filters, clientesById, clienteNome);
       if (n !== null) toast.success(t('contacts.exportDone', { count: n }));
     } catch {
       toast.error(t('contacts.exportError'));
@@ -147,6 +153,7 @@ export function AutomationContactsSection({
           rows={rows}
           clientesById={clientesById}
           showClient={false}
+          showOrigin={showOrigin}
           isDesktop={isDesktop}
         />
       )}

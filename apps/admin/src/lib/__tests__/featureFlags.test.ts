@@ -19,6 +19,10 @@ describe('flags de plano no Admin', () => {
     expect(FEATURE_FLAG_LABELS.feature_acesso_por_cliente).toBe('Acesso por cliente');
     expect(FEATURE_FLAG_KEYS).toContain('feature_instagram_comments_ai');
     expect(FEATURE_FLAG_LABELS.feature_instagram_comments_ai).toBe('Comentários com IA');
+    expect(FEATURE_FLAG_KEYS).toContain('feature_instagram_story_automation');
+    expect(FEATURE_FLAG_LABELS.feature_instagram_story_automation).toBe(
+      'Automação de resposta a story',
+    );
     for (const key of FEATURE_FLAG_KEYS) {
       expect(FEATURE_FLAG_LABELS[key], `sem rótulo para ${key}`).toBeTruthy();
     }

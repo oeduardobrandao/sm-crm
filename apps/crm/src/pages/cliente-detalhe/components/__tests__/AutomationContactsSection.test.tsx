@@ -180,3 +180,46 @@ describe('AutomationContactsSection no celular', () => {
     );
   });
 });
+
+describe('AutomationContactsSection com o gatilho de story (showOrigin)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    desktop.value = true;
+    mockCan.mockReturnValue(true);
+    mockList.mockResolvedValue({ rows: [{ ...ROW, origins: ['story_reply'] }], total: 1 });
+    mockCounts.mockResolvedValue([COUNT_14]);
+  });
+
+  function renderWithOrigin(showOrigin: boolean) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AutomationContactsSection clienteId={14} clienteNome="ACME" showOrigin={showOrigin} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('sem a flag, nem coluna de origem nem coluna no CSV', async () => {
+    mockExport.mockResolvedValue(1);
+    renderWithOrigin(false);
+    await screen.findByRole('link', { name: '@ana' });
+    expect(screen.queryByRole('columnheader', { name: 'contacts.col.origin' })).toBeNull();
+    expect(screen.queryByText('trigger.storyReply')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'contacts.export' }));
+    expect(mockExport.mock.calls[0]).toHaveLength(3);
+  });
+
+  it('com a flag, mostra a origem e exporta a coluna', async () => {
+    mockExport.mockResolvedValue(1);
+    renderWithOrigin(true);
+    await screen.findByRole('link', { name: '@ana' });
+    expect(screen.getByRole('columnheader', { name: 'contacts.col.origin' })).toBeInTheDocument();
+    expect(screen.getByText('trigger.storyReply')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'contacts.export' }));
+    expect(mockExport).toHaveBeenCalledWith(expect.any(Object), expect.any(Map), 'ACME', {
+      withOrigin: true,
+    });
+  });
+});
