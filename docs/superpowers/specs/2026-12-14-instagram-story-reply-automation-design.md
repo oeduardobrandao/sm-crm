@@ -480,12 +480,17 @@ Também a confirmar: o IGSID de quem responde é o mesmo `from.id` de quem comen
              where n.nspname = 'public' and p.proname = 'claim_story_automation_send') as claim_story_fn;
    ```
 
-   Um `false` é migration gravada sem efeito (`events_kind`,
-   `automations_trigger_kind` e `accounts_messages_subscribed_at` são da `01`,
-   `claim_story_fn` da `02`, `plans_story_flag` da `03`). Recuperação:
-   aplique o arquivo dela direto, `npx supabase db query --linked --file
-   supabase/migrations/<arquivo>.sql` (mostra o erro real do Postgres, que o push
-   engole), e rode a sonda de novo. `lock_timeout` de 5 s nas migrations: estourou,
+   Um `false` aponta a migration (`events_kind`, `automations_trigger_kind` e
+   `accounts_messages_subscribed_at` são da `01`, `claim_story_fn` da `02`,
+   `plans_story_flag` da `03`). Confira `npx supabase migration list --linked`:
+   - consta como aplicada: foi gravada sem efeito. Aplique o arquivo direto,
+     `npx supabase db query --linked --file supabase/migrations/<arquivo>.sql`
+     (mostra o erro real do Postgres, que o push engole);
+   - não consta: suba só esse arquivo de novo. Nunca por `db query`: sem a linha no
+     histórico, o push seguinte rodaria de novo a `01` ou a `02`, que não são
+     idempotentes.
+
+   Depois, a sonda de novo. `lock_timeout` de 5 s nas migrations: estourou,
    é só rodar de novo.
 4. `instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration`,
    as três com `--no-verify-jwt` (o `config.toml` já tem `verify_jwt = false` para

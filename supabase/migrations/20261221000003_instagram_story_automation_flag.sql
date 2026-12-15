@@ -37,9 +37,11 @@
 --                and table_name = 'plans' and column_name = 'feature_instagram_story_automation'),
 --        exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 --                where n.nspname = 'public' and p.proname = 'claim_story_automation_send');
---    Um false = migration gravada sem efeito (as três colunas de cima são da 01, a função
---    da 02, a flag desta): `npx supabase db query --linked --file
---    supabase/migrations/<arquivo>.sql` e a sonda de novo.
+--    Um false aponta a migration (as três colunas de cima são da 01, a função da 02, a
+--    flag desta). Se `migration list --linked` a mostra aplicada, foi gravada sem efeito:
+--    `npx supabase db query --linked --file supabase/migrations/<arquivo>.sql`. Se não
+--    mostra, suba só esse arquivo de novo (nunca por db query: o push seguinte rodaria de
+--    novo a 01/02, que não são idempotentes). Depois, a sonda de novo.
 -- 4. `instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration` (as três
 --    com --no-verify-jwt) -> cada function que empacota _shared/entitlements.ts, com o flag
 --    que já usa (FEATURE_COLUMNS ganha a chave; o platform-admin a grava no insert/update de
