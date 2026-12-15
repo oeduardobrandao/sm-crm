@@ -258,6 +258,7 @@ import {
 } from '@/store';
 import { hasPendingEditSuggestion } from '@/store/posts';
 import { invalidateHubTokenQueries } from '@/store/hub';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { toast } from 'sonner';
 
 const mockGetStandalonePost = vi.mocked(getStandalonePost);
@@ -503,19 +504,21 @@ describe('StandalonePostDrawer', () => {
       hubTokenRows.data = [];
     });
 
-    // The client pages cache the whole token row under ['hub-token', id]; sharing that key
-    // produced links like /hub/[object Object]/postagens/5.
+    // The client pages cache the whole token row in the same family; the drawer once shared that
+    // key and produced links like /hub/[object Object]/postagens/5.
     it('usa o token mesmo com a linha inteira já em cache pela página do cliente', async () => {
       const qc = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
       });
+      qc.setQueryData(hubTokenRowQuery(42).queryKey, tokenRow(OLD));
+      // The pre-fix bare key too, as an older bundle in another tab would have left it.
       qc.setQueryData(['hub-token', 42], tokenRow(OLD));
       renderDrawer(qc);
 
       const button = await screen.findByTestId('copy-post-link-stub');
       await waitFor(() => expect(button.getAttribute('data-hub-url')).not.toBe(''));
       expect(button).toHaveAttribute('data-hub-url', hubUrlFor(OLD));
-      expect(qc.getQueryData(['hub-token', 42])).toEqual(tokenRow(OLD));
+      expect(qc.getQueryData(hubTokenRowQuery(42).queryKey)).toEqual(tokenRow(OLD));
     });
 
     it('acompanha a troca do token feita na página de Acesso', async () => {

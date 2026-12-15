@@ -11,9 +11,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { getCliente } from '@/store/clients';
-import { getHubToken, getWorkspaceSlug } from '@/store/hub';
+import { getWorkspaceSlug } from '@/store/hub';
 import {
   generateRewind,
   getRewind,
@@ -66,8 +67,7 @@ function Review({ clienteId }: { clienteId: number }) {
   });
 
   const hubToken = useQuery({
-    queryKey: ['hub-token', clienteId],
-    queryFn: () => getHubToken(clienteId),
+    ...hubTokenRowQuery(clienteId),
     enabled: portalData,
   });
   const slug = useQuery({
@@ -79,10 +79,8 @@ function Review({ clienteId }: { clienteId: number }) {
   const hubLinkActive = Boolean(
     tok && tok.is_active && new Date(tok.expires_at).getTime() > Date.now(),
   );
-  const hubUrl =
-    tok && slug.data
-      ? `${window.location.origin}/${slug.data}/hub/${compactHubToken(tok.token)}/rewind`
-      : '';
+  const hubBase = buildHubBaseUrl(window.location.origin, slug.data, tok?.token);
+  const hubUrl = hubBase ? `${hubBase}/rewind` : '';
 
   const [playing, setPlaying] = useState(false);
   const back = () => navigate(`/clientes/${clienteId}`);

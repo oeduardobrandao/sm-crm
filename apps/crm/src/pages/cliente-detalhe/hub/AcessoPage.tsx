@@ -34,7 +34,6 @@ import { openExternalUrl } from '@/utils/security';
 import { useAuth } from '@/context/AuthContext';
 import { openHubAsStaff, PopupBlockedError } from '@/lib/hubStaffSession';
 import {
-  getHubToken,
   createHubToken,
   setHubTokenActive,
   extendHubToken,
@@ -55,7 +54,8 @@ import { PhoneConfirmSheet } from '@/components/mobile/PhoneConfirmSheet';
 import { useClientePhoneHeader } from '../phone/ClientePhoneChrome';
 import '../phone/clienteDetalhePhone.css';
 import type { ClienteDetalheOutletContext } from '../clienteTabs.model';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { isNativeApp } from '@/native/platform';
 
 // Raw Postgres error text must never reach the user.
@@ -92,8 +92,7 @@ export default function AcessoPage() {
   // returned RoleRestrictionNotice before HubTab (and this query) ever mounted; disabling
   // it here restores that.
   const { data: tokenData } = useQuery({
-    queryKey: ['hub-token', clienteId],
-    queryFn: () => getHubToken(clienteId),
+    ...hubTokenRowQuery(clienteId),
     enabled: canLoadPortalData,
   });
 
@@ -119,10 +118,7 @@ export default function AcessoPage() {
   // usePortalFill withholds the fetch itself for a restricted agent.
   const fillQuery = usePortalFill(clienteId);
 
-  const hubUrl =
-    tokenData && workspaceSlug
-      ? `${window.location.origin}/${workspaceSlug}/hub/${compactHubToken(tokenData.token)}`
-      : '';
+  const hubUrl = buildHubBaseUrl(window.location.origin, workspaceSlug, tokenData?.token) ?? '';
 
   const expiresAt = tokenData ? new Date(tokenData.expires_at) : null;
   const daysLeft = expiresAt ? differenceInCalendarDays(expiresAt, new Date()) : null;

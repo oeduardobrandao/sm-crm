@@ -67,8 +67,6 @@ import {
   type CommentAnchor,
 } from '../../../store';
 import { isGeralThread } from '@/store/comments';
-import { supabase } from '@/lib/supabase';
-import { buildUsableTokenMap } from '@/lib/hubTokenMap';
 import { useAuth } from '@/context/AuthContext';
 import { useClienteSocialAccounts } from '@/hooks/useClienteSocialAccounts';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
@@ -117,7 +115,8 @@ import {
   type ProcessTarget,
 } from '../postProcessCommands';
 import { copyAppLink } from '@/lib/copyAppLink';
-import { buildHubPostLink, compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl, buildHubPostLink } from '@/lib/hubLinks';
+import { usableHubTokenQuery } from '@/lib/hubTokenQueries';
 import { PhoneIconButton } from '@/components/mobile';
 import { useIsPhoneEditor } from './postEditorPhone/useIsPhoneEditor';
 import { PhoneEditorScreen } from './postEditorPhone/PhoneEditorScreen';
@@ -297,24 +296,11 @@ export function StandalonePostDrawer({
     queryKey: ['workspace-slug'],
     queryFn: getWorkspaceSlug,
   });
-  // Never the bare ['hub-token', id]: the client pages cache the whole token row there, and this
-  // query resolves to a plain string. Nesting under it keeps invalidateHubTokenQueries working.
   const { data: hubToken } = useQuery({
-    queryKey: ['hub-token', clienteId, 'usable'],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('client_hub_tokens')
-        .select('cliente_id, token, expires_at, is_active')
-        .eq('cliente_id', clienteId!)
-        .eq('is_active', true);
-      return buildUsableTokenMap(data ?? [], new Date().toISOString()).get(clienteId!) ?? null;
-    },
+    ...usableHubTokenQuery(clienteId ?? 0),
     enabled: clienteId != null,
   });
-  const hubUrl =
-    hubToken && workspaceSlug
-      ? `${window.location.origin}/${workspaceSlug}/hub/${compactHubToken(hubToken)}`
-      : undefined;
+  const hubUrl = buildHubBaseUrl(window.location.origin, workspaceSlug, hubToken);
 
   const [isFullscreen, setIsFullscreen] = useState(
     () => localStorage.getItem('workflow-drawer-fullscreen') === '1',
