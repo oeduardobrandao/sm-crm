@@ -2775,3 +2775,42 @@ Deno.test("executeSend story: token expirado -> conta expired, notificação e f
   assertEquals(rpcCallsFor(db, "insert_notification_batch").length, 1);
   assertEquals(sendUpdatePayloads(db), [{ status: "failed", error_code: "token_expired" }]);
 });
+
+Deno.test("story: evento apagado loga só o id da nossa linha e o motivo, sem conteúdo nem ids da Meta", async () => {
+  const secrets = {
+    sender_id: "igsid-apagado-81",
+    mid: "mid-apagado-82",
+    story_id: "story-apagado-83",
+    text: "texto-apagado-84",
+  };
+  const row = (over: Partial<EventRow> = {}) => storyRow(secrets, { ig_user_id: "ig-apagado-85", ...over });
+  const cases: Array<[string, Db, EventRow, string]> = [];
+
+  const noAccount = createSupabaseQueryMock();
+  noAccount.queue("instagram_accounts", "select", { data: [], error: null });
+  cases.push(["sem conta", noAccount, row(), "no_account"]);
+
+  cases.push(["id inseguro", createSupabaseQueryMock(), row({ ig_user_id: "1,2)(injeta" }), "no_account"]);
+
+  const noAutomation = createSupabaseQueryMock();
+  queueStoryMatch(noAutomation, []);
+  cases.push(["sem automação", noAutomation, row(), "no_story_automation"]);
+
+  for (const [label, db, eventRow, reason] of cases) {
+    const logged: string[] = [];
+    const original = { log: console.log, error: console.error, warn: console.warn };
+    const capture = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+    Object.assign(console, { log: capture, error: capture, warn: capture });
+    try {
+      await createProcessDelivery(baseProcessDeps())(db as never, [eventRow]);
+    } finally {
+      Object.assign(console, original);
+    }
+    assertEquals(eventDeletes(db).length, 1, label);
+    assertEquals(logged, [`[instagram-webhook] resposta a story story-row-1 apagada: ${reason}`], label);
+    const output = logged.join("\n");
+    for (const secret of [...Object.values(secrets), "ig-apagado-85", "injeta"]) {
+      assert(!output.includes(secret), `${label}: ${output}`);
+    }
+  }
+});

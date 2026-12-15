@@ -3,7 +3,7 @@
 // shared supabaseMock). Two invariants get dedicated coverage: (1) the raw event insert is
 // AWAITED and durably persisted BEFORE the 200 is returned; (2) processing runs strictly AFTER
 // the 200, via the injected waitUntil, never inline.
-import { assertEquals } from "./assert.ts";
+import { assert, assertEquals } from "./assert.ts";
 import { createInstagramWebhookHandler } from "../instagram-webhook/handler.ts";
 import type { EventRow, InstagramWebhookDeps } from "../instagram-webhook/handler.ts";
 import { createProcessDelivery } from "../instagram-webhook/process.ts";
@@ -325,7 +325,17 @@ Deno.test("caixa de DMs da conta: nada que não seja resposta a story é gravado
   } finally {
     Object.assign(console, original);
   }
-  assertEquals(logs, []);
+  // Só a linha de contagem do diagnóstico, uma por entrega com messaging[] (a forma
+  // changes[] não tem messaging e segue sem log), e nada do conteúdo da caixa.
+  const withMessaging = entries.filter(([, entry]) => "messaging" in entry).length;
+  assertEquals(logs.length, withMessaging);
+  for (const line of logs) {
+    assert(/^\[instagram-webhook\] messaging: \d+ item\(s\) recebido\(s\), 0 resposta\(s\) a story reconhecida\(s\)$/.test(line), line);
+  }
+  const output = logs.join("\n");
+  for (const secret of [PRIVATE, "igsid-privado", "acc1", "st1", "dm1", "dm2", "dm3", "dm4", "dm5", "dm6", "dm7"]) {
+    assertEquals(output.includes(secret), false, secret);
+  }
 });
 
 Deno.test("resposta a story sem timestamp utilizável grava o instante da ingestão; a com timestamp e o comentário ficam como vieram", async () => {
@@ -408,4 +418,127 @@ Deno.test("resposta a story sem timestamp utilizável grava o instante da ingest
     assertEquals(callsFor(later, "rpc:claim_story_automation_send", "rpc").length, claims, `${hours} h`);
     assertEquals(callsFor(later, "instagram_webhook_events", "update").length, 1, `${hours} h`);
   }
+});
+
+// Diagnóstico do piloto: por entrega com `messaging[]`, uma linha só com contagens (o que a
+// Meta entregou e quantas viraram resposta a story), para separar "a Meta não entregou" de
+// "não reconhecemos". Nenhum id da Meta, texto ou remetente na saída.
+async function captureLogs(fn: () => Promise<void>): Promise<string[]> {
+  const logs: string[] = [];
+  const original = { ...console };
+  const capture = (...args: unknown[]) => void logs.push(args.map(String).join(" "));
+  Object.assign(console, { log: capture, info: capture, warn: capture, error: capture, debug: capture });
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, original);
+  }
+  return logs;
+}
+
+const DIAG_SECRETS = [
+  "acc-diag-77",
+  "igsid-diag-dm-91",
+  "igsid-diag-story-92",
+  "mid-diag-dm-93",
+  "mid-diag-story-94",
+  "story-diag-95",
+  "texto-diag-dm-96",
+  "texto-diag-story-97",
+];
+
+Deno.test("diagnóstico: entrega com messaging loga só as contagens (itens recebidos, respostas a story reconhecidas)", async () => {
+  const body = JSON.stringify({
+    object: "instagram",
+    entry: [{
+      id: "acc-diag-77",
+      time: 1,
+      changes: [{ field: "comments", value: { id: "c-diag-98", text: "promo" } }],
+      messaging: [
+        {
+          sender: { id: "igsid-diag-dm-91" },
+          recipient: { id: "acc-diag-77" },
+          timestamp: 1723640400000,
+          message: { mid: "mid-diag-dm-93", text: "texto-diag-dm-96" },
+        },
+        {
+          sender: { id: "igsid-diag-story-92" },
+          recipient: { id: "acc-diag-77" },
+          timestamp: 1723640400000,
+          message: {
+            mid: "mid-diag-story-94",
+            text: "texto-diag-story-97",
+            reply_to: { story: { id: "story-diag-95", url: "https://cdn/story-diag-95" } },
+          },
+        },
+      ],
+    }],
+  });
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "insert", { data: null, error: null });
+  const handler = createInstagramWebhookHandler(baseDeps(db, {
+    waitUntil: () => {},
+    processDelivery: () => Promise.resolve(),
+  }));
+  const logs = await captureLogs(async () => {
+    const res = await handler(
+      new Request("https://x/instagram-webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": await sign(body) },
+        body,
+      }),
+    );
+    assertEquals(res.status, 200);
+  });
+  assertEquals(logs, ["[instagram-webhook] messaging: 2 item(s) recebido(s), 1 resposta(s) a story reconhecida(s)"]);
+  const output = logs.join("\n");
+  for (const secret of [...DIAG_SECRETS, "c-diag-98"]) assertEquals(output.includes(secret), false, secret);
+});
+
+Deno.test("diagnóstico: messaging sem resposta a story loga 0 reconhecidas; entrega só de comentário não loga nada", async () => {
+  const onlyDm = JSON.stringify({
+    object: "instagram",
+    entry: [
+      {
+        id: "acc-diag-77",
+        time: 1,
+        messaging: [{
+          sender: { id: "igsid-diag-dm-91" },
+          recipient: { id: "acc-diag-77" },
+          timestamp: 1723640400000,
+          message: { mid: "mid-diag-dm-93", text: "texto-diag-dm-96" },
+        }],
+      },
+      { id: "acc-diag-77", time: 2, messaging: [{ sender: { id: "igsid-diag-dm-91" }, read: { mid: "mid-diag-dm-93" } }] },
+    ],
+  });
+  const dmLogs = await captureLogs(async () => {
+    const res = await createInstagramWebhookHandler(baseDeps(createSupabaseQueryMock()))(
+      new Request("https://x/instagram-webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": await sign(onlyDm) },
+        body: onlyDm,
+      }),
+    );
+    assertEquals(res.status, 200);
+  });
+  assertEquals(dmLogs, ["[instagram-webhook] messaging: 2 item(s) recebido(s), 0 resposta(s) a story reconhecida(s)"]);
+  for (const secret of DIAG_SECRETS) assertEquals(dmLogs.join("\n").includes(secret), false, secret);
+
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "insert", { data: null, error: null });
+  const commentLogs = await captureLogs(async () => {
+    const res = await createInstagramWebhookHandler(baseDeps(db, {
+      waitUntil: () => {},
+      processDelivery: () => Promise.resolve(),
+    }))(
+      new Request("https://x/instagram-webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": await sign(BODY) },
+        body: BODY,
+      }),
+    );
+    assertEquals(res.status, 200);
+  });
+  assertEquals(commentLogs, []);
 });

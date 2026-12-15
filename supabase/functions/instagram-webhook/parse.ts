@@ -84,8 +84,9 @@ export function parseWebhookDelivery(body: any): NormalizedCommentEvent[] {
 // traz TODA DM da conta, então só vira evento a mensagem que responde a um story
 // (`message.reply_to.story.id`), com `mid` e sem `is_echo`. O resto (DM comum,
 // reação, lida, postback, eco) é descartado aqui, sem escrita nem log.
-// A forma do payload vem da doc da Meta e é confirmada em staging: toda a
-// normalização fica em `normalizeStoryReply`, o único lugar a ajustar.
+// A forma do payload vem da doc da Meta (nunca foi vista em staging); o piloto em
+// produção a confirma. Toda a normalização fica em `normalizeStoryReply`, o único
+// lugar a ajustar.
 // ---------------------------------------------------------------------------
 
 export interface StoryReplyRaw {
@@ -184,6 +185,23 @@ export function parseStoryReplyDelivery(body: unknown): NormalizedStoryReplyEven
     }
   }
   return out;
+}
+
+// Quantos itens `entry[].messaging[]` a entrega trouxe, de qualquer tipo (o diagnóstico do
+// handler compara com as respostas a story reconhecidas). Só conta: não lê nenhum campo
+// do item. NUNCA lança.
+export function countMessagingItems(body: unknown): number {
+  try {
+    // deno-lint-ignore no-explicit-any
+    const entries = Array.isArray((body as any)?.entry) ? (body as any).entry : [];
+    let n = 0;
+    for (const entry of entries) {
+      if (Array.isArray(entry?.messaging)) n += entry.messaging.length;
+    }
+    return n;
+  } catch {
+    return 0;
+  }
 }
 
 // Re-parse do `raw` já guardado (formato StoryReplyRaw); null para lixo.

@@ -213,10 +213,15 @@ async function stampProcessed(svc: DbClient, rowId: string, now: Date): Promise<
 }
 
 // Resposta a story de conta que não usa a automação: o texto é conversa privada e
-// não há nada a processar, então a linha sai em vez de esperar a limpeza.
-async function deleteEvent(svc: DbClient, rowId: string): Promise<void> {
+// não há nada a processar, então a linha sai em vez de esperar a limpeza. O log (para o
+// piloto saber por que uma resposta não virou DM) leva só o id da nossa linha e o motivo:
+// nunca o texto, o remetente, o mid, o story ou a conta da Meta.
+type DeleteReason = "no_account" | "no_story_automation";
+
+async function deleteEvent(svc: DbClient, rowId: string, reason: DeleteReason): Promise<void> {
   const { error } = await svc.from("instagram_webhook_events").delete().eq("id", rowId);
   if (error) throw new Error(`instagram_webhook_events (delete): ${errMessage(error)}`);
+  console.log(`[instagram-webhook] resposta a story ${rowId} apagada: ${reason}`);
 }
 
 // Plano efetivo do workspace. Comentário lê só a flag de automação; story exige também a
@@ -488,11 +493,12 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
   const nowDate = ctx.now();
 
   // 1. Contas aptas a receber `messages` e automações de story ativas dos clientes.
-  // Toda conta conectada recebe `messages`, então a maioria das linhas é de quem não
-  // usa a automação: sem conta ou sem automação, o evento é apagado.
+  // Só conta de workspace com as duas flags assina `messages`, mas a assinatura fica na
+  // Meta depois de desligar a flag ou pausar a automação: sem conta apta ou sem automação
+  // de story ativa, o evento é apagado.
   const candidates = await selectEligibleAccounts(svc, { instagramUserId: row.ig_user_id, subscription: "messages" });
   if (candidates.length === 0) {
-    await deleteEvent(svc, row.id);
+    await deleteEvent(svc, row.id, "no_account");
     return;
   }
   const { data: automationRows, error: autoErr } = await svc
@@ -506,7 +512,7 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
   if (autoErr) throw new Error(`instagram_comment_automations (story): ${errMessage(autoErr)}`);
   const automations = ((automationRows ?? []) as StoryAutomationRow[]).filter((a) => a.trigger_kind === "story_reply");
   if (automations.length === 0) {
-    await deleteEvent(svc, row.id);
+    await deleteEvent(svc, row.id, "no_story_automation");
     return;
   }
 

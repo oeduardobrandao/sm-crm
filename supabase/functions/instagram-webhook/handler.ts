@@ -14,7 +14,7 @@
 //   3. responde 200 vazio;
 //   4. só então processa via waitUntil (Task 9 injeta o processador real).
 import { timingSafeEqual } from "../_shared/crypto.ts";
-import { parseStoryReplyDelivery, parseWebhookDelivery } from "./parse.ts";
+import { countMessagingItems, parseStoryReplyDelivery, parseWebhookDelivery } from "./parse.ts";
 
 type DbClient = {
   // deno-lint-ignore no-explicit-any
@@ -94,6 +94,15 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
 
     const events = parseWebhookDelivery(body);
     const storyEvents = parseStoryReplyDelivery(body);
+    // Diagnóstico do piloto: separa "a Meta não entregou" de "não reconhecemos". Só
+    // contagens, nunca id, remetente ou texto; entrega sem messaging[] segue sem log.
+    const messagingItems = countMessagingItems(body);
+    if (messagingItems > 0) {
+      console.log(
+        `[instagram-webhook] messaging: ${messagingItems} item(s) recebido(s), ` +
+          `${storyEvents.length} resposta(s) a story reconhecida(s)`,
+      );
+    }
     if (events.length === 0 && storyEvents.length === 0) {
       return new Response(null, { status: 200 });
     }
