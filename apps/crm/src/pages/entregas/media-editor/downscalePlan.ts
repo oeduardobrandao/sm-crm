@@ -1,5 +1,8 @@
 export const DOWNSCALE_SHORT_SIDE = 1080;
 const MAX_WIDTH = 1920;
+/** Video bitrate cap (bps). Meta accepts up to 25 Mbps for Reels; 20 Mbps leaves
+ *  headroom under the 25 Mbps -maxrate and gives Instagram a clean 1080p source. */
+export const VIDEO_BITRATE_CAP = 20_000_000;
 export const FFMPEG_FALLBACK_MAX_INPUT_BYTES = 500 * 1024 * 1024;
 export const FFMPEG_FALLBACK_MAX_INPUT_BYTES_IOS = 200 * 1024 * 1024;
 
@@ -33,7 +36,7 @@ export function planDownscale(
   if (![width, height, durationSeconds].every((v) => Number.isFinite(v) && v > 0)) return null;
   const scale = Math.min(DOWNSCALE_SHORT_SIDE / Math.min(width, height), MAX_WIDTH / width, 1);
   const bitrate = Math.floor(
-    Math.min(8_000_000, (opts.maxBytes * 8 * 0.88) / durationSeconds - 128_000),
+    Math.min(VIDEO_BITRATE_CAP, (opts.maxBytes * 8 * 0.88) / durationSeconds - 128_000),
   );
   if (bitrate < 100_000) return null;
   return {
