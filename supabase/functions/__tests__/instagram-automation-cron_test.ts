@@ -1211,7 +1211,7 @@ Deno.test("instagram-automation-cron: 7b assina messages na conta apta com story
   assert(hasModifier(updates[0], "eq", ["id", "acct-00"]));
 });
 
-Deno.test("instagram-automation-cron: 7b só assina clientes de workspace com a flag de story, lida uma vez por workspace", async () => {
+Deno.test("instagram-automation-cron: 7b só assina clientes de workspace com as duas flags, lidas uma vez por workspace", async () => {
   const OTHER_CONTA = "22222222-2222-2222-2222-222222222222";
   const db = createSupabaseQueryMock();
   queueAutomations(db, [
@@ -1221,12 +1221,20 @@ Deno.test("instagram-automation-cron: 7b só assina clientes de workspace com a 
   ]);
   db.queue("instagram_accounts", "select", { data: [], error: null }); // fase 7
   db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null }); // fase 7b
-  db.queueRpc("effective_plan_feature", { data: true, error: null }, { data: false, error: null });
+  db.queueRpc(
+    "effective_plan_feature",
+    { data: true, error: null },
+    { data: true, error: null },
+    { data: true, error: null },
+    { data: false, error: null },
+  );
   const { fetchFn } = subscriptionsGraph();
 
   assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 0 });
   assertEquals(rpcCallsFor(db, "effective_plan_feature").map((c: QueryCall) => c.payload), [
+    { ws_id: CONTA_ID, feature_key: "feature_instagram_automation" },
     { ws_id: CONTA_ID, feature_key: "feature_instagram_story_automation" },
+    { ws_id: OTHER_CONTA, feature_key: "feature_instagram_automation" },
     { ws_id: OTHER_CONTA, feature_key: "feature_instagram_story_automation" },
   ]);
   const eligible = callsFor(db, "instagram_accounts", "select")[1];
@@ -1234,12 +1242,15 @@ Deno.test("instagram-automation-cron: 7b só assina clientes de workspace com a 
   assertEquals(callsFor(db, "instagram_accounts", "update").length, 1);
 });
 
-Deno.test("instagram-automation-cron: 7b com a flag desligada em todos -> nem busca contas nem chama a Graph", async () => {
-  const db = createSupabaseQueryMock();
-  queueAutomations(db, [STORY_AUTOMATION_REF]);
-  db.queueRpc("effective_plan_feature", { data: false, error: null });
-  assertEquals(await runCron(db), { ok: true, failed: 0 });
-  assertEquals(callsFor(db, "instagram_accounts", "select").length, 1); // só a fase 7
+Deno.test("instagram-automation-cron: 7b sem uma das flags -> nem busca contas nem chama a Graph", async () => {
+  for (const [flags, reads] of [[[false], 1], [[true, false], 2]] as Array<[boolean[], number]>) {
+    const db = createSupabaseQueryMock();
+    queueAutomations(db, [STORY_AUTOMATION_REF]);
+    for (const data of flags) db.queueRpc("effective_plan_feature", { data, error: null });
+    assertEquals(await runCron(db), { ok: true, failed: 0 });
+    assertEquals(callsFor(db, "instagram_accounts", "select").length, 1); // só a fase 7
+    assertEquals(rpcCallsFor(db, "effective_plan_feature").length, reads, "sem a de automação, nem lê a de story");
+  }
 });
 
 Deno.test("instagram-automation-cron: 7b, falha ao ler a flag de um workspace conta uma falha e não para os outros", async () => {
@@ -1251,16 +1262,33 @@ Deno.test("instagram-automation-cron: 7b, falha ao ler a flag de um workspace co
   ]);
   db.queue("instagram_accounts", "select", { data: [], error: null }); // fase 7
   db.queue("instagram_accounts", "select", { data: [accountRow(0)], error: null }); // fase 7b
-  db.queueRpc("effective_plan_feature", { data: null, error: { message: "db indisponível" } }, { data: true, error: null });
+  // effectivePlanFeature relança o erro do PostgREST como veio: objeto simples, não Error.
+  db.queueRpc(
+    "effective_plan_feature",
+    { data: null, error: { message: "db indisponível", code: "57014" } },
+    { data: true, error: null },
+    { data: true, error: null },
+  );
   const { fetchFn } = subscriptionsGraph();
 
-  assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+  const logs: string[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => logs.push(args.map(String).join(" "));
+  try {
+    assertEquals(await runCron(db, { fetchFn, decryptToken: plainToken }), { ok: true, failed: 1 });
+  } finally {
+    console.error = originalError;
+  }
   const eligible = callsFor(db, "instagram_accounts", "select")[1];
   assert(hasModifier(eligible, "in", ["client_id", [CLIENT_ID]]), "workspace sem flag lida fica de fora");
   assertEquals(callsFor(db, "instagram_accounts", "update").length, 1);
   const reports = callsFor(db, "cron_failures", "insert");
   assertEquals(reports.length, 1);
-  assert(String((reports[0].payload as Record<string, unknown>).error_message).includes("story flag"));
+  assertEquals((reports[0].payload as Record<string, unknown>).error_message, "story flag: db indisponível");
+  assert(
+    logs.includes(`[instagram-automation-cron] flag de story ilegível (workspace ${OTHER_CONTA}): db indisponível`),
+    logs.join("\n"),
+  );
 });
 
 Deno.test("instagram-automation-cron: 7b sem confirmação no GET -> não carimba, não conta falha e não notifica", async () => {

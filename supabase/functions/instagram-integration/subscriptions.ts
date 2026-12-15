@@ -18,22 +18,25 @@ export function stampSubscriptions(fields: string[], now: Date = new Date()): Su
 }
 
 /**
- * Assina os webhooks da conta que acabou de conectar. Sem a flag do gatilho de story no
- * workspace (ou sem conseguir lê-la) pede só `comments`: `messages` entregaria ao webhook
- * a caixa de DMs inteira da conta. Com a flag pede os dois e, se esse POST falhar, repete
- * só com `comments`, para um problema em `messages` nunca custar a assinatura de
- * comentários. Só carimba campo pedido no POST que passou E confirmado no GET. Lança se o
- * POST de `comments` ou o GET falhar: quem chama trata como não fatal.
+ * Assina os webhooks da conta que acabou de conectar. Sem as duas flags do envio de story
+ * no workspace (`feature_instagram_automation` e `feature_instagram_story_automation`), ou
+ * sem conseguir lê-las, pede só `comments`: `messages` entregaria ao webhook a caixa de DMs
+ * inteira da conta. Com as duas pede os dois campos; se esse POST falhar, repete só com
+ * `comments`, e se o GET confirmar `messages` sem `comments`, repete o POST de `comments`
+ * e lê de novo: um problema em `messages` nunca custa a assinatura de comentários. Só
+ * carimba campo pedido no POST que passou E confirmado no último GET. Lança se o POST de
+ * `comments` ou o primeiro GET falhar: quem chama trata como não fatal.
  */
 export async function subscribeConnectedAccount(deps: {
-  storyEnabled: () => Promise<boolean>;
+  planFeature: (key: string) => Promise<boolean>;
   subscribe: (fields: AutomationWebhookFields) => Promise<void>;
   fetchFields: () => Promise<string[]>;
   now?: () => Date;
 }): Promise<{ requested: string[]; confirmed: string[]; stamps: SubscriptionStamps }> {
   let storyEnabled = false;
   try {
-    storyEnabled = await deps.storyEnabled();
+    storyEnabled = await deps.planFeature("feature_instagram_automation") &&
+      await deps.planFeature("feature_instagram_story_automation");
   } catch (err) {
     console.error("[IG-CALLBACK] story automation flag unreadable, subscribing to comments only:", err);
   }
@@ -49,7 +52,16 @@ export async function subscribeConnectedAccount(deps: {
   }
   if (requested === COMMENT_WEBHOOK_FIELDS) await deps.subscribe(COMMENT_WEBHOOK_FIELDS);
 
-  const confirmed = await deps.fetchFields();
+  let confirmed = await deps.fetchFields();
+  if (requested === STORY_WEBHOOK_FIELDS && confirmed.includes("messages") && !confirmed.includes("comments")) {
+    console.error("[IG-CALLBACK] subscribed_apps confirmed messages without comments, subscribing to comments again");
+    try {
+      await deps.subscribe(COMMENT_WEBHOOK_FIELDS);
+      confirmed = await deps.fetchFields();
+    } catch (err) {
+      console.error("[IG-CALLBACK] comments re-subscription failed:", err);
+    }
+  }
   const granted = requested.filter((field) => confirmed.includes(field));
   return { requested: [...requested], confirmed, stamps: stampSubscriptions(granted, deps.now?.()) };
 }

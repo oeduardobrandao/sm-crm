@@ -19,24 +19,37 @@ Deno.test("stampSubscriptions: vazio e campos alheios", () => {
 });
 
 // subscribeConnectedAccount: `graph` guarda cada POST; `failPost` recusa a lista dada.
+// `flag` vale para a flag de story; `automation` (padrão true) para feature_instagram_automation.
+// `gets` dá a resposta de cada GET, em ordem (a última se repete).
 function fakeConnection(opts: {
   flag: boolean | Error;
+  automation?: boolean;
   confirmed?: string[];
+  gets?: string[][];
   failPost?: string[];
   failGet?: boolean;
 }) {
   const posts: string[] = [];
+  const flagReads: string[] = [];
+  let getCount = 0;
   const deps = {
-    storyEnabled: () => opts.flag instanceof Error ? Promise.reject(opts.flag) : Promise.resolve(opts.flag),
+    planFeature: (key: string) => {
+      flagReads.push(key);
+      if (key === "feature_instagram_automation") return Promise.resolve(opts.automation ?? true);
+      return opts.flag instanceof Error ? Promise.reject(opts.flag) : Promise.resolve(opts.flag);
+    },
     subscribe: (fields: readonly string[]) => {
       posts.push(fields.join(","));
       return opts.failPost?.includes(fields.join(",")) ? Promise.reject(new Error("graph")) : Promise.resolve();
     },
-    fetchFields: () =>
-      opts.failGet ? Promise.reject(new Error("get")) : Promise.resolve(opts.confirmed ?? ["comments", "messages"]),
+    fetchFields: () => {
+      if (opts.failGet) return Promise.reject(new Error("get"));
+      const gets = opts.gets ?? [opts.confirmed ?? ["comments", "messages"]];
+      return Promise.resolve(gets[Math.min(getCount++, gets.length - 1)]);
+    },
     now: () => NOW,
   };
-  return { deps, posts };
+  return { deps, posts, flagReads, gets: () => getCount };
 }
 
 async function quietly<T>(run: () => Promise<T>): Promise<{ result: T; logs: string[] }> {
@@ -85,6 +98,52 @@ Deno.test("subscribeConnectedAccount: falha ao ler a flag conta como desligada e
   assertEquals(posts, ["comments"]);
   assertEquals(result.stamps, { comments_subscribed_at: ISO, messages_subscribed_at: null });
   assertEquals(logs.length, 1);
+});
+
+Deno.test("subscribeConnectedAccount: sem feature_instagram_automation -> só comments, sem ler a flag de story", async () => {
+  // Com a flag de story ligada, mas o workspace não pode enviar nada: a caixa de DMs não é assinada.
+  const { deps, posts, flagReads } = fakeConnection({ flag: true, automation: false });
+  const out = await subscribeConnectedAccount(deps);
+  assertEquals(flagReads, ["feature_instagram_automation"]);
+  assertEquals(posts, ["comments"]);
+  assertEquals(out.stamps, { comments_subscribed_at: ISO, messages_subscribed_at: null });
+});
+
+Deno.test("subscribeConnectedAccount: as duas flags -> lê as duas e pede comments,messages", async () => {
+  const { deps, posts, flagReads } = fakeConnection({ flag: true });
+  await subscribeConnectedAccount(deps);
+  assertEquals(flagReads, ["feature_instagram_automation", "feature_instagram_story_automation"]);
+  assertEquals(posts, ["comments,messages"]);
+});
+
+Deno.test("subscribeConnectedAccount: GET confirma messages sem comments -> POST só de comments e GET de novo", async () => {
+  const { deps, posts, gets } = fakeConnection({ flag: true, gets: [["messages"], ["comments", "messages"]] });
+  const { result, logs } = await quietly(() => subscribeConnectedAccount(deps));
+  assertEquals(posts, ["comments,messages", "comments"]);
+  assertEquals(gets(), 2);
+  assertEquals(result.confirmed, ["comments", "messages"]);
+  assertEquals(result.stamps, { comments_subscribed_at: ISO, messages_subscribed_at: ISO });
+  assertEquals(logs.length, 1);
+});
+
+Deno.test("subscribeConnectedAccount: o reparo de comments que falha mantém o que o primeiro GET confirmou", async () => {
+  const { deps, posts, gets } = fakeConnection({
+    flag: true,
+    gets: [["messages"]],
+    failPost: ["comments"],
+  });
+  const { result } = await quietly(() => subscribeConnectedAccount(deps));
+  assertEquals(posts, ["comments,messages", "comments"]);
+  assertEquals(gets(), 1);
+  assertEquals(result.stamps, { comments_subscribed_at: null, messages_subscribed_at: ISO });
+});
+
+Deno.test("subscribeConnectedAccount: o reparo só roda com messages confirmado; sem nenhum dos dois, um GET só", async () => {
+  const { deps, posts, gets } = fakeConnection({ flag: true, gets: [[]] });
+  const out = await subscribeConnectedAccount(deps);
+  assertEquals(posts, ["comments,messages"]);
+  assertEquals(gets(), 1);
+  assertEquals(out.stamps, { comments_subscribed_at: null, messages_subscribed_at: null });
 });
 
 Deno.test("subscribeConnectedAccount: POST de comments ou GET que falha sobe para quem chama, sem novo POST", async () => {

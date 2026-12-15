@@ -445,16 +445,15 @@ Deno.serve(async (req) => {
 
         if (dbError) throw new Error(dbError.message);
 
-        // Assinatura dos webhooks: comments sempre, messages (story reply) só com a flag
-        // do gatilho de story no workspace. Best-effort e depois da conexão já
+        // Assinatura dos webhooks: comments sempre, messages (story reply) só com as duas
+        // flags do envio de story no workspace. Best-effort e depois da conexão já
         // persistida: qualquer falha aqui não pode derrubar o fluxo de conexão -- os
         // carimbos ficam nulos (reset acima) e a UI oferece reconectar (Task 6/spec
         // "Escopos"). As regras de campo e carimbo estão em subscribeConnectedAccount.
         if (hasCommentsScope) {
             try {
                 const { requested, confirmed, stamps } = await subscribeConnectedAccount({
-                    storyEnabled: () =>
-                        effectivePlanFeature(serviceClient, contaId, 'feature_instagram_story_automation'),
+                    planFeature: (key) => effectivePlanFeature(serviceClient, contaId, key),
                     subscribe: (fields) => subscribeToAutomationFields({}, longLivedToken!, fields),
                     fetchFields: () => fetchSubscribedFields({}, longLivedToken!),
                 });

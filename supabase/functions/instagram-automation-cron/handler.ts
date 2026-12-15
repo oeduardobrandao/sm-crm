@@ -38,7 +38,7 @@
 //      (`subscription_lost`; por `messages`, só cliente com automação de story
 //      ativa); presente -> renova o carimbo. Nunca faz POST.
 //   7b. Assinatura de `messages`: contas aptas com automação de story ativa, de
-//      workspace com `feature_instagram_story_automation`, e
+//      workspace com `feature_instagram_automation` e `feature_instagram_story_automation`, e
 //      `messages_subscribed_at` nulo (conectadas antes do gatilho de story, ou
 //      que a fase 7 acabou de limpar) -> POST dos dois campos + GET, carimba só
 //      o confirmado. Até 10 contas por tick, em rodízio. Falha de uma conta (token
@@ -129,6 +129,21 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+// Também para o erro do PostgREST que `effectivePlanFeature` relança como veio: um
+// objeto simples com `message`, que errMessage escreveria "[object Object]".
+function rpcErrMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  const message = (err as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : String(err);
+}
+
+// Assinar `messages` traz a caixa de DMs inteira da conta: só para workspace que pode
+// mandar a DM de story, isto é, com as duas flags (as mesmas do envio em executeSend).
+async function storyAutomationAllowed(svc: SupabaseClient, contaId: string): Promise<boolean> {
+  return await effectivePlanFeature(svc, contaId, "feature_instagram_automation") &&
+    await effectivePlanFeature(svc, contaId, "feature_instagram_story_automation");
+}
+
 /** Fase 4: reconcilia a marca de alvo orfao e notifica o que passou da carencia. */
 export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<void> {
   const { data: countsData, error: rpcErr } = await svc
@@ -170,7 +185,7 @@ export async function runUnlinkedPhase(svc: SupabaseClient, now: Date): Promise<
 
 /**
  * Fase 7b: assina `messages` nas contas já conectadas dos clientes com automação de
- * story ativa, só em workspace com a flag do gatilho de story. Devolve as flags que não deu
+ * story ativa, só em workspace com as duas flags do envio de story. Devolve as flags que não deu
  * para ler (aquele workspace fica para o próximo tick) e os carimbos que o banco recusou;
  * lança se uma das buscas falhar.
  * Tem a própria busca de automações: reusar a da fase 7 pularia esta fase em silêncio
@@ -200,10 +215,10 @@ async function upgradeStorySubscriptions(
   const enabledContas = new Set<string>();
   for (const contaId of new Set(automations.map((a) => a.conta_id))) {
     try {
-      if (await effectivePlanFeature(svc, contaId, "feature_instagram_story_automation")) enabledContas.add(contaId);
+      if (await storyAutomationAllowed(svc, contaId)) enabledContas.add(contaId);
     } catch (err) {
-      console.error(`[${CRON_NAME}] flag de story ilegível (workspace ${contaId}):`, errMessage(err));
-      failures.push({ accountId: contaId, error: `story flag: ${errMessage(err)}` });
+      console.error(`[${CRON_NAME}] flag de story ilegível (workspace ${contaId}):`, rpcErrMessage(err));
+      failures.push({ accountId: contaId, error: `story flag: ${rpcErrMessage(err)}` });
     }
   }
   const storyClientIds = [
