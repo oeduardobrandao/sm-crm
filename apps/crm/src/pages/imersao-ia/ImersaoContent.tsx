@@ -27,11 +27,10 @@ import {
 } from 'lucide-react';
 import {
   CHECKOUT_URL,
-  LOTS,
+  PRICE,
+  REGISTRATION_LABEL,
+  REGISTRATION_UNTIL,
   countdownTo,
-  currentLot,
-  nextLot,
-  shortDate,
   yearProgress,
 } from './imersaoData';
 
@@ -157,8 +156,8 @@ const FAQ: { q: string; a: string }[] = [
     a: 'Não. Ela organiza e acelera a edição com os padrões de cada cliente: cortes, legendas e estilo. O olhar criativo continua sendo seu ou da sua equipe.',
   },
   {
-    q: 'Como funcionam os lotes?',
-    a: 'O preço sobe conforme a data: lote 1 por R$ 47 até sexta, 11/12, às 23h59; lote 2 por R$ 67 até quarta, 16/12, às 23h59; lote 3 por R$ 97 até sexta, 18/12, às 23h59, quando as inscrições fecham.',
+    q: 'Até quando posso me inscrever?',
+    a: 'Até sexta, 18/12, às 23h59, por R$ 47. O valor é o mesmo durante todo o período de inscrições.',
   },
   {
     q: 'Como recebo o link da imersão?',
@@ -306,34 +305,26 @@ function SectionHead({
 }
 
 export interface ImersaoContentProps {
-  /** Instante usado para lote, preço e contagem regressiva. */
+  /** Instante usado para abrir ou fechar as inscrições e para a contagem regressiva. */
   now: number;
 }
 
 export default function ImersaoContent({ now }: ImersaoContentProps) {
-  const lot = currentLot(now);
-  const next = lot ? nextLot(lot) : null;
-  const price = lot?.price ?? LOTS[LOTS.length - 1].price;
-  const countdown = lot ? countdownTo(lot.until, now) : null;
-  const open = Boolean(lot && countdown);
+  const price = PRICE;
+  const countdown = countdownTo(REGISTRATION_UNTIL, now);
+  const open = Boolean(countdown);
   const pct = yearProgress(now);
   const pctLabel = Math.floor(pct * 100);
   // Todo CTA de compra vai direto ao checkout; com as inscrições fechadas, à seção de inscrição.
   const buyHref = open ? CHECKOUT_URL : '#inscricao';
 
-  const timerLabel = !open
-    ? 'Inscrições encerradas'
-    : next
-      ? `Lote ${lot!.n} por R$ ${lot!.price} até ${shortDate(lot!)}, às 23h59`
-      : `Inscrições até ${shortDate(lot!)}, às 23h59`;
+  const timerLabel = open
+    ? `Inscrições até ${REGISTRATION_LABEL}, às 23h59`
+    : 'Inscrições encerradas';
 
-  const lotNote = !open
-    ? 'As inscrições desta turma foram encerradas.'
-    : `Pagamento seguro pela Kiwify, no cartão ou no Pix. ${
-        next
-          ? `Lote ${lot!.n} até ${lot!.label}, às 23h59. Depois, R$ ${next.price}.`
-          : `Último lote: inscrições até ${lot!.label}, às 23h59.`
-      }`;
+  const priceNote = open
+    ? `Pagamento seguro pela Kiwify, no cartão ou no Pix. Inscrições até ${REGISTRATION_LABEL}, às 23h59.`
+    : 'As inscrições desta turma foram encerradas.';
 
   return (
     <div className="imx imx-root">
@@ -430,7 +421,7 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
                 <GalleryHorizontal size={15} />
                 Carrossel 7/7 no padrão da marca
               </div>
-              <div className="imx-timer" aria-label="Contagem regressiva para o fim do lote atual">
+              <div className="imx-timer" aria-label="Contagem regressiva para o fim das inscrições">
                 <div className="imx-timer-top">
                   <span className="imx-timer-lbl">{timerLabel}</span>
                   <span className="imx-timer-yr">2026 · {pctLabel}% concluído</span>
@@ -692,21 +683,6 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
               }
               lede="Um valor acessível de propósito, para você não deixar para 2027 o que dá para aprender agora."
             />
-            <ol className="imx-lots" aria-label="Lotes">
-              {LOTS.map((l) => {
-                const state = !lot || l.n < lot.n ? 'past' : l.n === lot.n ? 'now' : 'next';
-                return (
-                  <li key={l.n} className="imx-lot" data-state={state} data-reveal>
-                    <span className="imx-lot-n">Lote {l.n}</span>
-                    <b>R$ {l.price}</b>
-                    <span className="imx-lot-until">
-                      {state === 'past' ? 'Encerrado' : `até ${shortDate(l)}`}
-                    </span>
-                    {state === 'now' && <span className="imx-lot-badge">Agora</span>}
-                  </li>
-                );
-              })}
-            </ol>
             <div className="imx-card imx-price" data-reveal>
               <div className="imx-price-list">
                 <ul className="imx-list imx-list--yes">
@@ -716,14 +692,12 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
                 </ul>
               </div>
               <div className="imx-stub">
-                <span className="imx-stub-lbl">
-                  Imersão IA para Socials e Agências · Lote {lot?.n ?? LOTS[LOTS.length - 1].n}
-                </span>
+                <span className="imx-stub-lbl">Imersão IA para Socials e Agências</span>
                 <div className="imx-amount">
                   <sup>R$</sup>
                   {price}
                 </div>
-                <span className="imx-stub-lbl">{lotNote}</span>
+                <span className="imx-stub-lbl">{priceNote}</span>
                 {open ? (
                   <CtaLink size="big" href={CHECKOUT_URL}>
                     Quero minha vaga

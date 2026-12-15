@@ -1063,60 +1063,7 @@
   color: var(--imx-amber);
 }
 
-/* Lotes e preço */
-.imx-lots {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.imx-lot {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 16px 18px;
-  border-radius: 18px;
-  border: 1px solid var(--imx-line);
-  background: var(--imx-card);
-}
-.imx-lot-n {
-  font-size: 13px;
-  color: var(--imx-muted);
-}
-.imx-lot b {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.imx-lot-until {
-  font-size: 13px;
-  color: var(--imx-quiet);
-}
-.imx-lot[data-state='now'] {
-  border-color: rgba(255, 191, 48, 0.5);
-  background: linear-gradient(160deg, rgba(255, 191, 48, 0.14), var(--imx-card) 70%);
-}
-.imx-lot[data-state='now'] .imx-lot-until {
-  color: var(--imx-amber);
-}
-.imx-lot[data-state='past'] b {
-  color: var(--imx-quiet);
-  text-decoration: line-through;
-}
-.imx-lot-badge {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 3px 8px;
-  border-radius: 99px;
-  background: var(--imx-amber);
-  color: var(--imx-amber-ink);
-}
+/* Preço */
 .imx-price {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -1322,13 +1269,11 @@
 }
 .imx--anim .imx-kit [data-reveal]:nth-child(2),
 .imx--anim .imx-bonus [data-reveal]:nth-child(2),
-.imx--anim .imx-lots [data-reveal]:nth-child(2),
 .imx--anim .imx-fit [data-reveal]:nth-child(2) {
   transition-delay: 0.08s;
 }
 .imx--anim .imx-kit [data-reveal]:nth-child(3),
 .imx--anim .imx-bonus [data-reveal]:nth-child(3),
-.imx--anim .imx-lots [data-reveal]:nth-child(3),
 .imx--anim .imx-versus [data-reveal]:nth-child(3) {
   transition-delay: 0.16s;
 }
@@ -1437,20 +1382,6 @@
   }
   .imx-day h3 {
     font-size: 24px;
-  }
-  .imx-lots {
-    gap: 8px;
-  }
-  .imx-lot {
-    padding: 12px;
-  }
-  .imx-lot b {
-    font-size: 20px;
-  }
-  .imx-lot-badge {
-    position: static;
-    align-self: flex-start;
-    margin-top: 6px;
   }
   .imx-price-list,
   .imx-stub {
