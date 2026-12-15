@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "./assert.ts";
 import {
-  matchesKeywords, normalizeForMatch, pickWinner, targetMatches,
+  matchesKeywords, matchesStoryKeywords, normalizeForMatch, pickStoryWinner, pickWinner,
+  storyTargetMatches, targetMatches,
 } from "../_shared/instagram-comment-matching.ts";
 
 Deno.test("normaliza acentos e caixa", () => {
@@ -61,4 +62,31 @@ Deno.test("desempate: específico > global, depois created_at ASC, id ASC", () =
   assertEquals(pickWinner([globalOld, specificNew, specificOld])?.id, "a");
   assertEquals(pickWinner([globalOld])?.id, "b");
   assertEquals(pickWinner([]), null);
+});
+
+Deno.test("matchesStoryKeywords: sem keywords casa qualquer texto, inclusive ausente", () => {
+  assert(matchesStoryKeywords(undefined, []));
+  assert(matchesStoryKeywords("qualquer coisa", []));
+  assert(!matchesStoryKeywords(undefined, ["quero"]));
+  assert(matchesStoryKeywords("Eu QUERO!", ["quero"]));
+  assert(!matchesStoryKeywords("nada", ["quero"]));
+});
+
+Deno.test("storyTargetMatches: específico, todos e pendente", () => {
+  assert(storyTargetMatches({ story_media_ids: null, workflow_post_id: null }, "s1"));
+  assert(storyTargetMatches({ story_media_ids: ["s1", "s2"], workflow_post_id: null }, "s2"));
+  assert(!storyTargetMatches({ story_media_ids: ["s1"], workflow_post_id: null }, "s9"));
+  assert(!storyTargetMatches({ story_media_ids: null, workflow_post_id: 7 }, "s1"));
+});
+
+Deno.test("pickStoryWinner: específico mais novo vence 'todos' mais antigo; depois created_at, id", () => {
+  const base = { conta_id: "c", client_id: 1, ig_media_id: null, workflow_post_id: null };
+  const todos = { ...base, id: "a", created_at: "2026-01-01T00:00:00Z", story_media_ids: null };
+  const esp = { ...base, id: "b", created_at: "2026-02-01T00:00:00Z", story_media_ids: ["s1"] };
+  assertEquals(pickStoryWinner([todos, esp])?.id, "b");
+  const esp2 = { ...esp, id: "c", created_at: "2026-01-15T00:00:00Z" };
+  assertEquals(pickStoryWinner([esp, esp2])?.id, "c");
+  const esp3 = { ...esp2, id: "a0" };
+  assertEquals(pickStoryWinner([esp2, esp3])?.id, "a0");
+  assertEquals(pickStoryWinner([]), null);
 });

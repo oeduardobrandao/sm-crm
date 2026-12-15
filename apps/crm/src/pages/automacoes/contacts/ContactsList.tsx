@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { InstagramContact } from '@/store';
+import { contactOrigins, type InstagramContact } from '@/store';
+import { TriggerBadge } from '../TriggerBadge';
 import { instagramProfileUrl } from './profileUrl';
 
 function fmt(iso: string, lang: string) {
@@ -46,11 +47,14 @@ export function ContactsList({
   rows,
   clientesById,
   showClient,
+  showOrigin = false,
   isDesktop,
 }: {
   rows: InstagramContact[];
   clientesById: Map<number, string>;
   showClient: boolean;
+  /** The story trigger is visible: "Origem" column and "Última mensagem" header. */
+  showOrigin?: boolean;
   isDesktop: boolean;
 }) {
   const { t, i18n } = useTranslation('automations');
@@ -64,6 +68,14 @@ export function ContactsList({
     <Badge variant={r.reached ? 'success' : 'neutral'} size="sm">
       {r.reached ? t('contacts.yes') : t('contacts.no')}
     </Badge>
+  );
+
+  const origins = (r: InstagramContact) => (
+    <div className="flex flex-wrap gap-1">
+      {contactOrigins(r).map((kind) => (
+        <TriggerBadge key={kind} kind={kind} />
+      ))}
+    </div>
   );
 
   if (!isDesktop) {
@@ -80,6 +92,7 @@ export function ContactsList({
               {reached(r)}
             </div>
             <div style={{ color: 'var(--text-muted)', marginTop: 6, display: 'grid', gap: 2 }}>
+              {showOrigin && origins(r)}
               {showClient && <span>{clientesById.get(r.client_id) ?? ''}</span>}
               <span>
                 {automation(r)} · {t('contacts.col.interactions')}: {r.interactions_count}
@@ -102,12 +115,15 @@ export function ContactsList({
           <TableRow>
             <TableHead>{t('contacts.col.user')}</TableHead>
             {showClient && <TableHead>{t('contacts.col.client')}</TableHead>}
+            {showOrigin && <TableHead>{t('contacts.col.origin')}</TableHead>}
             <TableHead>{t('contacts.col.reached')}</TableHead>
             <TableHead>{t('contacts.col.interactions')}</TableHead>
             <TableHead>{t('contacts.col.first')}</TableHead>
             <TableHead>{t('contacts.col.last')}</TableHead>
             <TableHead>{t('contacts.col.automation')}</TableHead>
-            <TableHead>{t('contacts.col.comment')}</TableHead>
+            <TableHead>
+              {showOrigin ? t('contacts.col.message') : t('contacts.col.comment')}
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -117,6 +133,7 @@ export function ContactsList({
                 <UserCell username={r.commenter_username} />
               </TableCell>
               {showClient && <TableCell>{clientesById.get(r.client_id) ?? ''}</TableCell>}
+              {showOrigin && <TableCell>{origins(r)}</TableCell>}
               <TableCell>{reached(r)}</TableCell>
               <TableCell>{r.interactions_count}</TableCell>
               <TableCell style={{ whiteSpace: 'nowrap' }}>

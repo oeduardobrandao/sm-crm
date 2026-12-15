@@ -61,6 +61,38 @@ describe('buildContactsCsv', () => {
   });
 });
 
+describe('buildContactsCsv com a coluna de origem (gatilho de story visível)', () => {
+  const lines = (rows: InstagramContact[], withOrigin?: boolean) =>
+    buildContactsCsv(rows, new Map([[14, 'ACME']]), { withOrigin })
+      .slice(1)
+      .split('\r\n');
+
+  it('sem a opção, o arquivo é o de antes: sem a coluna origem', () => {
+    const [header, row] = lines([{ ...base, origins: ['story_reply'] }]);
+    expect(header.endsWith(';ultimo_comentario')).toBe(true);
+    expect(row.endsWith(';Promo;"quero; o link"')).toBe(true);
+  });
+
+  it('com a opção, origem é a última coluna', () => {
+    const [header, row] = lines([base], true);
+    expect(header).toBe(
+      'usuario;perfil_url;cliente;recebeu_dm;interacoes;primeira_interacao;ultima_interacao;automacao;ultimo_comentario;origem',
+    );
+    expect(row.endsWith(';Promo;"quero; o link";comentario')).toBe(true);
+  });
+
+  it('escreve as origens de cada contato', () => {
+    const origem = (origins?: InstagramContact['origins']) =>
+      lines([{ ...base, origins }], true)[1]
+        .split(';')
+        .at(-1);
+    expect(origem(['comment'])).toBe('comentario');
+    expect(origem(['story_reply'])).toBe('story');
+    expect(origem(['comment', 'story_reply'])).toBe('comentario+story');
+    expect(origem()).toBe('comentario');
+  });
+});
+
 describe('contactsCsvFilename', () => {
   it('slugs the client name or uses todos', () => {
     const now = new Date(2026, 9, 7);

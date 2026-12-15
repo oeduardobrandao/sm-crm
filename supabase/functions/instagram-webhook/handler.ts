@@ -9,12 +9,12 @@
 //
 // Durable-ack (padrão tiktok-webhook):
 //   1. valida assinatura sincronamente (falha -> 401, nada persiste);
-//   2. normaliza a entrega em 1 linha POR COMENTÁRIO e insere TUDO em um
+//   2. normaliza a entrega em 1 linha POR COMENTÁRIO ou resposta a story e insere TUDO em um
 //      lote, awaited, ANTES do 200 (falha -> 500, a Meta reentrega);
 //   3. responde 200 vazio;
 //   4. só então processa via waitUntil (Task 9 injeta o processador real).
 import { timingSafeEqual } from "../_shared/crypto.ts";
-import { parseWebhookDelivery } from "./parse.ts";
+import { countMessagingItems, parseStoryReplyDelivery, parseWebhookDelivery } from "./parse.ts";
 
 type DbClient = {
   // deno-lint-ignore no-explicit-any
@@ -25,7 +25,9 @@ export interface EventRow {
   id: string;
   delivery_id: string;
   ig_user_id: string;
-  comment_id: string;
+  kind: "comment" | "story_reply";
+  comment_id: string | null;
+  message_mid: string | null;
   raw: unknown;
 }
 
@@ -36,6 +38,7 @@ export interface InstagramWebhookDeps {
   waitUntil: (p: Promise<void>) => void;
   processDelivery?: (svc: DbClient, rows: EventRow[]) => Promise<void>;
   randomUUID?: () => string;
+  now?: () => Date;
 }
 
 async function hmacSha256Hex(secret: string, body: string): Promise<string> {
@@ -48,6 +51,7 @@ async function hmacSha256Hex(secret: string, body: string): Promise<string> {
 
 export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
   const randomUUID = deps.randomUUID ?? (() => crypto.randomUUID());
+  const now = deps.now ?? (() => new Date());
   const processDelivery = deps.processDelivery ??
     ((_svc: DbClient, rows: EventRow[]) => {
       console.log(`[instagram-webhook] processDelivery ausente; ${rows.length} evento(s) ficam para o cron`);
@@ -89,19 +93,47 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
     }
 
     const events = parseWebhookDelivery(body);
-    if (events.length === 0) {
+    const storyEvents = parseStoryReplyDelivery(body);
+    // Diagnóstico do piloto: separa "a Meta não entregou" de "não reconhecemos". Só
+    // contagens, nunca id, remetente ou texto; entrega sem messaging[] segue sem log.
+    const messagingItems = countMessagingItems(body);
+    if (messagingItems > 0) {
+      console.log(
+        `[instagram-webhook] messaging: ${messagingItems} item(s) recebido(s), ` +
+          `${storyEvents.length} resposta(s) a story reconhecida(s)`,
+      );
+    }
+    if (events.length === 0 && storyEvents.length === 0) {
       return new Response(null, { status: 200 });
     }
 
     const svc = deps.createServiceDb();
     const deliveryId = randomUUID();
-    const rows: EventRow[] = events.map((e) => ({
-      id: randomUUID(),
-      delivery_id: deliveryId,
-      ig_user_id: e.igUserId,
-      comment_id: e.commentId,
-      raw: e.raw,
-    }));
+    const ingestedAt = now().toISOString();
+    // Toda linha leva todas as chaves: o insert em lote do PostgREST usa a união
+    // das chaves, e o CHECK exige comment_id XOR message_mid conforme o kind.
+    const rows: EventRow[] = [
+      ...events.map((e): EventRow => ({
+        id: randomUUID(),
+        delivery_id: deliveryId,
+        ig_user_id: e.igUserId,
+        kind: "comment",
+        comment_id: e.commentId,
+        message_mid: null,
+        raw: e.raw,
+      })),
+      ...storyEvents.map((e): EventRow => ({
+        id: randomUUID(),
+        delivery_id: deliveryId,
+        ig_user_id: e.igUserId,
+        kind: "story_reply",
+        comment_id: null,
+        message_mid: e.messageMid,
+        // Sem timestamp utilizável da Meta vale o instante da ingestão: sem idade
+        // gravada, todo reprocessamento trataria a mensagem como nova.
+        raw: { ...e.raw, timestamp: e.raw.timestamp ?? ingestedAt },
+      })),
+    ];
 
     const { error } = await svc.from("instagram_webhook_events").insert(rows);
     if (error) {

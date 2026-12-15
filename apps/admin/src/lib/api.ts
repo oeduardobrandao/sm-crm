@@ -160,6 +160,7 @@ export interface Plan {
   feature_google_business: boolean;
   feature_instagram_comments_ai: boolean;
   feature_acesso_por_cliente: boolean;
+  feature_instagram_story_automation: boolean;
   rate_instagram_syncs_per_day: number | null;
   rate_ai_analyses_per_month: number | null;
   rate_report_generations_per_month: number | null;
@@ -326,6 +327,7 @@ export const FEATURE_FLAG_KEYS = [
   'feature_google_business',
   'feature_instagram_comments_ai',
   'feature_acesso_por_cliente',
+  'feature_instagram_story_automation',
 ] as const;
 
 export const FEATURE_FLAG_LABELS: Record<string, string> = {
@@ -364,6 +366,7 @@ export const FEATURE_FLAG_LABELS: Record<string, string> = {
   feature_google_business: 'Google Meu Negócio',
   feature_instagram_comments_ai: 'Comentários com IA',
   feature_acesso_por_cliente: 'Acesso por cliente',
+  feature_instagram_story_automation: 'Automação de resposta a story',
 };
 
 export const RATE_LIMIT_KEYS = [

@@ -101,6 +101,16 @@ describe('mapEntitlementError keys with digits', () => {
     });
   });
 
+  it('labels feature_instagram_story_automation', () => {
+    expect(
+      mapEntitlementError({ message: 'feature_disabled:feature_instagram_story_automation' }),
+    ).toEqual({
+      kind: 'feature',
+      key: 'feature_instagram_story_automation',
+      label: 'Automação de resposta a story',
+    });
+  });
+
   it('reads a limit key with digits whole', () => {
     expect(mapEntitlementError({ message: 'plan_limit_exceeded:max_v2_items' })).toEqual({
       kind: 'limit',

@@ -46,6 +46,18 @@ describe('contacts URL state', () => {
     expect(sp.get('aba')).toBe('contatos');
   });
 
+  it('lê, grava e limpa a origem; valor desconhecido na URL é ignorado', () => {
+    expect(parseContactsParams(new URLSearchParams('origem=xyz')).origin).toBeUndefined();
+    const sp = writeContactsParams(new URLSearchParams('aba=contatos&pagina=4'), {
+      origin: 'story_reply',
+    });
+    expect(parseContactsParams(sp).origin).toBe('story_reply');
+    expect(sp.get('pagina')).toBeNull();
+    const other = writeContactsParams(sp, { search: 'ana' });
+    expect(parseContactsParams(other).origin).toBe('story_reply');
+    expect(writeContactsParams(sp, { origin: undefined }).has('origem')).toBe(false);
+  });
+
   it('resets the page when a filter changes', () => {
     const sp = writeContactsParams(new URLSearchParams('aba=contatos&pagina=4'), { search: 'x' });
     expect(sp.get('pagina')).toBeNull();

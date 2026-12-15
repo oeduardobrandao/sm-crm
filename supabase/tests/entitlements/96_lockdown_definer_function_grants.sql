@@ -22,6 +22,10 @@
 -- record the Geral caption in post_content_versions: called by the post_targets trigger and
 -- by accept_edit_suggestion, never by a user.
 --
+-- list_instagram_automation_contacts gained p_origin in 20261221000002 (12 args), and
+-- claim_story_automation_send (same migration) is the story-reply twin of
+-- claim_automation_send.
+--
 -- Locally there is no hosted pg_default_acl granting anon/authenticated EXECUTE
 -- at function-creation time (see _helpers.sql), so `anon`/`authenticated` already
 -- read false here even without the fix -- this suite can't reproduce the hosted-only
@@ -42,6 +46,7 @@ declare
     'public.record_client_approval(bigint, text, text, text, boolean, text, text, uuid, text)',
     'public.claim_cron_triage(text, text, int)',
     'public.claim_automation_send(text, uuid, uuid, text, text, text, text, timestamptz, int)',
+    'public.claim_story_automation_send(text, uuid, uuid, text, text, text, text, timestamptz, int)',
     'public.claim_retryable_automation_sends(int)',
     'public.fail_ineligible_automation_sends()',
     'public.mark_automation_dm_sent(uuid, text)',
@@ -146,7 +151,7 @@ declare
     'public.resolve_workspace_plan(uuid)',
     'public.effective_plan_feature(uuid, text)',
     'public.agenda_pode_ver_evento(bigint, boolean, uuid)',
-    'public.list_instagram_automation_contacts(bigint, uuid, timestamptz, timestamptz, boolean, text, int, int, boolean, timestamptz, uuid)',
+    'public.list_instagram_automation_contacts(bigint, uuid, timestamptz, timestamptz, boolean, text, int, int, boolean, timestamptz, uuid, text)',
     'public.instagram_automation_contact_counts()'
   ];
 begin

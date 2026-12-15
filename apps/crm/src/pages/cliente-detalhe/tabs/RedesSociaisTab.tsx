@@ -16,6 +16,7 @@ import { getInstagramSummary, syncInstagramData } from '@/services/instagram';
 import { useInstagramActivationEvent } from '@/hooks/useInstagramActivationEvent';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useWorkspaceLimits } from '@/hooks/useWorkspaceLimits';
+import { storyUiOn } from '@/pages/automacoes/automationTrigger';
 import { SegmentedControl } from '@/components/mobile/SegmentedControl';
 import { captureEvent } from '@/lib/analytics';
 import { resolveIgError } from '@/lib/instagram-oauth-errors';
@@ -342,7 +343,11 @@ export default function RedesSociaisTab() {
             onNavigateAnalytics={() => navigate(`/analytics/${clienteId}/instagram`)}
           />
 
-          <AutomationContactsSection clienteId={clienteId} clienteNome={cliente?.nome ?? ''} />
+          <AutomationContactsSection
+            clienteId={clienteId}
+            clienteNome={cliente?.nome ?? ''}
+            showOrigin={storyUiOn(features)}
+          />
         </>
       )}
 

@@ -6,8 +6,9 @@ import { useSheetActions } from '@/components/mobile/sheetActions';
 import { ListSkeleton } from '@/components/ui/skeletons';
 import { sanitizeUrl } from '@/utils/security';
 import type { InstagramAutomationSend, InstagramCommentAutomation } from '../../../store';
+import { answersAnyReply, showsTrigger } from '../automationTrigger';
 import { SEND_STATUS_TONE, shortDate, targetSummary, type TargetSummary } from './phoneFormat';
-import { Pill } from './Pill';
+import { Pill, TriggerPill } from './Pill';
 import './automacoesPhone.css';
 
 export interface AutomationDetailSheetProps {
@@ -15,6 +16,8 @@ export interface AutomationDetailSheetProps {
   automation: InstagramCommentAutomation | null;
   onClose: () => void;
   clienteNome: string;
+  /** The workspace's story-trigger flag: off, only a story shows the "Gatilho" cell. */
+  storyUi: boolean;
   /** `can('automacoes', 'editar') === true`: gates the re-target action, as on desktop. */
   canEdit: boolean;
   /** Contacts this automation reached (desktop's "Ver contatos (N)"); 0 hides the row. */
@@ -57,6 +60,7 @@ export function AutomationDetailSheet(props: AutomationDetailSheetProps) {
 function DetailBody({
   automation: a,
   clienteNome,
+  storyUi,
   canEdit,
   reachedCount,
   sends,
@@ -89,6 +93,9 @@ function DetailBody({
           switch={{ checked: a.ativo, onCheckedChange: (ativo) => onToggle(a, ativo) }}
         />
         <Cell label={t('table.client')} value={clienteNome} />
+        {showsTrigger(a, storyUi) && (
+          <Cell label={t('table.trigger')} value={<TriggerPill kind={a.trigger_kind} />} />
+        )}
       </GroupedList>
 
       <GroupedList header={t('table.target')} footer={targetFooter}>
@@ -119,10 +126,11 @@ function DetailBody({
         )}
       </GroupedList>
 
-      {a.keywords.length > 0 && (
+      {(a.keywords.length > 0 || answersAnyReply(a)) && (
         <GroupedList header={t('table.keywords')}>
           <li className="phone-cell phone-auto-li">
             <div className="phone-auto-detail__pills">
+              {answersAnyReply(a) && <Pill>{t('anyReply')}</Pill>}
               {a.keywords.map((k) => (
                 <Pill key={k} mono>
                   {k}

@@ -1,20 +1,30 @@
 // supabase/functions/instagram-webhook/process.ts
-// Processador de eventos do webhook de comentário -> DM. Para cada linha de
+// Processador de eventos do webhook: comentário -> DM (`processRow`) e resposta a
+// story -> DM (`processStoryRow`). Para cada linha de
 // `instagram_webhook_events`: resolve a(s) conta(s) candidata(s), casa
 // automações ativas, faz o claim atômico do envio e roda a máquina de estados
 // (`executeSend`, REUSADA pelo cron de retry, Task 10). `processDelivery`
 // NUNCA lança: cada linha roda no seu próprio try/catch e um crash deixa
 // `processed_at` NULL de propósito, para o sweep do cron reprocessar depois.
 import type { EventRow } from "./handler.ts";
-import { parseWebhookDelivery, toValidIso } from "./parse.ts";
-import { matchesKeywords, pickWinner, targetMatches } from "../_shared/instagram-comment-matching.ts";
-import type { AutomationCandidate } from "../_shared/instagram-comment-matching.ts";
+import { parseWebhookDelivery, storyEventFromRaw, toValidIso } from "./parse.ts";
+import {
+  matchesKeywords,
+  matchesStoryKeywords,
+  pickStoryWinner,
+  pickWinner,
+  storyTargetMatches,
+  targetMatches,
+} from "../_shared/instagram-comment-matching.ts";
+import type { AutomationCandidate, StoryAutomationTarget } from "../_shared/instagram-comment-matching.ts";
 import {
   classifyIgError,
   fetchComment,
+  fetchMessagingUsername,
   fetchReplies,
   IgApiError,
   replyToComment,
+  sendDirectMessage,
   sendPrivateReply,
 } from "../_shared/instagram-messaging.ts";
 import type { IgMessagingDeps } from "../_shared/instagram-messaging.ts";
@@ -47,6 +57,9 @@ type DmKind = "text" | "buttons" | "buttons_fallback_text" | "card" | "card_fall
 
 const MAX_ATTEMPTS = 5;
 const RETRY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias, janela da private reply
+// 24 h a partir da mensagem: janela padrão de DM da Meta. A mesma conta está no SQL
+// (claim_retryable_automation_sends / fail_ineligible_automation_sends).
+export const STORY_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // Backoff exponencial em segundos: 1min, 5min, 15min, 1h, 6h. Índice = tentativas
 // já feitas ANTES desta (attempts=0 -> 60s na primeira falha).
@@ -64,10 +77,15 @@ export interface ProcessDeps {
 // outcome 'duplicate'/'cooldown' antes de montar isto.
 export interface ClaimedSend {
   send_id: string;
-  comment_id: string;
+  // Exatamente um dos dois, conforme trigger_kind (CHECK ias_kind_key_chk).
+  comment_id: string | null;
+  message_mid: string | null;
+  // Ausente (RPC antiga na janela de deploy) = comentário: compare só com "story_reply".
+  trigger_kind: "comment" | "story_reply";
   automation_id: string;
   conta_id: string;
-  // Mídia do comentário resolvida no matching (null = desconhecida). Alimenta a
+  // Mídia do comentário resolvida no matching (null = desconhecida), ou o id do
+  // story respondido; `commenter_id` é o IGSID de quem respondeu. Alimenta a
   // revalidação de ALVO em `executeSend`; no cron vem da própria coluna
   // `media_id` devolvida por `claim_retryable_automation_sends`.
   media_id: string | null;
@@ -105,6 +123,12 @@ interface AutomationRow extends AutomationCandidate {
   keywords: string[];
   dm_message: string;
   public_reply: string | null;
+  trigger_kind?: string;
+}
+
+interface StoryAutomationRow extends AutomationCandidate, StoryAutomationTarget {
+  keywords: string[];
+  trigger_kind?: string;
 }
 
 interface RevalidatedAutomation {
@@ -118,17 +142,23 @@ interface RevalidatedAutomation {
   client_id: number;
   ig_media_id: string | null;
   workflow_post_id: number | null;
+  trigger_kind?: string;
+  story_media_ids: string[] | null;
 }
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+// Campo do webhook que a automação escuta: comentário usa `comments`, resposta a
+// story usa `messages`. Cada um tem o próprio carimbo em instagram_accounts.
+type WebhookField = "comments" | "messages";
+
 // Mesmos critérios de aptidão em todo o módulo (candidatos do webhook e
 // revalidação no envio): status ativo, escopo explícito, assinatura confirmada.
 async function selectEligibleAccounts(
   svc: DbClient,
-  filter: { instagramUserId?: string; clientId?: number },
+  filter: { instagramUserId?: string; clientId?: number; subscription: WebhookField },
 ): Promise<EligibleAccount[]> {
   // deno-lint-ignore no-explicit-any
   let q: any = svc
@@ -136,7 +166,7 @@ async function selectEligibleAccounts(
     .select("id, client_id, instagram_user_id, encrypted_access_token")
     .eq("authorization_status", "active")
     .contains("permissions", AUTOMATION_SCOPES)
-    .not("comments_subscribed_at", "is", null);
+    .not(`${filter.subscription}_subscribed_at`, "is", null);
   if (filter.instagramUserId !== undefined) {
     // entry.id do webhook é o ID PROFISSIONAL (professional_account_id);
     // instagram_user_id (app-scoped) fica como fallback para contas em que os
@@ -160,6 +190,7 @@ async function selectEligibleAccounts(
 async function getEligibleAccount(
   svc: DbClient,
   clientId: number,
+  subscription: WebhookField,
 ): Promise<{ id: string; professional_account_id: string | null } | null> {
   const { data, error } = await svc
     .from("instagram_accounts")
@@ -167,7 +198,7 @@ async function getEligibleAccount(
     .eq("client_id", clientId)
     .eq("authorization_status", "active")
     .contains("permissions", AUTOMATION_SCOPES)
-    .not("comments_subscribed_at", "is", null)
+    .not(`${subscription}_subscribed_at`, "is", null)
     .maybeSingle();
   if (error) throw new Error(`instagram_accounts (aptidão): ${errMessage(error)}`);
   return (data ?? null) as { id: string; professional_account_id: string | null } | null;
@@ -181,6 +212,82 @@ async function stampProcessed(svc: DbClient, rowId: string, now: Date): Promise<
   if (error) throw new Error(`instagram_webhook_events (stamp): ${errMessage(error)}`);
 }
 
+// Resposta a story de conta que não usa a automação: o texto é conversa privada e
+// não há nada a processar, então a linha sai em vez de esperar a limpeza. O log (para o
+// piloto saber por que uma resposta não virou DM) leva só o id da nossa linha e o motivo:
+// nunca o texto, o remetente, o mid, o story ou a conta da Meta.
+type DeleteReason = "no_account" | "no_story_automation";
+
+async function deleteEvent(svc: DbClient, rowId: string, reason: DeleteReason): Promise<void> {
+  const { error } = await svc.from("instagram_webhook_events").delete().eq("id", rowId);
+  if (error) throw new Error(`instagram_webhook_events (delete): ${errMessage(error)}`);
+  console.log(`[instagram-webhook] resposta a story ${rowId} apagada: ${reason}`);
+}
+
+// Plano efetivo do workspace. Comentário lê só a flag de automação; story exige também a
+// do gatilho de story.
+async function planAllowsSend(svc: DbClient, contaId: string, isStory: boolean): Promise<boolean> {
+  // DbClient is the structural subset of SupabaseClient this module uses.
+  const planSvc = svc as unknown as Parameters<typeof effectivePlanFeature>[0];
+  if (!(await effectivePlanFeature(planSvc, contaId, "feature_instagram_automation"))) return false;
+  return !isStory || await effectivePlanFeature(planSvc, contaId, "feature_instagram_story_automation");
+}
+
+// Conflito cross-workspace: mais de uma workspace com automação casando o mesmo
+// evento -> fail-closed, ninguém envia, notifica cada workspace.
+async function notifyIfWorkspaceConflict(
+  svc: DbClient,
+  matched: Array<{ conta_id: string; client_id: number }>,
+): Promise<boolean> {
+  const contaIds = [...new Set(matched.map((m) => m.conta_id))];
+  if (contaIds.length <= 1) return false;
+  for (const contaId of contaIds) {
+    const representative = matched.find((m) => m.conta_id === contaId)!;
+    await notifyAutomationFailure(svc, {
+      contaId,
+      clientId: representative.client_id,
+      reason: "duplicate_account_conflict",
+    });
+  }
+  return true;
+}
+
+// Throttle interno: sends com DM enviada na última hora, das automações do mesmo
+// cliente (não só a que casou), de comentário e de story somados. Consulta
+// DEDICADA, sem filtro de `ativo`: uma automação pausada continua contando para o
+// teto -- ela pode ter disparado 690 DMs e sido pausada logo depois, e uma segunda
+// automação ativa do MESMO cliente não pode contornar o teto só porque a lista do
+// matching (filtrada `ativo=true`) não a enxerga mais. Devolve true quando o teto
+// foi atingido e o send já ficou agendado para depois.
+async function deferIfOverHourlyCap(
+  svc: DbClient,
+  args: { clientId: number; sendId: string; now: Date; hourlyCap: number },
+): Promise<boolean> {
+  const { data: clientAutomationRows, error: clientAutoErr } = await svc
+    .from("instagram_comment_automations")
+    .select("id")
+    .eq("client_id", args.clientId);
+  if (clientAutoErr) {
+    throw new Error(`instagram_comment_automations (throttle): ${errMessage(clientAutoErr)}`);
+  }
+  const clientAutomationIds = ((clientAutomationRows ?? []) as Array<{ id: string }>).map((a) => a.id);
+  const hourAgoIso = new Date(args.now.getTime() - 60 * 60 * 1000).toISOString();
+  const { count, error: countErr } = await svc
+    .from("instagram_automation_sends")
+    .select("id", { count: "exact", head: true })
+    .eq("dm_status", "sent")
+    .gt("updated_at", hourAgoIso)
+    .in("automation_id", clientAutomationIds);
+  if (countErr) throw new Error(`instagram_automation_sends (throttle): ${errMessage(countErr)}`);
+  if ((count ?? 0) < args.hourlyCap) return false;
+  const { error: throttleErr } = await svc
+    .from("instagram_automation_sends")
+    .update({ status: "retry", next_attempt_at: new Date(args.now.getTime() + 10 * 60 * 1000).toISOString() })
+    .eq("id", args.sendId);
+  if (throttleErr) throw new Error(`instagram_automation_sends (throttle update): ${errMessage(throttleErr)}`);
+  return true;
+}
+
 interface RowCtx {
   decryptTokenFn: (t: string) => Promise<string>;
   now: () => Date;
@@ -190,10 +297,13 @@ interface RowCtx {
 }
 
 async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<void> {
+  // Linha de story lida sem `kind`: lança para ficar sem carimbo, em vez de ser dada
+  // como processada sem ninguém responder.
+  if (row.comment_id === null) throw new Error("evento de comentário sem comment_id");
   const nowDate = ctx.now();
 
   // 1. Candidatos: contas aptas para este ig_user_id.
-  const candidates = await selectEligibleAccounts(svc, { instagramUserId: row.ig_user_id });
+  const candidates = await selectEligibleAccounts(svc, { instagramUserId: row.ig_user_id, subscription: "comments" });
   if (candidates.length === 0) {
     await stampProcessed(svc, row.id, nowDate);
     return;
@@ -216,12 +326,15 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
   const { data: automationRows, error: autoErr } = await svc
     .from("instagram_comment_automations")
     .select(
-      "id, conta_id, client_id, ig_media_id, workflow_post_id, keywords, dm_message, public_reply, created_at",
+      "id, conta_id, client_id, ig_media_id, workflow_post_id, keywords, dm_message, public_reply, trigger_kind, created_at",
     )
     .eq("ativo", true)
+    .eq("trigger_kind", "comment")
     .in("client_id", candidateClientIds);
   if (autoErr) throw new Error(`instagram_comment_automations: ${errMessage(autoErr)}`);
-  const automationsAll = (automationRows ?? []) as AutomationRow[];
+  // Conferido também aqui: "todos os stories" tem os dois alvos nulos e passaria por
+  // "todos os posts", mandando DM a quem só comentou.
+  const automationsAll = ((automationRows ?? []) as AutomationRow[]).filter((a) => a.trigger_kind !== "story_reply");
 
   // 3. Campos que faltam no payload -> GET de reconciliação (token do 1º candidato).
   // Gatilho = falta commenterId OU text OU mediaId. `mediaId` ENTRA no gatilho:
@@ -292,18 +405,8 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
     return;
   }
 
-  // 7. Conflito cross-workspace: mais de uma workspace com automação casando
-  // o mesmo comentário -> fail-closed, ninguém envia, notifica cada workspace.
-  const contaIds = [...new Set(matched.map((m) => m.conta_id))];
-  if (contaIds.length > 1) {
-    for (const contaId of contaIds) {
-      const representative = matched.find((m) => m.conta_id === contaId)!;
-      await notifyAutomationFailure(svc, {
-        contaId,
-        clientId: representative.client_id,
-        reason: "duplicate_account_conflict",
-      });
-    }
+  // 7. Conflito cross-workspace: ninguém envia.
+  if (await notifyIfWorkspaceConflict(svc, matched)) {
     await stampProcessed(svc, row.id, nowDate);
     return;
   }
@@ -328,34 +431,14 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
   }
   const sendId = claim.send_id;
 
-  // 9. Throttle interno: sends com DM enviada na última hora, das automações
-  // do mesmo cliente (não só a que casou). Consulta DEDICADA, sem filtro de
-  // `ativo`: uma automação pausada continua contando para o teto -- ela pode
-  // ter disparado 690 DMs e sido pausada logo depois, e uma segunda automação
-  // ativa do MESMO cliente não pode contornar o teto só porque `automationsAll`
-  // (passo 2, filtrada `ativo=true`) não a enxerga mais.
-  const { data: clientAutomationRows, error: clientAutoErr } = await svc
-    .from("instagram_comment_automations")
-    .select("id")
-    .eq("client_id", winner.client_id);
-  if (clientAutoErr) {
-    throw new Error(`instagram_comment_automations (throttle): ${errMessage(clientAutoErr)}`);
-  }
-  const clientAutomationIds = ((clientAutomationRows ?? []) as Array<{ id: string }>).map((a) => a.id);
-  const hourAgoIso = new Date(nowDate.getTime() - 60 * 60 * 1000).toISOString();
-  const { count, error: countErr } = await svc
-    .from("instagram_automation_sends")
-    .select("id", { count: "exact", head: true })
-    .eq("dm_status", "sent")
-    .gt("updated_at", hourAgoIso)
-    .in("automation_id", clientAutomationIds);
-  if (countErr) throw new Error(`instagram_automation_sends (throttle): ${errMessage(countErr)}`);
-  if ((count ?? 0) >= ctx.hourlyCap) {
-    const { error: throttleErr } = await svc
-      .from("instagram_automation_sends")
-      .update({ status: "retry", next_attempt_at: new Date(nowDate.getTime() + 10 * 60 * 1000).toISOString() })
-      .eq("id", sendId);
-    if (throttleErr) throw new Error(`instagram_automation_sends (throttle update): ${errMessage(throttleErr)}`);
+  // 9. Teto por hora do cliente.
+  const deferred = await deferIfOverHourlyCap(svc, {
+    clientId: winner.client_id,
+    sendId,
+    now: nowDate,
+    hourlyCap: ctx.hourlyCap,
+  });
+  if (deferred) {
     await stampProcessed(svc, row.id, nowDate);
     return;
   }
@@ -365,6 +448,8 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
   const send: ClaimedSend = {
     send_id: sendId,
     comment_id: row.comment_id,
+    message_mid: null,
+    trigger_kind: "comment",
     automation_id: winner.id,
     conta_id: winner.conta_id,
     media_id: resolvedMediaId,
@@ -379,6 +464,137 @@ async function processRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<vo
   };
 
   await executeSend({ svc, fetchFn: ctx.fetchFn, decryptToken: ctx.decryptTokenFn, now: ctx.now }, send);
+  await stampProcessed(svc, row.id, nowDate);
+}
+
+// Username de quem respondeu, para a lista de contatos. Melhor esforço: qualquer
+// falha vira null e a DM sai do mesmo jeito. O log leva só o tipo do erro. Workspace sem
+// o plano não consulta o perfil de ninguém: o envio vai fechar sem DM em `executeSend`.
+async function fetchReplierUsername(
+  svc: DbClient,
+  ctx: RowCtx,
+  args: { rowId: string; contaId: string; senderId: string; encryptedToken: string },
+): Promise<string | null> {
+  try {
+    if (!(await planAllowsSend(svc, args.contaId, true))) return null;
+    const token = await ctx.decryptTokenFn(args.encryptedToken);
+    return await fetchMessagingUsername(ctx.msgDeps, { igsid: args.senderId, token });
+  } catch (err) {
+    const reason = err instanceof IgApiError ? `${err.kind}, code ${err.graphCode ?? "?"}` : "erro interno";
+    console.warn(`[instagram-webhook] username indisponível no evento ${args.rowId}: ${reason}`);
+    return null;
+  }
+}
+
+// Irmã de `processRow` para resposta a story. Toda linha termina carimbada ou
+// apagada, salvo falha inesperada (que sobe e deixa a linha para o sweep). O log
+// só leva o id da linha: nunca o texto nem quem respondeu.
+async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promise<void> {
+  const nowDate = ctx.now();
+
+  // 1. Contas aptas a receber `messages` e automações de story ativas dos clientes.
+  // Só conta de workspace com as duas flags assina `messages`, mas a assinatura fica na
+  // Meta depois de desligar a flag ou pausar a automação: sem conta apta ou sem automação
+  // de story ativa, o evento é apagado.
+  const candidates = await selectEligibleAccounts(svc, { instagramUserId: row.ig_user_id, subscription: "messages" });
+  if (candidates.length === 0) {
+    await deleteEvent(svc, row.id, "no_account");
+    return;
+  }
+  const { data: automationRows, error: autoErr } = await svc
+    .from("instagram_comment_automations")
+    .select(
+      "id, conta_id, client_id, ig_media_id, workflow_post_id, story_media_ids, keywords, trigger_kind, created_at",
+    )
+    .eq("ativo", true)
+    .eq("trigger_kind", "story_reply")
+    .in("client_id", [...new Set(candidates.map((c) => c.client_id))]);
+  if (autoErr) throw new Error(`instagram_comment_automations (story): ${errMessage(autoErr)}`);
+  const automations = ((automationRows ?? []) as StoryAutomationRow[]).filter((a) => a.trigger_kind === "story_reply");
+  if (automations.length === 0) {
+    await deleteEvent(svc, row.id, "no_story_automation");
+    return;
+  }
+
+  const event = storyEventFromRaw(row.ig_user_id, row.raw);
+  if (!event) {
+    console.error(`[instagram-webhook] evento de story ${row.id} não reparseou; skip seguro`);
+    await stampProcessed(svc, row.id, nowDate);
+    return;
+  }
+
+  // 2. Skips: mensagem da própria conta (anti-loop, além do is_echo do parser) ou
+  // fora da janela de DM. A ingestão sempre grava um timestamp; se faltar, vale o
+  // instante do processamento, como no comentário.
+  const messageAt = event.timestamp ?? nowDate.toISOString();
+  const tooOld = new Date(messageAt).getTime() <= nowDate.getTime() - STORY_RETRY_WINDOW_MS;
+  if (event.senderId === row.ig_user_id || tooOld) {
+    await stampProcessed(svc, row.id, nowDate);
+    return;
+  }
+
+  // 3. Matching e conflito entre workspaces.
+  const matched = automations.filter((a) =>
+    storyTargetMatches(a, event.storyId) && matchesStoryKeywords(event.text, a.keywords)
+  );
+  const winner = pickStoryWinner(matched);
+  if (!winner || await notifyIfWorkspaceConflict(svc, matched)) {
+    await stampProcessed(svc, row.id, nowDate);
+    return;
+  }
+
+  // 4. Claim atômico. O webhook não traz o username de quem respondeu: busca antes,
+  // porque o contato é gravado junto com o claim.
+  const account = candidates.find((c) => c.client_id === winner.client_id)!;
+  const username = await fetchReplierUsername(svc, ctx, {
+    rowId: row.id,
+    contaId: winner.conta_id,
+    senderId: event.senderId,
+    encryptedToken: account.encrypted_access_token,
+  });
+  const { data: claimRows, error: claimErr } = await svc.rpc("claim_story_automation_send", {
+    p_message_mid: event.messageMid,
+    p_automation_id: winner.id,
+    p_conta_id: winner.conta_id,
+    p_story_media_id: event.storyId,
+    p_sender_id: event.senderId,
+    p_sender_username: username,
+    p_text: event.text ?? null,
+    p_message_at: messageAt,
+  });
+  if (claimErr) throw new Error(`claim_story_automation_send: ${errMessage(claimErr)}`);
+  const claim = ((claimRows ?? []) as Array<{ send_id: string | null; outcome: string }>)[0];
+  if (!claim || claim.outcome !== "claimed" || !claim.send_id) {
+    await stampProcessed(svc, row.id, nowDate);
+    return;
+  }
+
+  // 5. Teto por hora do cliente (o mesmo dos comentários) e envio.
+  const deferred = await deferIfOverHourlyCap(svc, {
+    clientId: winner.client_id,
+    sendId: claim.send_id,
+    now: nowDate,
+    hourlyCap: ctx.hourlyCap,
+  });
+  if (!deferred) {
+    await executeSend({ svc, fetchFn: ctx.fetchFn, decryptToken: ctx.decryptTokenFn, now: ctx.now }, {
+      send_id: claim.send_id,
+      comment_id: null,
+      message_mid: event.messageMid,
+      trigger_kind: "story_reply",
+      automation_id: winner.id,
+      conta_id: winner.conta_id,
+      media_id: event.storyId,
+      commenter_id: event.senderId,
+      comment_created_at: messageAt,
+      dm_status: null,
+      public_reply_status: null,
+      public_reply_text: null,
+      attempts: 0,
+      encrypted_access_token: account.encrypted_access_token,
+      instagram_user_id: account.instagram_user_id,
+    });
+  }
   await stampProcessed(svc, row.id, nowDate);
 }
 
@@ -401,12 +617,15 @@ export function createProcessDelivery(deps: ProcessDeps) {
     const client = svc as DbClient;
     for (const row of rows) {
       try {
-        await processRow(client, row, rowCtx);
+        if (row.kind === "story_reply") await processStoryRow(client, row, rowCtx);
+        else await processRow(client, row, rowCtx);
       } catch (err) {
         // processed_at fica NULL de propósito: o sweep do cron reprocessa esta
         // linha depois. Nunca deixamos um crash subir e derrubar as demais.
         console.error(
-          `[instagram-webhook] falha ao processar evento ${row.id} (comment ${row.comment_id}):`,
+          `[instagram-webhook] falha ao processar evento ${row.id} (${
+            row.kind === "story_reply" ? "story" : `comment ${row.comment_id}`
+          }):`,
           errMessage(err),
         );
       }
@@ -421,13 +640,32 @@ export function createProcessDelivery(deps: ProcessDeps) {
 export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<void> {
   const nowDate = ctx.now();
   const msgDeps: IgMessagingDeps = { fetchFn: ctx.fetchFn };
+  const isStory = send.trigger_kind === "story_reply";
+  const windowMs = isStory ? STORY_RETRY_WINDOW_MS : RETRY_WINDOW_MS;
+  const windowExpired = (at: Date): boolean =>
+    new Date(send.comment_created_at).getTime() <= at.getTime() - windowMs;
+  // Falha temporária que não volta mais a ser tentada. A janela de story é curta e já
+  // foi conferida na entrada: relê o relógio, que andou durante as chamadas.
+  const retriesExhausted = (): boolean =>
+    send.attempts >= MAX_ATTEMPTS || windowExpired(isStory ? ctx.now() : nowDate);
+
+  // 0. Story fora da janela de 24 h: a Meta recusaria a DM, então nem tenta. Uma DM
+  // que já saiu segue para o fechamento normal.
+  if (isStory && send.dm_status !== "sent" && windowExpired(nowDate)) {
+    const { error } = await ctx.svc
+      .from("instagram_automation_sends")
+      .update({ status: "failed", error_code: "reply_window_expired" })
+      .eq("id", send.send_id);
+    if (error) throw new Error(`instagram_automation_sends (reply_window_expired): ${errMessage(error)}`);
+    return;
+  }
 
   // 1. Revalidação: a automação precisa existir e estar ativa; a conta
   // precisa seguir apta. Usa os valores ATUAIS (edições valem até o envio real).
   const { data: automationData, error: autoErr } = await ctx.svc
     .from("instagram_comment_automations")
     .select(
-      "ativo, dm_message, dm_buttons, dm_media, dm_subtitle, public_reply, public_replies, client_id, ig_media_id, workflow_post_id",
+      "ativo, dm_message, dm_buttons, dm_media, dm_subtitle, public_reply, public_replies, client_id, ig_media_id, workflow_post_id, trigger_kind, story_media_ids",
     )
     .eq("id", send.automation_id)
     .maybeSingle();
@@ -448,8 +686,13 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   // específico (ou para um post interno ainda não publicado) mandaria a DM
   // assim mesmo. Só vale enquanto o DM NÃO saiu -- um DM já entregue não é
   // des-entregável, e nesse caso o retry apenas completa a resposta pública
-  // como configurado.
-  if (send.dm_status !== "sent" && !targetMatches(automation, send.media_id)) {
+  // como configurado. Cada gatilho tem a própria regra de alvo, e um send nunca
+  // sai por uma automação do outro gatilho.
+  const sameTrigger = (automation.trigger_kind === "story_reply") === isStory;
+  const targetOk = sameTrigger && (isStory
+    ? storyTargetMatches(automation, send.media_id ?? "")
+    : targetMatches(automation, send.media_id));
+  if (send.dm_status !== "sent" && !targetOk) {
     const { error } = await ctx.svc
       .from("instagram_automation_sends")
       .update({ status: "skipped", skip_reason: "target_changed" })
@@ -458,7 +701,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
     return;
   }
 
-  const apta = await getEligibleAccount(ctx.svc, automation.client_id);
+  const apta = await getEligibleAccount(ctx.svc, automation.client_id, isStory ? "messages" : "comments");
   if (!apta) {
     const { error } = await ctx.svc
       .from("instagram_automation_sends")
@@ -469,26 +712,21 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   }
 
   // 1c. Plano: sem `feature_instagram_automation` no plano efetivo do
-  // workspace (fim do teste reverso, cliente que deixou de pagar) nenhuma
+  // workspace (fim do teste reverso, cliente que deixou de pagar), ou num send
+  // de story sem `feature_instagram_story_automation`, nenhuma
   // resposta automática sai, nem a DM nem a resposta pública de um retry. A
   // automação fica como está (nada é desativado) e volta a valer no upgrade.
   // Fica aqui, logo antes do envio, porque o webhook e o cron de retry passam
   // os dois por `executeSend`. Erro ao ler o plano sobe como qualquer falha de
   // banco: o webhook deixa o evento para o sweep e o cron conta a falha.
-  const planAllows = await effectivePlanFeature(
-    // DbClient is the structural subset of SupabaseClient this module uses.
-    ctx.svc as unknown as Parameters<typeof effectivePlanFeature>[0],
-    send.conta_id,
-    "feature_instagram_automation",
-  );
-  if (!planAllows) {
+  if (!(await planAllowsSend(ctx.svc, send.conta_id, isStory))) {
     // Retry com a DM já entregue: a DM não é des-entregável, então o send
     // fecha como 'sent_partial' (a resposta pública não sai), nunca como
     // 'skipped', que diria que nada foi enviado.
     const dmAlreadySent = send.dm_status === "sent";
     // Mesmo critério do fechamento normal (`hadPlanned`, mais abaixo): sem resposta pública
     // planejada, ou com ela já enviada, o send estava completo e fecha como 'sent'.
-    const publicReplyPending = send.public_reply_status !== "sent" && (
+    const publicReplyPending = !isStory && send.public_reply_status !== "sent" && (
       (send.public_reply_text ?? null) !== null ||
       send.public_reply_status === "unknown" ||
       send.public_reply_status === "failed" ||
@@ -516,7 +754,8 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   // 2. Token (o já resolvido no claim; a revalidação acima só confirma aptidão).
   const token = await ctx.decryptToken(send.encrypted_access_token);
 
-  // 3. DM (private reply). Retry com dm_status já 'sent' pula direto pra resposta pública.
+  // 3. DM: private reply no comentário, DM por IGSID na resposta a story. Retry com
+  // dm_status já 'sent' pula direto pra resposta pública.
   // `dmDelivered` separa "a Meta aceitou o DM" de "gravamos que aceitou": o
   // try/catch classifica SÓ o resultado de `sendPrivateReply` (a chamada
   // externa); `mark_automation_dm_sent` roda DEPOIS, fora do catch -- uma falha
@@ -530,7 +769,9 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   // outro kind (transient/timeout/token_expired/already_replied), em qualquer
   // tentativa, cai nas ramificações originais abaixo -- em particular, um
   // retry posterior reconstrói a lista e recomeça do template. Nunca duplica
-  // DM: a Meta só aceita uma private reply por comentário.
+  // DM: a Meta só aceita uma private reply por comentário. Em story essa trava não
+  // existe: um timeout ou crash depois da entrega pode repetir a DM no retry, o que
+  // a spec aceita em vez de perder a DM.
   let dmDelivered = send.dm_status === "sent";
   let deliveredKind: DmKind | null = null;
   if (!dmDelivered) {
@@ -557,8 +798,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
         imageUrl = ctx.signMediaUrl ? await ctx.signMediaUrl(media.key) : await signGetUrl(media.key, 7 * 24 * 3600);
       } catch (e) {
         console.error(`[instagram-webhook] presign da mídia falhou no send ${send.send_id}:`, errMessage(e));
-        const commentTooOld = new Date(send.comment_created_at).getTime() <= nowDate.getTime() - RETRY_WINDOW_MS;
-        if (send.attempts >= MAX_ATTEMPTS || commentTooOld) {
+        if (retriesExhausted()) {
           const { error } = await ctx.svc
             .from("instagram_automation_sends")
             .update({ status: "failed", error_code: "retry_exhausted" })
@@ -613,16 +853,20 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
 
     for (let i = 0; i < dmAttempts.length && !dmDelivered; i++) {
       try {
-        await sendPrivateReply(msgDeps, {
-          igUserId: apta.professional_account_id ?? send.instagram_user_id,
-          token,
-          commentId: send.comment_id,
-          message: dmAttempts[i].message,
-        });
+        const igUserId = apta.professional_account_id ?? send.instagram_user_id;
+        const message = dmAttempts[i].message;
+        if (isStory) {
+          if (!send.commenter_id) throw new IgApiError("send de story sem destinatário", { kind: "permanent" });
+          await sendDirectMessage(msgDeps, { igUserId, token, recipientId: send.commenter_id, message });
+        } else {
+          await sendPrivateReply(msgDeps, { igUserId, token, commentId: send.comment_id as string, message });
+        }
         dmDelivered = true;
         deliveredKind = dmAttempts[i].kind;
       } catch (err) {
-        const kind = classifyIgError(err);
+        const errorKind = classifyIgError(err);
+        // "Já respondido" só existe na private reply; numa DM comum nada prova a entrega.
+        const kind = isStory && errorKind === "already_replied" ? "permanent" : errorKind;
 
         if (kind === "permanent" && i + 1 < dmAttempts.length) {
           // A Meta recusou a forma atual (template de cartão ou de botão);
@@ -661,8 +905,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
           if (error) throw new Error(`instagram_automation_sends (token_expired): ${errMessage(error)}`);
           return;
         } else if (kind === "transient" || kind === "timeout") {
-          const commentTooOld = new Date(send.comment_created_at).getTime() <= nowDate.getTime() - RETRY_WINDOW_MS;
-          if (send.attempts >= MAX_ATTEMPTS || commentTooOld) {
+          if (retriesExhausted()) {
             const { error } = await ctx.svc
               .from("instagram_automation_sends")
               .update({ status: "failed", error_code: "retry_exhausted" })
@@ -695,7 +938,8 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
     // Deixa subir com a linha ainda 'processing' -- o cron reclama depois da
     // janela de staleness e, na reentrada, `sendPrivateReply` bate em
     // "already_replied" (a Meta só aceita uma private reply por comentário):
-    // self-heal automático, sem duplicar DM nem marcar failed indevidamente.
+    // self-heal automático, sem duplicar DM nem marcar failed indevidamente. Em
+    // story a reentrada reenvia (duplicata rara aceita, ver acima).
     const { error } = await ctx.svc.rpc("mark_automation_dm_sent", {
       p_send_id: send.send_id,
       p_dm_kind: deliveredKind,
@@ -704,6 +948,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
   }
 
   // 4. Resposta pública (opcional; NÃO idempotente -> nunca reposta às cegas).
+  // Só para comentário: story não tem onde responder em público (`hadPlanned` falso).
   // A variação PLANEJADA é autoritativa: uma vez sorteada e persistida em
   // public_reply_text (no mesmo UPDATE do estado em voo 'unknown'), edições na
   // automação -- inclusive esvaziar o pool -- não mudam o que este send faz.
@@ -725,17 +970,19 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
 
   // "Havia resposta planejada" decide reconciliação e fechamento: texto
   // persistido, OU estado em voo/failed anterior, OU pool atual não-vazio.
-  const hadPlanned = plannedText !== null ||
+  const hadPlanned = !isStory && (
+    plannedText !== null ||
     send.public_reply_status === "unknown" ||
     send.public_reply_status === "failed" ||
-    pool.length > 0;
+    pool.length > 0
+  );
 
   if (hadPlanned && send.public_reply_status !== "sent") {
     if (send.public_reply_status === "unknown") {
       // Reentrada: nunca reposta, só reconcilia via GET replies.
       let found: { id: string } | undefined;
       try {
-        const replies = await fetchReplies(msgDeps, { commentId: send.comment_id, token });
+        const replies = await fetchReplies(msgDeps, { commentId: send.comment_id as string, token });
         found = replies.find((r) => r.from?.id === send.instagram_user_id && matchesPlanned(r.text));
       } catch (reconcileErr) {
         console.error(
@@ -782,7 +1029,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
         let replyId: string | undefined;
         try {
           const result = await replyToComment(msgDeps, {
-            commentId: send.comment_id,
+            commentId: send.comment_id as string,
             token,
             text: planned,
           });
@@ -795,7 +1042,7 @@ export async function executeSend(ctx: SendContext, send: ClaimedSend): Promise<
             // reconciliação) -> fica 'unknown' (já gravado acima), nunca posta de novo.
             let found: { id: string } | undefined;
             try {
-              const replies = await fetchReplies(msgDeps, { commentId: send.comment_id, token });
+              const replies = await fetchReplies(msgDeps, { commentId: send.comment_id as string, token });
               found = replies.find((r) => r.from?.id === send.instagram_user_id && r.text === planned);
             } catch (reconcileErr) {
               console.error(

@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import type { TFunction } from 'i18next';
 import type { InstagramAutomationSend, InstagramCommentAutomation } from '../../../store';
+import { storyTargetKey } from '../automationTrigger';
 
 /** Pill colours of the phone rows and sheets (classes `phone-auto-pill--<tone>`). */
 export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
@@ -38,9 +39,12 @@ export interface TargetSummary {
 /**
  * The same five branches, in the same precedence order, as `AutomationTargetCell`
  * (tombstone, linked live post, unlinked, pending, all posts), as plain data for the
- * phone row and detail sheet.
+ * phone row and detail sheet. As there, a story automation is decided first.
  */
 export function targetSummary(a: InstagramCommentAutomation, t: TFunction): TargetSummary {
+  if (a.trigger_kind === 'story_reply') {
+    return { text: t(storyTargetKey(a)), badge: null, unlinked: false, deleted: false };
+  }
   if (a.pending_post_deleted_at) {
     return {
       text: null,

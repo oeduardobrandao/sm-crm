@@ -28,6 +28,11 @@ export interface DmMedia {
   height?: number;
 }
 
+/** What starts an automation: a comment on a post, or a reply to a story. */
+export type InstagramAutomationTrigger = 'comment' | 'story_reply';
+
+/** The name is historical (it mirrors the table): a row is one of the two
+ * triggers, see `trigger_kind`. */
 export interface InstagramCommentAutomation {
   id: string;
   conta_id: string;
@@ -50,6 +55,14 @@ export interface InstagramCommentAutomation {
    * unless the same write supplies a new target. Detect a tombstone by THIS field
    * only, never by a null `ig_media_id`. */
   pending_post_deleted_at: string | null;
+  /** Immutable after the insert (DB trigger). */
+  trigger_kind: InstagramAutomationTrigger;
+  /** `story_reply` only: the story frames it listens to. Null with a null
+   * `workflow_post_id` means every story of the client. */
+  story_media_ids: string[] | null;
+  /** `story_reply` only: when the targeted story leaves the air (display only). */
+  story_expires_at: string | null;
+  /** May be empty on a `story_reply`: any reply then matches. */
   keywords: string[];
   dm_message: string;
   dm_buttons: DmButton[];
@@ -70,7 +83,10 @@ export interface InstagramCommentAutomation {
 
 export interface InstagramAutomationSend {
   id: string;
-  comment_id: string;
+  /** Null on a `story_reply` send, which carries `message_mid` instead. */
+  comment_id: string | null;
+  message_mid: string | null;
+  trigger_kind: InstagramAutomationTrigger;
   automation_id: string;
   conta_id: string;
   media_id: string | null;
@@ -147,7 +163,9 @@ export async function createInstagramAutomation(
     | 'dm_subtitle'
     | 'public_reply'
     | 'public_replies'
-  >,
+  > &
+    // Omitted on a comment automation: the DB defaults to 'comment'.
+    Partial<Pick<InstagramCommentAutomation, 'trigger_kind' | 'story_media_ids'>>,
 ): Promise<InstagramCommentAutomation> {
   const conta_id = await getContaId();
   const { data, error } = await supabase
@@ -164,6 +182,8 @@ export async function createInstagramAutomation(
  * belongs in the patch ONLY when clearing a tombstone (send `null` together with
  * the new target). Sending it on an ordinary edit would resurrect an automation
  * the DB deliberately parked.
+ *
+ * `trigger_kind` is left out on purpose: the DB rejects changing it.
  */
 export async function updateInstagramAutomation(
   id: string,
@@ -176,6 +196,8 @@ export async function updateInstagramAutomation(
       | 'media_caption'
       | 'workflow_post_id'
       | 'pending_post_deleted_at'
+      | 'story_media_ids'
+      | 'story_expires_at'
       | 'keywords'
       | 'dm_message'
       | 'dm_buttons'

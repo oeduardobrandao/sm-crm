@@ -3,12 +3,17 @@ import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { CSV_BOM, CSV_EOL, csvBlob, csvRow } from '@/lib/csvExport';
 import { saveFile } from '@/utils/downloadMedia';
 import { slugifyTitle } from '@/lib/briefingExport';
-import { fetchAllInstagramContacts, type ContactFilters, type InstagramContact } from '@/store';
+import {
+  contactOrigins,
+  fetchAllInstagramContacts,
+  type ContactFilters,
+  type InstagramContact,
+} from '@/store';
 import { instagramProfileUrl } from './profileUrl';
 
 const SEP = ';';
 
-const HEADER = [
+const BASE_HEADER = [
   'usuario',
   'perfil_url',
   'cliente',
@@ -20,6 +25,17 @@ const HEADER = [
   'ultimo_comentario',
 ];
 
+/** Only when the story trigger is visible. Last on purpose: spreadsheets built on the
+ * older file keep their columns. */
+const ORIGIN_HEADER = 'origem';
+
+export interface ContactsCsvOptions {
+  /** Adds the `origem` column (comentario, story or comentario+story). */
+  withOrigin?: boolean;
+}
+
+const ORIGIN = { comment: 'comentario', story_reply: 'story' } as const;
+
 function when(iso: string): string {
   return format(new Date(iso), 'yyyy-MM-dd HH:mm');
 }
@@ -27,11 +43,12 @@ function when(iso: string): string {
 export function buildContactsCsv(
   rows: InstagramContact[],
   clientesById: Map<number, string>,
+  { withOrigin = false }: ContactsCsvOptions = {},
 ): string {
   const sorted = [...rows].sort((a, b) =>
     b.last_interaction_at.localeCompare(a.last_interaction_at),
   );
-  const lines = [csvRow(HEADER, SEP)];
+  const lines = [csvRow(withOrigin ? [...BASE_HEADER, ORIGIN_HEADER] : BASE_HEADER, SEP)];
   for (const r of sorted) {
     const automacao = r.automation_name
       ? r.automation_deleted
@@ -50,6 +67,13 @@ export function buildContactsCsv(
           when(r.last_interaction_at),
           automacao,
           r.last_comment_text ?? '',
+          ...(withOrigin
+            ? [
+                contactOrigins(r)
+                  .map((o) => ORIGIN[o])
+                  .join('+'),
+              ]
+            : []),
         ],
         SEP,
       ),
@@ -74,15 +98,16 @@ export async function exportContactsCsv(
   filters: ContactFilters,
   clientesById: Map<number, string>,
   clienteNome: string | null,
+  options: ContactsCsvOptions = {},
 ): Promise<number | null> {
   const outcome = await saveFile(
     contactsCsvFilename(clienteNome),
     async () => {
       const rows = await trackUnsavedWork(fetchAllInstagramContacts(filters));
       lastCount = rows.length;
-      return csvBlob(buildContactsCsv(rows, clientesById));
+      return csvBlob(buildContactsCsv(rows, clientesById, options));
     },
-    `contacts:${clienteNome ?? ''}:${JSON.stringify(filters)}`,
+    `contacts:${clienteNome ?? ''}:${JSON.stringify(filters)}${options.withOrigin ? ':origem' : ''}`,
   );
   return outcome === 'saved' || outcome === 'shared' ? lastCount : null;
 }

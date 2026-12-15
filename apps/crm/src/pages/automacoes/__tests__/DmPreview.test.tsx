@@ -80,4 +80,25 @@ describe('DmPreview', () => {
     expect(screen.getByRole('link', { name: 'Comprar' })).toBeInTheDocument();
     expect(screen.getByText('form.previewCardFallbackNote')).toBeInTheDocument();
   });
+
+  it('em resposta a story, mostra o contexto acima da DM, com a palavra-chave de exemplo', () => {
+    render(
+      <DmPreview
+        clientName="C"
+        text="Segue o link!"
+        buttons={[]}
+        context="story_reply"
+        keyword="quero"
+      />,
+    );
+    const label = screen.getByText('form.trigger.previewStoryReply');
+    expect(screen.getByText('form.commentPreviewSample')).toBeInTheDocument();
+    const dm = screen.getByText('Segue o link!');
+    expect(label.compareDocumentPosition(dm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('em comentário (padrão), não há contexto de story', () => {
+    render(<DmPreview clientName="C" text="oi" buttons={[]} />);
+    expect(screen.queryByText('form.trigger.previewStoryReply')).not.toBeInTheDocument();
+  });
 });

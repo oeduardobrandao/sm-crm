@@ -14,7 +14,8 @@ import { workspaceLang } from "../_shared/i18n/workspace-lang.ts";
 import { appBaseUrl } from "../_shared/app-url.ts";
 import { buildScopeParam, IG_BASE_SCOPES } from "../_shared/instagram-scopes.ts";
 import { resolveGrantedPermissions } from "../_shared/instagram-permissions.ts";
-import { subscribeToComments, fetchSubscribedFields } from "../_shared/instagram-messaging.ts";
+import { subscribeToAutomationFields, fetchSubscribedFields } from "../_shared/instagram-messaging.ts";
+import { subscribeConnectedAccount } from "./subscriptions.ts";
 import { makeBoundedFetch } from "../_shared/bounded-fetch.ts";
 import { handlePublishedMedia } from "./published-media.ts";
 import { disconnectAccount } from "./disconnect.ts";
@@ -425,8 +426,9 @@ Deno.serve(async (req) => {
                 // Reset-antes-de-regravar: cobre tanto o connect (linha nova) quanto o
                 // reconnect (o UPDATE abaixo regrava a linha existente)
                 // -- reconectar sem o escopo opcional não pode deixar canAutomate=true
-                // por resíduo de uma assinatura anterior.
+                // por resíduo de uma assinatura anterior. Vale igual para `messages`.
                 comments_subscribed_at: null,
+                messages_subscribed_at: null,
         };
         const { data: upsertedAccount, error: dbError } = priorAccount
             ? await serviceClient
@@ -443,26 +445,34 @@ Deno.serve(async (req) => {
 
         if (dbError) throw new Error(dbError.message);
 
-        // Assinatura do webhook de comments. Best-effort e depois da conexão já
-        // persistida: qualquer falha aqui não pode derrubar o fluxo de conexão --
-        // canAutomate fica false e a UI oferece reconectar (Task 6/spec "Escopos").
+        // Assinatura dos webhooks: comments sempre, messages (story reply) só com as duas
+        // flags do envio de story no workspace. Best-effort e depois da conexão já
+        // persistida: qualquer falha aqui não pode derrubar o fluxo de conexão -- os
+        // carimbos ficam nulos (reset acima) e a UI oferece reconectar (Task 6/spec
+        // "Escopos"). As regras de campo e carimbo estão em subscribeConnectedAccount.
         if (hasCommentsScope) {
             try {
-                await subscribeToComments({}, longLivedToken!);
-                const subscribedFields = await fetchSubscribedFields({}, longLivedToken!);
-                if (subscribedFields.includes('comments')) {
+                const { requested, confirmed, stamps } = await subscribeConnectedAccount({
+                    planFeature: (key) => effectivePlanFeature(serviceClient, contaId, key),
+                    subscribe: (fields) => subscribeToAutomationFields({}, longLivedToken!, fields),
+                    fetchFields: () => fetchSubscribedFields({}, longLivedToken!),
+                });
+                for (const field of requested) {
+                    if (!confirmed.includes(field)) {
+                        console.error(`[IG-CALLBACK] subscribed_apps did not confirm "${field}" field:`, JSON.stringify(confirmed));
+                    }
+                }
+                if (stamps.comments_subscribed_at || stamps.messages_subscribed_at) {
                     const { error: subErr } = await serviceClient
                         .from('instagram_accounts')
-                        .update({ comments_subscribed_at: new Date().toISOString() })
+                        .update(stamps)
                         .eq('id', upsertedAccount!.id);
                     if (subErr) {
-                        console.error('[IG-CALLBACK] comments_subscribed_at update failed:', subErr.message);
+                        console.error('[IG-CALLBACK] subscription stamps update failed:', subErr.message);
                     }
-                } else {
-                    console.error('[IG-CALLBACK] subscribed_apps did not confirm "comments" field:', JSON.stringify(subscribedFields));
                 }
             } catch (e) {
-                console.error('[IG-CALLBACK] comments subscription failed (non-fatal):', e);
+                console.error('[IG-CALLBACK] webhook subscription failed (non-fatal):', e);
             }
         }
 

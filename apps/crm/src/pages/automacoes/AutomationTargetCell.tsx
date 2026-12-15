@@ -3,6 +3,7 @@ import { ExternalLink, Instagram } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { sanitizeUrl } from '@/utils/security';
 import type { InstagramCommentAutomation } from '../../store';
+import { storyTargetKey } from './automationTrigger';
 
 /** Same cap the dialog applies to a caption snapshot. Duplicated on purpose --
  * see the same helper in AutomationFormDialog.tsx and PostAutomationSection.tsx. */
@@ -24,6 +25,9 @@ function truncate(text: string, max: number): string {
  *    never arrive on its own; offers a re-mirror action when `canEdit`.
  * 4. `workflow_post_id` alone -- still awaiting publication through the app.
  * 5. Neither -- the automation listens to every post from the client.
+ *
+ * A story automation is decided before all five: its target is named as the form names
+ * it, and never offers the re-mirror action, which picks a post to watch comments on.
  */
 export function AutomationTargetCell({
   automation: a,
@@ -39,6 +43,14 @@ export function AutomationTargetCell({
   onRetarget: (automation: InstagramCommentAutomation) => void;
 }) {
   const { t } = useTranslation('automations');
+
+  if (a.trigger_kind === 'story_reply') {
+    return (
+      <Badge variant="neutral" size="sm">
+        {t(storyTargetKey(a))}
+      </Badge>
+    );
+  }
 
   if (a.pending_post_deleted_at) {
     return (

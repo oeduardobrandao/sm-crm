@@ -258,6 +258,74 @@ describe('AutomacoesPage on phones', () => {
     expect(within(row).getByText(/neverTriggered/)).toBeInTheDocument();
   });
 
+  describe('gatilho', () => {
+    beforeEach(() => {
+      // The workspace has the story flag: every row names its trigger.
+      entitlementsMock.mockReturnValue({
+        isLoading: false,
+        hasFeature: () => true,
+        features: { feature_instagram_story_automation: true },
+      });
+    });
+
+    const STORY = {
+      ...AUTOMATION,
+      id: 'auto-story',
+      name: 'Boas-vindas do story',
+      trigger_kind: 'story_reply',
+      story_media_ids: null,
+      keywords: [],
+      dm_buttons: [],
+    };
+
+    it('a linha mostra o gatilho com ícone, "Todos os stories" e "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION, STORY]);
+      renderPage();
+      const story = within(await rowMain('Boas-vindas do story'));
+      expect(story.getByText('trigger.storyReply').querySelector('svg')).not.toBeNull();
+      expect(story.getByText('ACME · form.storyTarget.all')).toBeInTheDocument();
+      expect(story.getByText('anyReply')).toBeInTheDocument();
+
+      const comment = within(await rowMain());
+      expect(comment.getByText('trigger.comment').querySelector('svg')).not.toBeNull();
+      expect(comment.queryByText('anyReply')).toBeNull();
+    });
+
+    it('o detalhe mostra o gatilho, o alvo e "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([STORY]);
+      renderPage();
+      fireEvent.click(await rowMain('Boas-vindas do story'));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Boas-vindas do story' }));
+      expect(sheet.getByText('table.trigger')).toBeInTheDocument();
+      expect(sheet.getByText('trigger.storyReply')).toBeInTheDocument();
+      expect(sheet.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(sheet.getByText('anyReply')).toBeInTheDocument();
+    });
+
+    it('story com alvo salvo nunca oferece re-mirar num post, nem no menu nem no detalhe', async () => {
+      mockGetAutomations.mockResolvedValue([
+        { ...STORY, workflow_post_id: 602, target_unlinked_at: '2026-12-14T10:00:00.000Z' },
+      ]);
+      renderPage();
+      fireEvent.click(await rowMain('Boas-vindas do story'));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Boas-vindas do story' }));
+      expect(sheet.getByText('form.storyTarget.specific')).toBeInTheDocument();
+      expect(sheet.queryByText('unlinkedTargetHint')).toBeNull();
+      expect(sheet.queryByRole('button', { name: 'unlinkedTargetAction' })).toBeNull();
+    });
+
+    it('o menu da linha de story também não oferece re-mirar', async () => {
+      mockGetAutomations.mockResolvedValue([
+        { ...STORY, workflow_post_id: 602, target_unlinked_at: '2026-12-14T10:00:00.000Z' },
+      ]);
+      renderPage();
+      fireEvent.contextMenu(await rowMain('Boas-vindas do story'));
+      const menu = await screen.findByRole('menu');
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.map((i) => i.textContent)).toEqual(['edit', 'delete']);
+    });
+  });
+
   it('the switch toggles ativo with the same mutation as desktop', async () => {
     renderPage();
     const toggle = await screen.findByRole('switch', { name: 'switchDeactivate' });
@@ -422,5 +490,51 @@ describe('AutomacoesPage on phones', () => {
     expect(
       screen.getByRole('button', { name: 'phone.clientChip:{"name":"Beta"}' }),
     ).toBeInTheDocument();
+  });
+
+  describe('sem a flag do gatilho de story', () => {
+    const STORY = {
+      ...AUTOMATION,
+      id: 'auto-story',
+      name: 'Boas-vindas do story',
+      trigger_kind: 'story_reply',
+      story_media_ids: null,
+      keywords: [],
+      dm_buttons: [],
+    };
+
+    it('a linha de comentário não tem gatilho, e o detalhe não tem a célula "Gatilho"', async () => {
+      renderPage();
+      expect(within(await rowMain()).queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHint')).toBeInTheDocument();
+      fireEvent.click(await rowMain());
+      const sheet = within(await screen.findByRole('dialog', { name: 'Promo de agosto' }));
+      expect(sheet.queryByText('table.trigger')).toBeNull();
+    });
+
+    it('a linha de story mostra o próprio gatilho, e o detalhe a célula "Gatilho"', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION, STORY]);
+      renderPage();
+      const story = within(await rowMain('Boas-vindas do story'));
+      expect(story.getByText('trigger.storyReply')).toBeInTheDocument();
+      expect(within(await rowMain()).queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHintStory')).toBeInTheDocument();
+      fireEvent.click(await rowMain('Boas-vindas do story'));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Boas-vindas do story' }));
+      expect(sheet.getByText('table.trigger')).toBeInTheDocument();
+    });
+
+    it('excluir um story usa o texto que não fala só de comentários', async () => {
+      mockGetAutomations.mockResolvedValue([STORY]);
+      renderPage();
+      await rowMain('Boas-vindas do story');
+      fireEvent.click(
+        document.querySelector('.phone-swipe-row__action--destructive') as HTMLElement,
+      );
+      const sheet = await screen.findByRole('dialog', {
+        name: 'deleteTitle:{"name":"Boas-vindas do story"}',
+      });
+      expect(within(sheet).getByText('deleteDescriptionStory')).toBeInTheDocument();
+    });
   });
 });

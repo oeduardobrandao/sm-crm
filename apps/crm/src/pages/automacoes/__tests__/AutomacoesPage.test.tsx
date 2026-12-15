@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -20,7 +20,9 @@ const {
   entitlementsMock,
   mockGetContactCounts,
   mockCountContacts,
+  viewport,
 } = vi.hoisted(() => ({
+  viewport: { width: 899 },
   mockGetAutomations: vi.fn(),
   mockGetClientes: vi.fn(),
   mockGetSends: vi.fn(),
@@ -39,9 +41,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 // Tablet/desktop markup: true for the 768 phone gate, false for the 901 table gate, so
 // this suite keeps asserting the 768-900 card list it was written against. The phone
-// branch (below 768) has its own suite, AutomacoesPage.phone.test.tsx.
+// branch (below 768) has its own suite, AutomacoesPage.phone.test.tsx. A test that needs
+// the table widens `viewport` and puts it back.
 vi.mock('../../../hooks/useIsDesktop', () => ({
-  useIsDesktop: (minWidth = 768) => minWidth < 900,
+  useIsDesktop: (minWidth = 768) => minWidth <= viewport.width,
 }));
 
 // Mesmo padrão do ConectarPage.test: t devolve a CHAVE (com vars serializadas),
@@ -70,7 +73,9 @@ vi.mock('../../../store', async () => {
 });
 
 vi.mock('../contacts/ContactsTab', () => ({
-  ContactsTab: () => <div data-testid="contacts-tab" />,
+  ContactsTab: ({ showOrigin }: { showOrigin?: boolean }) => (
+    <div data-testid="contacts-tab" data-show-origin={String(showOrigin === true)} />
+  ),
 }));
 
 vi.mock('../../../context/AuthContext', () => ({ useAuth: mockUseAuth }));
@@ -239,6 +244,32 @@ const AUTOMATION_LINKED_NO_PERMALINK = {
   last_triggered_at: null,
   created_at: '2026-08-17T09:00:00.000Z',
   updated_at: '2026-08-17T09:00:00.000Z',
+};
+
+const AUTOMATION_STORY = {
+  id: 'auto-story',
+  conta_id: 'w-1',
+  client_id: 14,
+  name: 'Boas-vindas do story',
+  trigger_kind: 'story_reply',
+  ig_media_id: null,
+  media_permalink: null,
+  media_caption: null,
+  workflow_post_id: null,
+  target_unlinked_at: null,
+  pending_post_deleted_at: null,
+  story_media_ids: null,
+  story_expires_at: null,
+  keywords: [],
+  dm_message: 'Oi! Que bom que você respondeu.',
+  dm_buttons: [],
+  public_reply: null,
+  public_replies: [],
+  ativo: true,
+  dms_sent_count: 214,
+  last_triggered_at: null,
+  created_at: '2026-12-14T09:00:00.000Z',
+  updated_at: '2026-12-14T09:00:00.000Z',
 };
 
 const CLIENTES = [{ id: 14, nome: 'ACME', sigla: 'AC', cor: '#3ecf8e' }];
@@ -475,6 +506,78 @@ describe('AutomacoesPage', () => {
     expect(within(row).getByText('Bastidores do lançamento')).toBeInTheDocument();
     expect(within(row).queryByText('allPosts')).not.toBeInTheDocument();
     expect(within(row).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  describe.each([
+    ['lista de cartões', 899],
+    ['tabela', 1200],
+  ])('gatilho (%s)', (_, width) => {
+    beforeEach(() => {
+      viewport.width = width;
+      // The workspace has the story flag: every row names its trigger.
+      entitlementsMock.mockReturnValue({
+        isLoading: false,
+        hasFeature: () => true,
+        features: { feature_instagram_story_automation: true },
+      });
+    });
+    afterEach(() => {
+      viewport.width = 899;
+    });
+
+    const row = async (name: string) =>
+      (await screen.findByText(name)).closest('tr, .team-card') as HTMLElement;
+
+    it('mostra o rótulo do gatilho com ícone; linha sem trigger_kind é comentário', async () => {
+      mockGetAutomations.mockResolvedValue([...AUTOMATIONS, AUTOMATION_STORY]);
+      renderPage();
+
+      const story = within(await row('Boas-vindas do story')).getByText('trigger.storyReply');
+      expect(story.querySelector('svg')).not.toBeNull();
+      const comment = within(await row('Promo de agosto')).getByText('trigger.comment');
+      expect(comment.querySelector('svg')).not.toBeNull();
+    });
+
+    it('story sem alvo e sem palavras-chave: "Todos os stories" e "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION_STORY]);
+      renderPage();
+
+      const story = within(await row('Boas-vindas do story'));
+      expect(story.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(story.getByText('anyReply')).toBeInTheDocument();
+      expect(story.queryByText('allPosts')).not.toBeInTheDocument();
+    });
+
+    it('palavras-chave de um story aparecem no lugar de "Qualquer resposta"', async () => {
+      mockGetAutomations.mockResolvedValue([{ ...AUTOMATION_STORY, keywords: ['quero'] }]);
+      renderPage();
+
+      const story = within(await row('Boas-vindas do story'));
+      expect(story.getByText('quero')).toBeInTheDocument();
+      expect(story.queryByText('anyReply')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['frames', { story_media_ids: ['s-1'] }],
+      ['post agendado', { workflow_post_id: 602, media_caption: 'Story do dia' }],
+      [
+        'post marcado como postado à mão',
+        { workflow_post_id: 602, target_unlinked_at: '2026-12-14T10:00:00.000Z' },
+      ],
+      ['post excluído', { pending_post_deleted_at: '2026-12-14T10:00:00.000Z' }],
+    ])(
+      'story com alvo salvo (%s) é "Um story específico", sem re-mirar post',
+      async (_t, target) => {
+        mockGetAutomations.mockResolvedValue([{ ...AUTOMATION_STORY, ...target }]);
+        renderPage();
+
+        const story = within(await row('Boas-vindas do story'));
+        expect(story.getByText('form.storyTarget.specific')).toBeInTheDocument();
+        expect(story.queryByText('form.storyTarget.all')).not.toBeInTheDocument();
+        expect(story.queryByRole('button', { name: 'unlinkedTargetAction' })).toBeNull();
+        expect(story.queryByText('unlinkedTargetBadge')).not.toBeInTheDocument();
+      },
+    );
   });
 
   it('toggling a tombstoned automation shows the reactivateNeedsTarget toast instead of the generic error', async () => {
@@ -824,6 +927,80 @@ describe('AutomacoesPage', () => {
       const dialog = await screen.findByTestId('automation-dialog');
       expect(dialog).toHaveAttribute('data-tour-step', TOUR_STEPS[1].id);
       expect(screen.queryByText('tour.step1Title')).not.toBeInTheDocument();
+    });
+  });
+
+  describe.each([
+    ['lista de cartões', 899],
+    ['tabela', 1200],
+  ])('sem a flag do gatilho de story (%s)', (_, width) => {
+    beforeEach(() => {
+      viewport.width = width;
+    });
+    afterEach(() => {
+      viewport.width = 899;
+    });
+
+    const row = async (name: string) =>
+      (await screen.findByText(name)).closest('tr, .team-card') as HTMLElement;
+
+    it('nenhum gatilho nas linhas de comentário, e o aviso é o de comentário', async () => {
+      renderPage();
+      const comment = within(await row('Promo de agosto'));
+      expect(comment.queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHint')).toBeInTheDocument();
+      expect(screen.queryByText('tiebreakHintStory')).toBeNull();
+      expect(screen.queryByRole('columnheader', { name: 'table.trigger' })).toBeNull();
+    });
+
+    it('uma linha de story ainda mostra o próprio gatilho, e só ela', async () => {
+      mockGetAutomations.mockResolvedValue([...AUTOMATIONS, AUTOMATION_STORY]);
+      renderPage();
+      const story = within(await row('Boas-vindas do story'));
+      expect(story.getByText('trigger.storyReply')).toBeInTheDocument();
+      expect(story.getByText('form.storyTarget.all')).toBeInTheDocument();
+      expect(within(await row('Promo de agosto')).queryByText(/^trigger\./)).toBeNull();
+      expect(screen.getByText('tiebreakHintStory')).toBeInTheDocument();
+    });
+  });
+
+  describe('contatos e exclusão com e sem stories', () => {
+    it('sem a flag e sem story, Contatos não mostra a origem', async () => {
+      renderPage('/automacoes?aba=contatos');
+      expect(await screen.findByTestId('contacts-tab')).toHaveAttribute(
+        'data-show-origin',
+        'false',
+      );
+    });
+
+    it('com a flag, Contatos mostra a origem', async () => {
+      entitlementsMock.mockReturnValue({
+        isLoading: false,
+        hasFeature: () => true,
+        features: { feature_instagram_story_automation: true },
+      });
+      renderPage('/automacoes?aba=contatos');
+      expect(await screen.findByTestId('contacts-tab')).toHaveAttribute('data-show-origin', 'true');
+    });
+
+    it('sem a flag mas com uma automação de story, Contatos mostra a origem', async () => {
+      mockGetAutomations.mockResolvedValue([...AUTOMATIONS, AUTOMATION_STORY]);
+      renderPage('/automacoes?aba=contatos');
+      await waitFor(() =>
+        expect(screen.getByTestId('contacts-tab')).toHaveAttribute('data-show-origin', 'true'),
+      );
+    });
+
+    it('excluir um story usa o texto que não fala só de comentários', async () => {
+      mockGetAutomations.mockResolvedValue([AUTOMATION_STORY]);
+      renderPage();
+      fireEvent.keyDown(
+        await screen.findByRole('button', { name: 'rowActions:{"name":"Boas-vindas do story"}' }),
+        { key: 'Enter' },
+      );
+      fireEvent.click(await screen.findByText('delete'));
+      expect(await screen.findByText('deleteDescriptionStory')).toBeInTheDocument();
+      expect(screen.queryByText('deleteDescription')).toBeNull();
     });
   });
 });

@@ -27,11 +27,13 @@ import {
   getContactCounts,
   listInstagramContacts,
   sortClientesByNome,
+  type ContactFilters,
 } from '../../../store';
 import { ContactsList } from './ContactsList';
 import { exportContactsCsv } from './contactsCsv';
 import { ContactsPhone } from '../phone/ContactsPhone';
-import { useContactsFilters } from './useContactsFilters';
+import { triggerMeta } from '../automationTrigger';
+import { CONTACT_ORIGINS, useContactsFilters } from './useContactsFilters';
 
 function ymdToDate(ymd: string | null): Date | undefined {
   if (!ymd) return undefined;
@@ -39,13 +41,19 @@ function ymdToDate(ymd: string | null): Date | undefined {
   return new Date(y, m - 1, d);
 }
 
-export function ContactsTab() {
+/**
+ * `showOrigin`: the story trigger is visible in this workspace (its flag is on, or it
+ * already has a story automation). Off, the tab is the comments-only one: no "Origem"
+ * column, filter, chip or CSV column, and an `?origem=` in the URL is ignored.
+ */
+export function ContactsTab({ showOrigin = false }: { showOrigin?: boolean } = {}) {
   const { t } = useTranslation('automations');
   const isDesktop = useIsDesktop(901);
   // Phones get the iOS layout (filters sheet); 768-900 keeps the card list.
   const isPhone = !useIsDesktop(768);
   const { state, setFilters, setPage } = useContactsFilters();
-  const { page, ...filters } = state;
+  const { page, origin, ...rest } = state;
+  const filters: ContactFilters = showOrigin && origin ? { ...rest, origin } : rest;
 
   const [searchInput, setSearchInput] = useState(state.search);
   useEffect(() => setSearchInput(state.search), [state.search]);
@@ -87,7 +95,10 @@ export function ContactsTab() {
     setExporting(true);
     try {
       const nome = filters.clientId != null ? (clientesById.get(filters.clientId) ?? null) : null;
-      const n = await exportContactsCsv(filters, clientesById, nome);
+      // Without the origin column, the call main made: three arguments.
+      const n = showOrigin
+        ? await exportContactsCsv(filters, clientesById, nome, { withOrigin: true })
+        : await exportContactsCsv(filters, clientesById, nome);
       if (n !== null) toast.success(t('contacts.exportDone', { count: n }));
     } catch {
       toast.error(t('contacts.exportError'));
@@ -110,6 +121,7 @@ export function ContactsTab() {
     filters.automationId == null &&
     !filters.from &&
     !filters.to &&
+    !filters.origin &&
     !filters.search;
 
   // A stale ?pagina=N past the last page (filters shrank, contacts purged)
@@ -126,7 +138,9 @@ export function ContactsTab() {
       to: r?.to ? format(r.to, 'yyyy-MM-dd') : r?.from ? format(r.from, 'yyyy-MM-dd') : null,
     });
   const emptyText = !hasAnyContact
-    ? t('contacts.emptyNone')
+    ? showOrigin
+      ? t('contacts.emptyNoneStory')
+      : t('contacts.emptyNone')
     : onlyDefaultFilter
       ? t('contacts.emptyNoneReached')
       : t('contacts.emptyFiltered');
@@ -134,6 +148,7 @@ export function ContactsTab() {
   if (isPhone) {
     return (
       <ContactsPhone
+        showOrigin={showOrigin}
         filters={filters}
         setFilters={setFilters}
         searchInput={searchInput}
@@ -162,7 +177,7 @@ export function ContactsTab() {
   return (
     <div>
       <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 1rem' }}>
-        {t('contacts.intro')}
+        {showOrigin ? t('contacts.introStory') : t('contacts.intro')}
       </p>
 
       <div className="flex flex-wrap items-center gap-2" style={{ marginBottom: '1rem' }}>
@@ -204,6 +219,28 @@ export function ContactsTab() {
             </SelectContent>
           </Select>
         </div>
+        {showOrigin && (
+          <div style={{ width: 180 }}>
+            <Select
+              value={filters.origin ?? 'todas'}
+              onValueChange={(v) =>
+                setFilters({ origin: CONTACT_ORIGINS.find((origin) => origin === v) })
+              }
+            >
+              <SelectTrigger aria-label={t('contacts.filterOrigin')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">{t('contacts.allOrigins')}</SelectItem>
+                {CONTACT_ORIGINS.map((origin) => (
+                  <SelectItem key={origin} value={origin}>
+                    {t(triggerMeta(origin).labelKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <DateRangePicker
           value={range}
           placeholder={t('contacts.filterPeriod')}
@@ -261,6 +298,7 @@ export function ContactsTab() {
             rows={rows}
             clientesById={clientesById}
             showClient={filters.clientId == null}
+            showOrigin={showOrigin}
             isDesktop={isDesktop}
           />
           <div

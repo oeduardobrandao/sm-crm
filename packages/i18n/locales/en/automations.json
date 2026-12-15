@@ -1,6 +1,7 @@
 {
   "title": "Automations",
   "tiebreakHint": "If more than one automation matches the same comment, the oldest one wins.",
+  "tiebreakHintStory": "If more than one automation matches the same comment or story reply, the oldest one wins.",
   "newAutomation": "New automation",
   "featureLabel": "Instagram automations",
   "filterByClient": "Filter by client",
@@ -8,6 +9,7 @@
   "table": {
     "automation": "Automation",
     "client": "Client",
+    "trigger": "Trigger",
     "target": "Target",
     "keywords": "Keywords",
     "dmsSent": "DMs sent",
@@ -22,6 +24,11 @@
   "clientRemoved": "Client removed",
   "viewPost": "View post",
   "allPosts": "All posts",
+  "trigger": {
+    "comment": "Comment",
+    "storyReply": "Story"
+  },
+  "anyReply": "Any reply",
   "pendingBadge": "Awaiting publication",
   "unlinkedTargetBadge": "Target not linked",
   "unlinkedTargetAction": "Pick a published post",
@@ -47,6 +54,7 @@
   "delete": "Delete",
   "deleteTitle": "Delete \"{{name}}\"?",
   "deleteDescription": "The automation stops replying to comments immediately and its send history is removed as well.",
+  "deleteDescriptionStory": "The automation stops replying immediately and its send history is removed as well.",
   "cancel": "Cancel",
   "sendStatus": {
     "sent": "Sent",
@@ -78,6 +86,23 @@
     "clientPlaceholder": "Select a client with Instagram connected",
     "reconnectWarning": "This client needs to reconnect Instagram with the comments permission before automating.",
     "reconnectCta": "Reconnect Instagram",
+    "trigger": {
+      "label": "When someone…",
+      "comment": "Comments on a post",
+      "commentHint": "Replies to people who comment the keyword",
+      "storyReply": "Replies to a story",
+      "storyReplyHint": "The reply arrives as a DM",
+      "reconnectWarning": "Reconnect this client's Instagram account to allow messages. Until then, this automation won't run.",
+      "messagesAccessTitle": "Allow access to messages on Instagram",
+      "messagesAccessText": "In the client's app: Settings > Messages and story replies > Connected tools > Allow access to messages. If another tool already replies to stories on this account, turn it off there so people don't get two DMs.",
+      "keywordsLabel": "Keywords (optional)",
+      "keywordsHelp": "Leave empty to respond to any reply to the story.",
+      "previewStoryReply": "Replied to your story"
+    },
+    "storyTarget": {
+      "all": "All stories",
+      "specific": "A specific story"
+    },
     "targetLabel": "Target *",
     "targetAria": "Automation target",
     "targetAll": "All posts",
@@ -204,10 +229,13 @@
     "tabAutomations": "Automations",
     "tabContacts": "Contacts",
     "intro": "People who commented a keyword from your automations.",
+    "introStory": "People who triggered your automations with a comment or a story reply.",
     "filterClient": "Client",
     "allClients": "All clients",
     "filterAutomation": "Automation",
     "allAutomations": "All automations",
+    "filterOrigin": "Origin",
+    "allOrigins": "All origins",
     "removed": "{{name}} (removed)",
     "filterPeriod": "Last interaction",
     "reachedOnly": "Only who got the DM",
@@ -220,12 +248,14 @@
     "col": {
       "user": "User",
       "client": "Client",
+      "origin": "Origin",
       "reached": "Got DM",
       "interactions": "Interactions",
       "first": "First interaction",
       "last": "Last interaction",
       "automation": "Automation",
-      "comment": "Last comment"
+      "comment": "Last comment",
+      "message": "Last message"
     },
     "yes": "Yes",
     "no": "No",
@@ -234,6 +264,7 @@
     "prev": "Previous",
     "next": "Next",
     "emptyNone": "When someone comments a keyword, they show up here.",
+    "emptyNoneStory": "When someone triggers an automation, they show up here.",
     "emptyFiltered": "No contacts match these filters.",
     "emptyNoneReached": "Nobody got the DM yet.",
     "loadError": "Could not load the contacts.",
@@ -256,6 +287,7 @@
     "actionsHeader": "Actions",
     "preview": "Preview",
     "previewValue": "DM and reply",
+    "previewValueStory": "DM",
     "mediaPick": "Upload image",
     "mediaLimit": "up to 8 MB",
     "post": "Post",

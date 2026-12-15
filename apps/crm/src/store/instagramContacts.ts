@@ -1,9 +1,11 @@
 import { supabase } from './core';
+import type { InstagramAutomationTrigger } from './instagramAutomations';
 
 // =============================================
 // INSTAGRAM AUTOMATION CONTACTS (instagram_automation_contacts)
 // =============================================
-// Derived, de-duplicated list of people who commented an automation keyword,
+// Derived, de-duplicated list of people who triggered an automation (a comment or a
+// story reply),
 // maintained by triggers on instagram_automation_sends and surviving
 // automation deletion. Spec: docs/superpowers/specs/2026-10-07-automation-contacts-design.md
 
@@ -26,6 +28,14 @@ export interface InstagramContact {
   automation_name: string | null;
   automation_deleted: boolean;
   created_at: string;
+  /** Every trigger this person has used, whatever the filters. Absent on rows from a
+   * function older than the story trigger: read it through `contactOrigins`. */
+  origins?: InstagramAutomationTrigger[];
+}
+
+/** Before the story trigger every contact came from a comment. */
+export function contactOrigins(c: Pick<InstagramContact, 'origins'>): InstagramAutomationTrigger[] {
+  return c.origins?.length ? c.origins : ['comment'];
 }
 
 /** `from`/`to` are local calendar dates (`yyyy-MM-dd`), both inclusive. */
@@ -36,6 +46,8 @@ export interface ContactFilters {
   to: string | null;
   reachedOnly: boolean;
   search: string;
+  /** People with at least one interaction of this kind; unset means any. */
+  origin?: InstagramAutomationTrigger;
 }
 
 export interface ContactPage {
@@ -71,6 +83,8 @@ export function contactFiltersToRpcArgs(f: ContactFilters): Record<string, unkno
     p_to: f.to ? localDayStart(f.to, 1) : null,
     p_reached_only: f.reachedOnly,
     p_search: search === '' ? null : search,
+    // Only when set: a function without the parameter still answers the other filters.
+    ...(f.origin ? { p_origin: f.origin } : {}),
   };
 }
 
