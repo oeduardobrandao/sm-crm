@@ -2,6 +2,12 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (PR 1, feature flag `feature_instagram_story_automation`):** o dono dispensou o spike em staging; o PR sai para produção atrás da flag e o piloto no workspace dele faz o papel do spike.
+> - **Entregues:** Tasks 1, 2, 4, 5, 6, 7, 8 (só o callback OAuth), 9, 10, 11 e a parte de documentação da 13.
+> - **Adicionadas durante a execução:** 6b (username de quem responde, `GET /{IGSID}?fields=username`), 14A (flag no backend: migration `20261221000003`, gates no webhook, cron e OAuth, CHECK do R8) e 14B (flag no CRM, `storyUiOn`).
+> - **Movidas para o PR seguinte:** Task 0 (spike), Task 3 (vínculo de story agendado; a migration `20261221000003` que ela usaria virou a da flag, a dela ganha outro número), Task 12 (drawer do post), a rota `live-stories` da Task 8, `getLiveStories` e o seletor de story específico (Tasks 9 e 10), "Story expirou" (Task 11).
+> - Os Steps de staging da Task 13 foram substituídos pela ordem de deploy de produção (CLAUDE.md, spec "As built (PR 1)"). Onde o texto das tasks diz "todo POST manda `comments,messages`", vale: só com as duas flags.
+
 **Goal:** Novo gatilho "Resposta a story" nas automações do Instagram: quem responde a um story (todos ou um específico) recebe a DM configurada.
 
 **Architecture:** Estende o pipeline de comentário (opção 1 da spec): `instagram_comment_automations` ganha `trigger_kind`; envios, eventos e contatos ganham o `mid` da DM como segunda chave. O webhook passa a ler `entry[].messaging[]`, guarda só respostas a story e reaproveita candidatos, desempate, teto, claim e `executeSend`, que ramifica no destinatário e na janela (24 h). O cron re-assina contas para `comments,messages`.

@@ -78,7 +78,9 @@ webhooks/fields, messaging-api). O que a doc não confirma está marcado
   `instagram_business_manage_messages`, os mesmos escopos que a automação de
   comentário já exige. Sem App Review novo.
 - Assinatura por conta: `POST /me/subscribed_apps?subscribed_fields=...`. O POST
-  **substitui** o conjunto: sempre mandar `comments,messages` juntos.
+  **substitui** o conjunto: quando mandar `messages`, mandar `comments,messages` juntos.
+  *(Alterado no PR 1: nem todo POST manda os dois. Sem as duas flags do plano o POST
+  manda só `comments`; ver "As built (PR 1)".)*
 - Mensagens enviadas pela própria conta voltam com `is_echo: true`.
 - Envio: `POST /{ig_user_id}/messages` com `recipient: {id: <IGSID do remetente>}`,
   dentro da janela padrão de 24 h. Texto, mídia e templates são aceitos.
@@ -92,6 +94,8 @@ webhooks/fields, messaging-api). O que a doc não confirma está marcado
   de quem comenta (decide se o contato é deduplicado entre os dois gatilhos).
 
 ## Spike em staging primeiro (decisão do dono)
+
+*(Alterado no PR 1: o dono dispensou o spike; ver "As built (PR 1)".)*
 
 O plano começa por um spike descartável em staging, antes de qualquer migration
 ou UI: assinar `messages` numa conta de teste com papel no app, responder a
@@ -212,8 +216,9 @@ fica impreciso e um `COMMENT ON TABLE` registra isso.
 
 - Callback OAuth (`instagram-integration`): o POST passa a mandar
   `subscribed_fields=comments,messages` (troca em `_shared/instagram-messaging.ts`;
-  todo POST de assinatura manda sempre os dois, porque o POST substitui o
-  conjunto). Confirmação por `GET subscribed_apps`, gravando cada carimbo de forma
+  todo POST que inclui `messages` manda os dois, porque o POST substitui o
+  conjunto). *(Alterado no PR 1: só com `feature_instagram_automation` e
+  `feature_instagram_story_automation`; sem elas o POST manda só `comments`.)* Confirmação por `GET subscribed_apps`, gravando cada carimbo de forma
   independente (`comments` confirmado não depende de `messages`, e vice-versa).
 - Re-verificação diária do cron: hoje é só GET (limpa `comments_subscribed_at`
   quando o campo sumiu) e só olha contas com `comments_subscribed_at` velho. Ela
@@ -320,7 +325,9 @@ Mockups: https://claude.ai/artifact/KmZkaTZj9zcQ2ibns61eKk
 
 - Mesma flag `feature_instagram_automation` e o mesmo gate INSERT-only. Nenhuma
   coluna nova em `plans`, então nenhum redeploy dos importadores de
-  `_shared/entitlements.ts`.
+  `_shared/entitlements.ts`. *(Alterado no PR 1: o gatilho ganhou flag própria,
+  `plans.feature_instagram_story_automation`, então a coluna nova existe e os nove
+  importadores precisam de redeploy; ver "As built (PR 1)".)*
 - Mesmos papéis: mutação só owner/admin, agent lê. Acesso por cliente:
   a tabela já tem o predicado; os campos novos não mudam isso.
 
@@ -336,9 +343,13 @@ Mockups: https://claude.ai/artifact/KmZkaTZj9zcQ2ibns61eKk
 - Vitest: formulário (desktop e phone), lista, drawer do post, contatos.
 - Todos os testes atuais de comentário passam sem alteração.
 - Staging: o spike no início (acima) e, antes do merge, o fluxo inteiro de novo
-  com conta que segue e conta que não segue.
+  com conta que segue e conta que não segue. *(Alterado no PR 1: o dono dispensou
+  o spike e esta verificação; o piloto em produção, atrás da flag, faz o papel dos
+  dois.)*
 
 ## Ordem de deploy
+
+*(Substituída no PR 1 pela ordem de "As built (PR 1)"; esta é a original.)*
 
 1. Painel do app Meta (staging e prod): assinar o campo `messages`.
 2. Migration (aditiva para o fluxo de comentário).
@@ -361,3 +372,90 @@ Nomes de componentes e arquivos novos, a forma exata da rota `live-stories`,
 o layout do seletor de frames, o tamanho do lote de re-assinatura por tick e
 a organização interna de `process.ts` (função irmã ou ramificação), desde que
 os testes de comentário não mudem.
+
+## As built (PR 1)
+
+Este PR entrega a resposta a story para **todos os stories** do cliente, atrás de
+flag, e nada além disso. Onde esta seção e o corpo da spec divergem, vale esta
+seção; as frases do corpo que ficaram falsas estão marcadas "Alterado no PR 1".
+
+### O que saiu
+
+- Schema (`20261221000001`): `trigger_kind` em automações, envios e contatos,
+  `kind` e `message_mid` em eventos e envios, `story_media_ids` e
+  `story_expires_at` (criadas, sem uso até o PR seguinte). RPCs (`20261221000002`):
+  `claim_story_automation_send` (espelho de `claim_automation_send`: mudou uma,
+  mude a outra), retry, janela, contatos com origem.
+- Webhook: lê `messaging[]`, grava só resposta a story (nenhuma outra DM vai ao
+  banco nem a log), apaga a resposta de conta sem automação de story ativa, e
+  envia a DM por IGSID. Janela de 24 h (`reply_window_expired`); comentário segue
+  7 dias. O cron faz retry, re-check diário de `messages`, assinatura de contas
+  aptas (7b) e apaga resposta a story com mais de 30 dias, processada ou não.
+- OAuth e 7b assinam `messages` só para workspace com as duas flags.
+- CRM: gatilho no formulário (desktop e phone) com "Todos os stories" fixo,
+  gatilho e origem na lista, nos detalhes e nos contatos (filtro e CSV).
+
+### A flag
+
+`plans.feature_instagram_story_automation` (migration `20261221000003`), `false`
+em todo plano, ligada por workspace em `workspace_plan_overrides.feature_overrides`,
+e só vale junto com `feature_instagram_automation`. Gates: trigger de INSERT de
+automação de story, `executeSend` (sem a flag o envio fecha `skipped` com
+`skip_reason = 'plan_feature_off'` e a resposta continua guardada, como comentário
+depois de um downgrade), 7b, assinatura OAuth e o CRM (`storyUiOn`, que lê
+`features?.feature_instagram_story_automation === true`). Desligada, produção se
+comporta como antes, inclusive o OAuth, que manda só `comments`. Desligar a flag
+não cancela a assinatura de `messages` na Meta: para parar por completo, pause as
+automações de story.
+
+### A trava do R8
+
+A mesma migration cria `ica_story_no_workflow_post_chk`
+(`trigger_kind <> 'story_reply' OR workflow_post_id IS NULL`). Sem o vínculo com
+story agendado, uma automação de story apontada para post de feed faria a
+publicação gravar `ig_media_id` nela e abortar o UPDATE do post. O PR que ligar
+story agendado a post derruba este CHECK.
+
+### Username de quem respondeu
+
+O contato precisa de nome na lista reaproveitada. O webhook consulta
+`GET /{IGSID}?fields=username` (API de perfil de usuário da Meta, as mesmas
+permissões), best effort: falha ou timeout vira nulo e a DM sai do mesmo jeito.
+**Não verificado** se isso funciona para quem só respondeu a um story; sem
+resposta, o contato aparece como "Usuário desconhecido".
+
+### O que ficou para o PR seguinte
+
+Story específico (seletor "Ao vivo agora" e "Agendados no Mesaas",
+`story_media_ids`, `story_expires_at`), vínculo de story agendado (o Task 3 do
+plano, o ramo de story das funções de vínculo e o drawer do post, Task 12), rota
+`live-stories`, "Story expirou" e menções.
+
+### Spike em staging: dispensado
+
+O dono decidiu dispensar o spike e a verificação final em staging (as migrations
+`20261221000001` e `02` e as três functions chegaram a ir para staging, sem a conta
+de teste completar o fluxo). O piloto em produção, no workspace do dono e atrás da
+flag, é o spike. Perguntas que ele precisa responder, lendo as linhas guardadas em
+`instagram_webhook_events` e `instagram_automation_sends`:
+
+1. `reply_to.story.id` é estável e bate com o media id do story?
+2. O webhook de `messages` chega quando quem responde não segue a conta?
+3. O username de quem só respondeu ao story vem do `GET /{IGSID}?fields=username`?
+
+Também a confirmar: o IGSID de quem responde é o mesmo `from.id` de quem comenta
+(decide se o contato é deduplicado entre os gatilhos).
+
+### Ordem de deploy (produção)
+
+Pré-checagem: `select count(*) from instagram_webhook_events where comment_id is
+null` tem que dar 0. Depois: migrations `20261221000001` a `03` ->
+`instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration` ->
+os nove importadores de `_shared/entitlements.ts` (`automation-media`,
+`data-import`, `equipe-chat-media`, `mcp-keys`, `mcp-oauth-consent`,
+`paywall-report`, `platform-admin`, `workspace-limits`, `mcp-admin`) -> merge (o
+save de plano no Admin manda toda flag: sem a coluna antes, todo save responde 400)
+-> flag por workspace -> assinar `messages` no app da Meta de produção -> na conta
+de teste, "Permitir acesso às mensagens". Nunca o webhook sem o cron e as
+migrations. Rollback: flag desligada ou automações de story pausadas, pausa antes
+de voltar as functions; depois frontend, depois functions; migrations podem ficar.
