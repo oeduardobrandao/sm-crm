@@ -25,7 +25,7 @@ import { buildUsableTokenMap } from '../../../lib/hubTokenMap';
 import { toPostEntity, type PostEntity } from '../boardEntity';
 import { toLocalISODate } from '@/utils/postDate';
 import { useInstagramAvatars } from '@/hooks/useClienteAvatars';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
 
 export interface BoardCard {
   workflow: Workflow;
@@ -311,10 +311,7 @@ export function buildBoardCards(
       : undefined;
     const deadline = getDeadlineInfo(activeEtapa);
     const hubToken = w.cliente_id ? hubTokens?.get(w.cliente_id) : undefined;
-    const hubUrl =
-      hubToken && workspaceSlug
-        ? `${window.location.origin}/${workspaceSlug}/hub/${compactHubToken(hubToken)}`
-        : undefined;
+    const hubUrl = buildHubBaseUrl(window.location.origin, workspaceSlug, hubToken);
     out.push({
       workflow: w,
       etapa: activeEtapa,

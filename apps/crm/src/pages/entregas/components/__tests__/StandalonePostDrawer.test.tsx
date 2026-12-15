@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { makeCan, fakeMembership } from '@/test/makeCan';
 
@@ -52,6 +52,7 @@ vi.mock('@/hooks/useWorkspaceLimits', () => ({
 
 // useClienteSocialAccounts (instagram_accounts/tiktok_accounts) and the drawer's own
 // hub-token lookup (client_hub_tokens) both go through this client directly.
+const hubTokenRows = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: (table: string) => {
@@ -59,7 +60,7 @@ vi.mock('@/lib/supabase', () => ({
         return {
           select: () => ({
             eq: () => ({
-              eq: () => Promise.resolve({ data: [] }),
+              eq: () => Promise.resolve({ data: hubTokenRows.data }),
             }),
           }),
         };
@@ -216,7 +217,9 @@ vi.mock('@/components/ui/date-time-picker', () => ({
   DateTimePicker: () => <div data-testid="date-time-picker-stub" />,
 }));
 vi.mock('@/components/CopyPostLinkButton', () => ({
-  CopyPostLinkButton: () => <div data-testid="copy-post-link-stub" />,
+  CopyPostLinkButton: ({ hubUrl }: { hubUrl?: string }) => (
+    <div data-testid="copy-post-link-stub" data-hub-url={hubUrl ?? ''} />
+  ),
 }));
 vi.mock('@/pages/entregas/components/DiffView', () => ({
   DiffView: () => <div data-testid="diff-view-stub" />,
@@ -241,6 +244,7 @@ import {
   getClienteContexto,
   getVigentePostProcess,
   getPostStatusEvents,
+  getWorkspaceSlug,
   updateWorkflowPost,
   removeWorkflowPost,
   transitionPostProcess,
@@ -253,6 +257,8 @@ import {
   syncMentions,
 } from '@/store';
 import { hasPendingEditSuggestion } from '@/store/posts';
+import { invalidateHubTokenQueries } from '@/store/hub';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { toast } from 'sonner';
 
 const mockGetStandalonePost = vi.mocked(getStandalonePost);
@@ -474,6 +480,60 @@ describe('StandalonePostDrawer', () => {
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/entregas?post=5`),
     );
+  });
+
+  describe('link do Hub', () => {
+    const tokenRow = (token: string) => ({
+      id: 'tok-1',
+      cliente_id: 42,
+      token,
+      is_active: true,
+      expires_at: '2999-01-01T00:00:00Z',
+    });
+    const OLD = '11111111-2222-3333-4444-555555555555';
+    const NEW = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const hubUrlFor = (token: string) =>
+      `${window.location.origin}/acme/hub/${token.replace(/-/g, '')}`;
+
+    beforeEach(() => {
+      vi.mocked(getWorkspaceSlug).mockResolvedValue('acme');
+      hubTokenRows.data = [tokenRow(OLD)];
+    });
+    afterEach(() => {
+      vi.mocked(getWorkspaceSlug).mockResolvedValue(null as never);
+      hubTokenRows.data = [];
+    });
+
+    // The client pages cache the whole token row in the same family; the drawer once shared that
+    // key and produced links like /hub/[object Object]/postagens/5.
+    it('usa o token mesmo com a linha inteira já em cache pela página do cliente', async () => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+      });
+      qc.setQueryData(hubTokenRowQuery(42).queryKey, tokenRow(OLD));
+      // The pre-fix bare key too, as an older bundle in another tab would have left it.
+      qc.setQueryData(['hub-token', 42], tokenRow(OLD));
+      renderDrawer(qc);
+
+      const button = await screen.findByTestId('copy-post-link-stub');
+      await waitFor(() => expect(button.getAttribute('data-hub-url')).not.toBe(''));
+      expect(button).toHaveAttribute('data-hub-url', hubUrlFor(OLD));
+      expect(qc.getQueryData(hubTokenRowQuery(42).queryKey)).toEqual(tokenRow(OLD));
+    });
+
+    it('acompanha a troca do token feita na página de Acesso', async () => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+      });
+      renderDrawer(qc);
+      const button = await screen.findByTestId('copy-post-link-stub');
+      await waitFor(() => expect(button).toHaveAttribute('data-hub-url', hubUrlFor(OLD)));
+
+      hubTokenRows.data = [tokenRow(NEW)];
+      invalidateHubTokenQueries(qc, 42);
+
+      await waitFor(() => expect(button).toHaveAttribute('data-hub-url', hubUrlFor(NEW)));
+    });
   });
 
   it("renders a Histórico button populated with the post's real status events", async () => {

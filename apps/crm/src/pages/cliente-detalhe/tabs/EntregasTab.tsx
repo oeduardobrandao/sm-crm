@@ -17,7 +17,6 @@ import {
   updateWorkflowPost,
   getClientes,
   getWorkspaceSlug,
-  getHubToken,
   getWorkflowTemplates,
   getVigentePostProcessesByCliente,
   type Workflow,
@@ -70,7 +69,8 @@ import { ClientePostCalendarPhone } from '../components/ClientePostCalendarPhone
 import { PhoneEmptyCard } from '../phone/PhoneRows';
 import { useClientePhoneHeader } from '../phone/ClientePhoneChrome';
 import type { ClienteDetalheOutletContext } from '../clienteTabs.model';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { useIntlLocale } from '@mesaas/i18n';
 
 interface WorkflowWithEtapas {
@@ -177,7 +177,7 @@ const EMPTY_COUNTS: Map<number, number> = new Map();
  * contained trade-off rather than a broken render.
  *
  * `BoardCard.hubUrl` is the one narrow exception: it IS fetched here (via
- * `['workspace-slug']` and `['hub-token', clienteId]`, mirroring the
+ * `['workspace-slug']` and `hubTokenRowQuery(clienteId)`, mirroring the
  * pre-split ClienteDetalhePage at d30adeea), because it powers a real
  * existing feature — WorkflowCard's "Abrir Hub do cliente" link and
  * WorkflowDrawer's copy-post-link button — not a Hub-domain content fetch.
@@ -260,8 +260,7 @@ export default function EntregasTab() {
     queryFn: getWorkspaceSlug,
   });
   const { data: hubTokenData } = useQuery({
-    queryKey: ['hub-token', clienteId],
-    queryFn: () => getHubToken(clienteId),
+    ...hubTokenRowQuery(clienteId),
     enabled: !isNaN(clienteId),
   });
   const hubToken = hubTokenData?.is_active ? hubTokenData.token : undefined;
@@ -337,10 +336,7 @@ export default function EntregasTab() {
 
   const boardCards: BoardCard[] = useMemo(() => {
     if (!cliente) return [];
-    const hubUrl =
-      hubToken && workspaceSlug
-        ? `${window.location.origin}/${workspaceSlug}/hub/${compactHubToken(hubToken)}`
-        : undefined;
+    const hubUrl = buildHubBaseUrl(window.location.origin, workspaceSlug, hubToken);
     return workflowsWithEtapas
       .map(({ workflow, etapas }) => {
         const activeEtapa = etapas.find((e) => e.status === 'ativo');

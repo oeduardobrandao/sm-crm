@@ -56,7 +56,7 @@ import { useIsTabletShell } from '@/lib/phoneShell';
 import { useWorkspaceLimits } from '@/hooks/useWorkspaceLimits';
 import { PhoneNavBar } from '@/components/mobile/PhoneNavBar';
 import { ReportExportBar, ReportPhoneView } from './phone/ReportPhoneView';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
 import { WorkspaceReportLang } from './WorkspaceReportLang';
 
 /** Opções da seção padrão de uma plataforma a partir do snapshot, as mesmas
@@ -142,11 +142,11 @@ function EditorBody({ doc }: { doc: ReportDocumentRow }) {
     queryKey: ['hub-view-link', doc.client_id],
     queryFn: async () => {
       const [tok, slug] = await Promise.all([getHubToken(doc.client_id), getWorkspaceSlug()]);
-      return tok && slug && tok.is_active && tok.expires_at > new Date().toISOString()
-        ? {
-            url: `${window.location.origin}/${slug}/hub/${compactHubToken(tok.token)}/relatorios/doc/${doc.id}`,
-          }
-        : null;
+      const base =
+        tok && tok.is_active && tok.expires_at > new Date().toISOString()
+          ? buildHubBaseUrl(window.location.origin, slug, tok.token)
+          : undefined;
+      return base ? { url: `${base}/relatorios/doc/${doc.id}` } : null;
     },
   });
 

@@ -9,10 +9,11 @@ import { QueryErrorCard } from '@/components/QueryErrorCard';
 import { useClienteAvatars } from '@/hooks/useClienteAvatars';
 import { captureEvent } from '@/lib/analytics';
 import { entitlementMessage, mapEntitlementError } from '@/lib/entitlement-errors';
-import { compactHubToken } from '@/lib/hubLinks';
+import { buildHubBaseUrl } from '@/lib/hubLinks';
+import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { buildUsableTokenMap } from '@/lib/hubTokenMap';
 import type { Cliente, Workflow } from '@/store';
-import { getHubToken, getWorkspaceSlug } from '@/store/hub';
+import { getWorkspaceSlug } from '@/store/hub';
 import {
   criarLinha,
   enviarLinha,
@@ -134,11 +135,8 @@ export function LinhaEditorialView({
     queryKey: ['workspace-slug'],
     queryFn: getWorkspaceSlug,
   });
-  // Own key: StandalonePostDrawer caches a plain token string under ['hub-token', id], and both
-  // mount together when a converted post is opened from here.
   const { data: hubToken } = useQuery({
-    queryKey: ['linha-hub-token', selectedId],
-    queryFn: () => getHubToken(selectedId!),
+    ...hubTokenRowQuery(selectedId ?? 0),
     enabled: selectedId != null && linha?.status === 'enviada',
   });
   const hubUrl = useMemo(() => {
@@ -150,7 +148,8 @@ export function LinhaEditorialView({
       new Date().toISOString(),
     ).get(selectedId);
     if (!usable) return null;
-    return `${window.location.origin}/${workspaceSlug}/hub/${compactHubToken(usable)}/aprovacoes?aba=linha`;
+    const base = buildHubBaseUrl(window.location.origin, workspaceSlug, usable);
+    return base ? `${base}/aprovacoes?aba=linha` : null;
   }, [hubToken, workspaceSlug, selectedId]);
 
   const invalidar = () => {
