@@ -364,7 +364,9 @@ instagram_comment_automations set ativo = false where trigger_kind =
 A pausa é obrigatória: a function antiga não conhece `trigger_kind` e trataria
 "todos os stories" com palavras-chave como "todos os posts" (os dois têm alvo
 nulo), mandando DM a quem comenta. A assinatura de `messages` pode ficar: o
-parser antigo descarta tudo de `messaging[]`.
+parser antigo descarta tudo de `messaging[]`. *(Alterado no PR 1: pausar não
+basta, porque o frontend antigo pode reativar a automação; o rollback durável, com
+a contagem conferida logo antes de voltar as functions, está em "As built (PR 1)".)*
 
 ## O que fica para quem constrói
 
@@ -448,14 +450,74 @@ Também a confirmar: o IGSID de quem responde é o mesmo `from.id` de quem comen
 
 ### Ordem de deploy (produção)
 
-Pré-checagem: `select count(*) from instagram_webhook_events where comment_id is
-null` tem que dar 0. Depois: migrations `20261221000001` a `03` ->
-`instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration` ->
-os nove importadores de `_shared/entitlements.ts` (`automation-media`,
-`data-import`, `equipe-chat-media`, `mcp-keys`, `mcp-oauth-consent`,
-`paywall-report`, `platform-admin`, `workspace-limits`, `mcp-admin`) -> merge (o
-save de plano no Admin manda toda flag: sem a coluna antes, todo save responde 400)
--> flag por workspace -> assinar `messages` no app da Meta de produção -> na conta
-de teste, "Permitir acesso às mensagens". Nunca o webhook sem o cron e as
-migrations. Rollback: flag desligada ou automações de story pausadas, pausa antes
-de voltar as functions; depois frontend, depois functions; migrations podem ficar.
+1. Pré-checagens, as duas no banco de produção:
+   - `select count(*) from instagram_webhook_events where comment_id is null`
+     tem que dar 0 (o CHECK novo de eventos recusaria a migration).
+   - `select count(*) from instagram_webhook_events where processed_at is null
+     and received_at < now() - interval '10 minutes'` tem que dar bem menos de 50.
+     O sweep do cron pega 50 por tick; um acúmulo maior é sweep travado, e o purge
+     das respostas a story (fase 8) só roda com o sweep vazio.
+2. Migrations `20261221000001`, `20261221000002` e `20261221000003`, **uma de cada
+   vez**. Com várias pendentes, o `db push` pode gravar uma anterior como aplicada
+   com o DDL desfeito quando a seguinte falha (histórico diz aplicada, schema
+   discorda, e o push seguinte a pula para sempre), e a `01` e a `02` não rodam de
+   novo. Suba cada uma de um checkout descartável que ainda não tem as seguintes,
+   ou, se subir junto, rode a sonda abaixo depois do push.
+3. Antes de **qualquer** deploy de function, a sonda de schema tem que dar `true`
+   nas cinco colunas:
+
+   ```sql
+   select
+     exists (select 1 from information_schema.columns where table_schema = 'public'
+             and table_name = 'instagram_webhook_events' and column_name = 'kind') as events_kind,
+     exists (select 1 from information_schema.columns where table_schema = 'public'
+             and table_name = 'instagram_comment_automations' and column_name = 'trigger_kind') as automations_trigger_kind,
+     exists (select 1 from information_schema.columns where table_schema = 'public'
+             and table_name = 'instagram_accounts' and column_name = 'messages_subscribed_at') as accounts_messages_subscribed_at,
+     exists (select 1 from information_schema.columns where table_schema = 'public'
+             and table_name = 'plans' and column_name = 'feature_instagram_story_automation') as plans_story_flag,
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+             where n.nspname = 'public' and p.proname = 'claim_story_automation_send') as claim_story_fn;
+   ```
+
+   Um `false` é migration gravada sem efeito (`events_kind`,
+   `automations_trigger_kind` e `accounts_messages_subscribed_at` são da `01`,
+   `claim_story_fn` da `02`, `plans_story_flag` da `03`). Recuperação:
+   aplique o arquivo dela direto, `npx supabase db query --linked --file
+   supabase/migrations/<arquivo>.sql` (mostra o erro real do Postgres, que o push
+   engole), e rode a sonda de novo. `lock_timeout` de 5 s nas migrations: estourou,
+   é só rodar de novo.
+4. `instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration`,
+   as três com `--no-verify-jwt` (o `config.toml` já tem `verify_jwt = false` para
+   elas). Nunca o webhook sem o cron e as migrations: o cron antigo mandaria um
+   retry de story com `comment_id` nulo, e sem a migration o webhook falha ao
+   gravar `kind`.
+5. Os nove importadores de `_shared/entitlements.ts` (`automation-media`,
+   `data-import`, `equipe-chat-media`, `mcp-keys`, `mcp-oauth-consent`,
+   `paywall-report`, `platform-admin`, `workspace-limits`, `mcp-admin`), cada um
+   com o mesmo flag de deploy que já usa.
+6. Merge (o save de plano no Admin manda toda flag: sem a coluna antes, todo save
+   responde 400) -> flag por workspace -> assinar `messages` no app da Meta de
+   produção -> na conta de teste, "Permitir acesso às mensagens".
+
+Diagnóstico do piloto (só contagens e o id da nossa linha, nunca texto, remetente,
+mid ou ids da Meta): o webhook loga, por entrega que traz `messaging[]`,
+`messaging: N item(s) recebido(s), M resposta(s) a story reconhecida(s)` (entrega
+só de comentário segue sem log), e cada resposta a story apagada sai com o motivo
+(`resposta a story <id> apagada: no_account` ou `no_story_automation`). Sem a
+primeira linha, a Meta não entregou; com `M = 0`, chegou e não reconhecemos;
+apagada, faltou conta apta ou automação de story ativa. Limite: uma DM que chegue
+na forma `changes[]` com `field: "messages"` não tem `messaging[]` e não aparece.
+
+**Rollback.** Com a flag desligada e as automações de story pausadas, as functions
+novas já se comportam como main, então voltá-las raramente é preciso. Para parar as
+DMs de story na Meta, tire `messages` no painel do app da Meta ou reconecte a conta
+do piloto (com a flag desligada o OAuth refaz o POST só com `comments`). Se for
+voltar as functions: primeiro o frontend; depois, **imediatamente antes** do
+deploy das functions antigas, `select count(*) from instagram_comment_automations
+where trigger_kind = 'story_reply' and ativo` tem que dar 0 (senão pause de novo
+ou apague as automações de story do piloto). Conferir na hora, e não só antes do
+frontend, porque o frontend antigo não conhece `trigger_kind` e pode reativar uma
+linha, e o webhook antigo trata uma automação "Todos os stories" ativa como
+automação de comentário de todos os posts, mandando DM a quem comenta. As
+migrations podem ficar.

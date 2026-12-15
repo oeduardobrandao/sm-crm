@@ -18,15 +18,43 @@
 -- Cada passo pode rodar de novo (DROP ... IF EXISTS antes, ADD COLUMN IF NOT EXISTS):
 -- estourou o lock_timeout, é só rodar a migration outra vez.
 --
--- Ordem de deploy: conferir que `select count(*) from instagram_webhook_events where
--- comment_id is null` dá 0 -> migrations 20261221000001 a 20261221000003 ->
--- `instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration` -> cada
--- function que empacota _shared/entitlements.ts (FEATURE_COLUMNS ganha a chave; o
--- platform-admin a grava no insert/update de planos, então a coluna precisa existir antes):
--- automation-media, data-import, equipe-chat-media, mcp-keys, mcp-oauth-consent,
--- paywall-report, platform-admin, workspace-limits e mcp-admin (indireta, pelo
--- platform-admin/workspace-detail.ts) -> merge (o frontend sai com o merge) -> override
--- por workspace.
+-- Ordem de deploy (completa na spec, "As built (PR 1)"):
+-- 1. Pré-checagens: `select count(*) from instagram_webhook_events where comment_id is
+--    null` dá 0, e `select count(*) from instagram_webhook_events where processed_at is
+--    null and received_at < now() - interval '10 minutes'` dá bem menos de 50.
+-- 2. Migrations 20261221000001, 02 e 03 UMA DE CADA VEZ (checkout descartável sem as
+--    seguintes): com várias pendentes, o db push pode gravar uma anterior como aplicada
+--    com o DDL desfeito quando a seguinte falha, e a 01 e a 02 não rodam de novo.
+-- 3. Antes de QUALQUER function, esta sonda tem que dar true nas cinco colunas:
+--      select
+--        exists (select 1 from information_schema.columns where table_schema = 'public'
+--                and table_name = 'instagram_webhook_events' and column_name = 'kind'),
+--        exists (select 1 from information_schema.columns where table_schema = 'public'
+--                and table_name = 'instagram_comment_automations' and column_name = 'trigger_kind'),
+--        exists (select 1 from information_schema.columns where table_schema = 'public'
+--                and table_name = 'instagram_accounts' and column_name = 'messages_subscribed_at'),
+--        exists (select 1 from information_schema.columns where table_schema = 'public'
+--                and table_name = 'plans' and column_name = 'feature_instagram_story_automation'),
+--        exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--                where n.nspname = 'public' and p.proname = 'claim_story_automation_send');
+--    Um false = migration gravada sem efeito (as três colunas de cima são da 01, a função
+--    da 02, a flag desta): `npx supabase db query --linked --file
+--    supabase/migrations/<arquivo>.sql` e a sonda de novo.
+-- 4. `instagram-automation-cron` -> `instagram-webhook` -> `instagram-integration` (as três
+--    com --no-verify-jwt) -> cada function que empacota _shared/entitlements.ts, com o flag
+--    que já usa (FEATURE_COLUMNS ganha a chave; o platform-admin a grava no insert/update de
+--    planos, então a coluna precisa existir antes): automation-media, data-import,
+--    equipe-chat-media, mcp-keys, mcp-oauth-consent, paywall-report, platform-admin,
+--    workspace-limits e mcp-admin (indireta, pelo platform-admin/workspace-detail.ts) ->
+--    merge (o frontend sai com o merge) -> override por workspace.
+--
+-- Rollback: com a flag desligada e as automações de story pausadas as functions novas já
+-- se comportam como main. Voltando as functions: frontend primeiro e, IMEDIATAMENTE antes
+-- das functions antigas, `select count(*) from instagram_comment_automations where
+-- trigger_kind = 'story_reply' and ativo` tem que dar 0 (senão pause ou apague as de story):
+-- o frontend antigo pode reativar uma linha, e o webhook antigo trata "Todos os stories"
+-- como automação de comentário de todos os posts. Para parar as DMs de story na Meta, tire
+-- `messages` no painel do app ou reconecte a conta (o OAuth refaz o POST só com comments).
 
 -- Na sessão, não SET LOCAL: vale também se o executor não abrir transação para o arquivo
 -- (SET LOCAL fora de transação não tem efeito), como nas migrations recentes.
