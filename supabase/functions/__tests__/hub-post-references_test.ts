@@ -699,6 +699,27 @@ Deno.test("hub-post-references: /requests client_visible follows isHubVisiblePos
   assertEquals(vis, { 1: true, 2: false, 3: true });
 });
 
+Deno.test("hub-post-references: /requests drops requests on posts of an archived flow", async () => {
+  const db = createSupabaseQueryMock();
+  setupToken(db);
+  db.queueRpc("post_material_requests_for", {
+    data: [{ post_id: 1, request: request(1) }, { post_id: 2, request: request(2) }],
+    error: null,
+  });
+  db.queue("workflow_posts", "select", {
+    data: [
+      postRow(1, { status: "enviado_cliente", workflows: { status: "arquivado" } }),
+      postRow(2, { status: "enviado_cliente", workflows: { status: "ativo" } }),
+    ],
+    error: null,
+  });
+  db.queue("post_status_events", "select", { data: [], error: null });
+  db.queueRpc("post_reference_list", { data: [], error: null });
+  const res = await makeHandler(db)(getReq("/requests?token=t"));
+  const body = await readJson(res);
+  assertEquals(body.requests.map((r: { post_id: number }) => r.post_id), [2]);
+});
+
 Deno.test("hub-post-references: /requests drops posts of another client and filters the select", async () => {
   const db = createSupabaseQueryMock();
   setupToken(db);

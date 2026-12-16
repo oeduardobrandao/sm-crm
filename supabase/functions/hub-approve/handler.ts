@@ -1,4 +1,5 @@
 import { createJsonResponder } from "../_shared/http.ts";
+import { isHiddenByArchivedFlow } from "../_shared/hub-archived-flow.ts";
 import { validateForScheduling } from "../_shared/instagram-publish-utils.ts";
 import { validateForTikTokScheduling } from "../_shared/tiktok-publish-utils.ts";
 import { effectivePlanFeature } from "../_shared/entitlements-rpc.ts";
@@ -225,7 +226,7 @@ export function createHubApproveHandler(deps: HubApproveHandlerDeps) {
 
     const { data: post } = await db
       .from("workflow_posts")
-      .select("id, workflow_id, status, is_express, platform, cliente_id, conta_id")
+      .select("id, workflow_id, status, is_express, platform, cliente_id, conta_id, workflows(status)")
       .eq("id", post_id)
       .maybeSingle();
     if (!post) return json({ error: "Post não encontrado." }, 404);
@@ -235,6 +236,11 @@ export function createHubApproveHandler(deps: HubApproveHandlerDeps) {
     // every post — attached or not — carries its own client and workspace.
     if (post.cliente_id !== hubToken.cliente_id || post.conta_id !== hubToken.conta_id) {
       return json({ error: "Não autorizado." }, 403);
+    }
+    // Out of the Hub once its flow is archived (_shared/hub-archived-flow.ts): a stale tab
+    // must not approve or comment on it. Same 404 as a missing post.
+    if (isHiddenByArchivedFlow(post.status, (post as { workflows?: { status?: string } | null }).workflows?.status)) {
+      return json({ error: "Post não encontrado." }, 404);
     }
 
     if (action === "mensagem") {

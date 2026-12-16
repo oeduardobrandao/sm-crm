@@ -1,6 +1,7 @@
 // Referências do cliente no post, lado Hub (token). Spec:
 // docs/superpowers/specs/2026-10-08-client-post-references-design.md
 import { createJsonResponder } from "../_shared/http.ts";
+import { isHiddenByArchivedFlow } from "../_shared/hub-archived-flow.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
 import { computeEmProducaoByPost, isHubVisiblePost, type StatusEventRow } from "../hub-posts/em-producao.ts";
 import { loadOpenRequestsForClient, type MaterialRequestDTO } from "../_shared/material-requests.ts";
@@ -144,7 +145,7 @@ export function createHubPostReferencesHandler(deps: HubPostReferencesHandlerDep
       if (open.size === 0) return json({ requests: [] });
       const ids = [...open.keys()];
       const { data: postRows, error: postsErr } = await db.from("workflow_posts")
-        .select("id, titulo, tipo, scheduled_at, platform, status")
+        .select("id, titulo, tipo, scheduled_at, platform, status, workflows(status)")
         .in("id", ids)
         .eq("cliente_id", clienteId)
         .eq("conta_id", contaId);
@@ -154,9 +155,12 @@ export function createHubPostReferencesHandler(deps: HubPostReferencesHandlerDep
       }
       type PostRow = {
         id: number; titulo: string | null; tipo: string | null; scheduled_at: string | null;
-        platform: string | null; status: string;
+        platform: string | null; status: string; workflows?: { status?: string } | null;
       };
-      const posts = (Array.isArray(postRows) ? postRows : []) as PostRow[];
+      // A request on a post of an archived flow leaves the Hub with the post
+      // (_shared/hub-archived-flow.ts), so it does not count as pending either.
+      const posts = ((Array.isArray(postRows) ? postRows : []) as PostRow[])
+        .filter((p) => !isHiddenByArchivedFlow(p.status, p.workflows?.status));
       const { data: eventRows, error: eventsErr } = await db.from("post_status_events")
         .select("id, post_id, from_status, to_status, created_at")
         .eq("conta_id", contaId)
