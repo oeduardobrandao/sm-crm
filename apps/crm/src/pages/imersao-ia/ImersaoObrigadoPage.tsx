@@ -48,7 +48,7 @@ export default function ImersaoObrigadoPage() {
             Sua vaga está garantida. <span className="imx-hl">Falta um passo.</span>
           </h1>
           <p className="imx-lede">
-            Entre no grupo da turma no WhatsApp. É por lá que chegam o link do Zoom e os lembretes
+            Entre no grupo da turma no WhatsApp. É por lá que chegam o link do Meet e os lembretes
             antes de sábado.
           </p>
 
@@ -79,7 +79,7 @@ export default function ImersaoObrigadoPage() {
             <li>
               <Video size={18} aria-hidden="true" />
               <span>
-                <b>Ao vivo no Zoom</b>
+                <b>Ao vivo no Meet</b>
               </span>
             </li>
           </ul>
