@@ -177,6 +177,39 @@ Deno.test("hub-posts returns flattened post data with signed media URLs", async 
   assertEquals(body.posts[0].cover_media.playback, null);
 });
 
+Deno.test("hub-posts hides drafts and pending posts of an archived flow, keeps its publications", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("client_hub_tokens", "select", {
+    data: { cliente_id: 14, conta_id: "conta-1", is_active: true },
+    error: null,
+  });
+  db.queue("workflow_posts", "select", {
+    data: [
+      { id: 1, titulo: "Pendente arquivado", status: "enviado_cliente", workflow_id: 7, workflows: { titulo: "F", status: "arquivado" } },
+      { id: 2, titulo: "Agendado arquivado", status: "agendado", workflow_id: 7, workflows: { titulo: "F", status: "arquivado" } },
+      { id: 3, titulo: "Pendente ativo", status: "enviado_cliente", workflow_id: 8, workflows: { titulo: "G", status: "ativo" } },
+      { id: 4, titulo: "Pendente concluído", status: "enviado_cliente", workflow_id: 9, workflows: { titulo: "H", status: "concluido" } },
+      { id: 5, titulo: "Avulso", status: "enviado_cliente", workflow_id: null, workflows: null },
+    ],
+    error: null,
+  });
+
+  const handler = createHubPostsHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now,
+    signGetUrl: async (key) => `https://signed.mesaas.com/${key}`,
+    rateLimit: async () => true,
+  });
+
+  const response = await handler(new Request("https://example.test/hub-posts?token=hub-123"));
+  const body = await readJson(response);
+
+  assertEquals(response.status, 200);
+  assertEquals(body.posts.map((p: { id: number }) => p.id).sort(), [2, 3, 4, 5]);
+  assert(!JSON.stringify(body).includes("Pendente arquivado"), "hidden post must not leave the server");
+});
+
 Deno.test("hub-posts takes tiktok_post_url from the TikTok destination's permalink (P4)", async () => {
   const db = createSupabaseQueryMock();
   db.queue("client_hub_tokens", "select", {
@@ -1493,6 +1526,34 @@ Deno.test("hub-approve stores an approval for a valid client post", async () => 
   const rpcCall = db.calls.find((c: { table: string }) => c.table === "rpc:create_post_approval_notification");
   assert(rpcCall, "notification RPC should be called");
   assertEquals(rpcCall.payload, { p_post_id: 99, p_action: "aprovado", p_comentario: null });
+});
+
+Deno.test("hub-approve answers 404 for a pending post of an archived flow", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("client_hub_tokens", "select", { data: { cliente_id: 14, conta_id: "conta-1", is_active: true }, error: null });
+  db.queue("workflow_posts", "select", {
+    data: {
+      id: 99, workflow_id: 7, status: "enviado_cliente", cliente_id: 14, conta_id: "conta-1",
+      workflows: { status: "arquivado" },
+    },
+    error: null,
+  });
+
+  const handler = createHubApproveHandler({
+    buildCorsHeaders,
+    createDb: () => db as never,
+    now,
+    rateLimit: async () => true,
+  });
+
+  const response = await handler(new Request("https://example.test/hub-approve", {
+    method: "POST",
+    body: JSON.stringify({ token: "hub-123", post_id: 99, action: "aprovado" }),
+  }));
+
+  assertEquals(response.status, 404);
+  assert(!db.calls.some((c: { table: string }) => c.table === "rpc:create_post_approval_notification"));
+  assert(!db.calls.some((c: { table: string; op?: string }) => c.table === "post_approvals"));
 });
 
 Deno.test("hub-approve calls notification RPC with comentario for corrections", async () => {

@@ -1,4 +1,5 @@
 import { createJsonResponder } from "../_shared/http.ts";
+import { isHiddenByArchivedFlow } from "../_shared/hub-archived-flow.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
 import { CONTENT_FORMATS, type ContentFormat, captionMaxFor } from "../_shared/platform-registry.ts";
 
@@ -185,11 +186,15 @@ export function createHubEditSuggestionHandler(deps: HubEditSuggestionHandlerDep
     // Verify post exists and belongs to this token's client/workspace
     const { data: post } = await db
       .from("workflow_posts")
-      .select("id, workflow_id, status, tipo, conteudo, conta_id, cliente_id")
+      .select("id, workflow_id, status, tipo, conteudo, conta_id, cliente_id, workflows(status)")
       .eq("id", post_id)
       .maybeSingle();
 
     if (!post) return json({ error: "Post não encontrado." }, 404);
+    // Out of the Hub once its flow is archived (_shared/hub-archived-flow.ts).
+    if (isHiddenByArchivedFlow(post.status, (post as { workflows?: { status?: string } | null }).workflows?.status)) {
+      return json({ error: "Post não encontrado." }, 404);
+    }
 
     // Verify post is in enviado_cliente status
     if (post.status !== "enviado_cliente") {

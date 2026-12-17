@@ -2,6 +2,7 @@ import { createJsonResponder } from "../_shared/http.ts";
 import { hubAccessDenied, resolveHubAccess } from "../_shared/hub-token.ts";
 import { isClientVisibleApproval } from "../_shared/hub-approvals.ts";
 import { fetchAllRows } from "../_shared/paginate.ts";
+import { isHiddenByArchivedFlow } from "../_shared/hub-archived-flow.ts";
 import { PLATFORM_IDS } from "../_shared/platform-registry.ts";
 import { type HubMediaNoteDTO, loadClientMediaNotes } from "../_shared/media-notes.ts";
 import {
@@ -162,7 +163,7 @@ export function createHubPostsHandler(deps: HubPostsHandlerDeps) {
     // older published posts come through ?before= (Postagens) and ?from=&to= (calendar).
     let postsQuery = db
       .from("workflow_posts")
-      .select("id, titulo, tipo, status, ordem, conteudo, conteudo_plain, scheduled_at, ig_caption, tiktok_caption, instagram_permalink, published_at, publish_error, platform, ig_trial_strategy, ig_collaborators, media_autocleaned_at, workflow_id, targets_state:post_targets(platform, permalink, caption), workflows(titulo, created_at)")
+      .select("id, titulo, tipo, status, ordem, conteudo, conteudo_plain, scheduled_at, ig_caption, tiktok_caption, instagram_permalink, published_at, publish_error, platform, ig_trial_strategy, ig_collaborators, media_autocleaned_at, workflow_id, targets_state:post_targets(platform, permalink, caption), workflows(titulo, created_at, status)")
       .eq("conta_id", hubToken.conta_id)
       .eq("cliente_id", hubToken.cliente_id);
     if (mode.kind === "shell") {
@@ -236,7 +237,12 @@ export function createHubPostsHandler(deps: HubPostsHandlerDeps) {
     // `targets` + `geral_caption` let the Hub show each destination's caption (spec
     // 2026-10-30-hub-captions-per-platform-design.md). Only the Geral row's caption is
     // exposed: Instagram and TikTok captions still live on workflow_posts.
-    const flatPosts = (posts ?? []).map((post: any) => {
+    // Archived flow: drafts and pending approvals leave the Hub (_shared/hub-archived-flow.ts).
+    // Filtered here, after the query, because PostgREST cannot OR a column of the post with
+    // one of an embedded row. history/range only ask for `postado`, never hidden.
+    const flatPosts = (posts ?? []).filter((post: any) =>
+      !isHiddenByArchivedFlow(post.status, post.workflows?.status)
+    ).map((post: any) => {
       const { workflows: workflow, targets_state: targets, ...rest } = post;
       const rows: Array<{ platform?: string; permalink?: string | null; caption?: string | null }> =
         Array.isArray(targets) ? targets : [];
