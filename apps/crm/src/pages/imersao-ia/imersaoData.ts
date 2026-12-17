@@ -11,6 +11,12 @@ export const IMERSAO_PATH = '/imersao-ia';
 
 export const CHECKOUT_URL = 'https://pay.kiwify.com.br/xG5NiO7';
 
+/** Página para onde a Kiwify manda quem comprou (fora do sitemap, noindex pelo app.html). */
+export const OBRIGADO_PATH = '/imersao-ia/obrigado';
+
+/** Convite do grupo da turma no WhatsApp. */
+export const WHATSAPP_GROUP_URL = 'https://chat.whatsapp.com/H5IwRTcjYA7G66MCdyH7Sb';
+
 function at(iso: string): number {
   return Date.parse(iso + TZ);
 }

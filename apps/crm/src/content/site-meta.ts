@@ -49,6 +49,8 @@ export const APP_ROUTE_PREFIXES = [
   'afiliados',
   'reels',
   'rewind',
+  // Página de obrigado da Imersão IA (destino da Kiwify): fora do sitemap, noindex.
+  'imersao-ia/obrigado',
 ] as const;
 
 export interface RouteMeta {
