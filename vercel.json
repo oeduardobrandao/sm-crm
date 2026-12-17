@@ -40,7 +40,7 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {
-      "source": "/(login|configurar-senha|workspace-setup|comecar|conectar|descadastrar|cancelar-avisos|oauth|dashboard|clientes|financeiro|contratos|leads|equipe|configuracao|calendario|entregas|tarefas|post-express|arquivos|analytics-fluxos|analytics|relatorios|ideias|mensagens|automacoes|ajuda|importar|afiliados|reels|rewind)(/.*)?",
+      "source": "/(login|configurar-senha|workspace-setup|comecar|conectar|descadastrar|cancelar-avisos|oauth|dashboard|clientes|financeiro|contratos|leads|equipe|configuracao|calendario|entregas|tarefas|post-express|arquivos|analytics-fluxos|analytics|relatorios|ideias|mensagens|automacoes|ajuda|importar|afiliados|reels|rewind|imersao-ia/obrigado)(/.*)?",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {
@@ -138,7 +138,7 @@
     { "source": "/lgpd", "destination": "/lgpd.html" },
     { "source": "/imersao-ia", "destination": "/imersao-ia.html" },
     {
-      "source": "/(login|configurar-senha|workspace-setup|comecar|conectar|descadastrar|cancelar-avisos|oauth|dashboard|clientes|financeiro|contratos|leads|equipe|configuracao|calendario|entregas|tarefas|post-express|arquivos|analytics-fluxos|analytics|relatorios|ideias|mensagens|automacoes|ajuda|importar|afiliados|reels|rewind)(/.*)?",
+      "source": "/(login|configurar-senha|workspace-setup|comecar|conectar|descadastrar|cancelar-avisos|oauth|dashboard|clientes|financeiro|contratos|leads|equipe|configuracao|calendario|entregas|tarefas|post-express|arquivos|analytics-fluxos|analytics|relatorios|ideias|mensagens|automacoes|ajuda|importar|afiliados|reels|rewind|imersao-ia/obrigado)(/.*)?",
       "destination": "/app.html"
     }
   ],

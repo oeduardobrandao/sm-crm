@@ -24,6 +24,7 @@ const PORTUGUESE_SITE_PATHS = new Set([
   '/termos-de-uso',
   '/lgpd',
   '/imersao-ia',
+  '/imersao-ia/obrigado',
   '/novidades',
   '/blog',
 ]);

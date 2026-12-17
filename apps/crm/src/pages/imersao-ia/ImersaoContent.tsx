@@ -42,7 +42,7 @@ const TICKER = [
   'Carrosséis com a identidade do cliente',
   'Editor de vídeos sem cara de IA',
   'Sem precisar programar',
-  'Ao vivo no Zoom',
+  'Ao vivo no Meet',
   'Gravação por 30 dias',
 ];
 
@@ -108,7 +108,7 @@ const BONUS = [
   {
     icon: MessageCircle,
     title: 'Grupo da turma no WhatsApp',
-    body: 'Onde chegam o link do Zoom e os lembretes antes de sábado.',
+    body: 'Onde chegam o link do Meet e os lembretes antes de sábado.',
   },
 ];
 
@@ -127,7 +127,7 @@ const FIT_NO = [
 ];
 
 const INCLUDED = [
-  'Imersão ao vivo no Zoom: sábado, 19/12, das 9h às 12h',
+  'Imersão ao vivo no Meet: sábado, 19/12, das 9h às 12h',
   'Os bastidores da agência da Débora: estratégia, carrosséis e vídeos com o Claude',
   'Gravação disponível por 30 dias',
   'Passo a passo prático de tudo o que for mostrado',
@@ -161,7 +161,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Como recebo o link da imersão?',
-    a: 'Assim que o pagamento é aprovado, você é levado para o grupo da turma no WhatsApp. É por lá que chegam o link da sala no Zoom e os lembretes. O acesso à área de membros chega no seu e-mail.',
+    a: 'Assim que o pagamento é aprovado, você é levado para o grupo da turma no WhatsApp. É por lá que chegam o link da sala no Meet e os lembretes. O acesso à área de membros chega no seu e-mail.',
   },
 ];
 
@@ -363,7 +363,7 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
             <div className="imx-hero-copy">
               <p className="imx-kicker">
                 <span className="imx-live" aria-hidden="true" />
-                Imersão ao vivo no Zoom, sábado, 19 de dezembro
+                Imersão ao vivo no Meet, sábado, 19 de dezembro
               </p>
               <h1>
                 Domine a IA nos processos de social media{' '}
@@ -747,7 +747,7 @@ export default function ImersaoContent({ now }: ImersaoContentProps) {
               Garantir minha vaga por R$ {price}
             </CtaLink>
             <p className="imx-final-check">
-              <Check size={16} aria-hidden="true" /> Sábado, 19/12 · 9h às 12h · ao vivo no Zoom
+              <Check size={16} aria-hidden="true" /> Sábado, 19/12 · 9h às 12h · ao vivo no Meet
             </p>
           </div>
         </section>
