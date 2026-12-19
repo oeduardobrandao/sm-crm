@@ -42,7 +42,7 @@ marca, páginas, mensagens e relatórios. Visual whitelabel dirigido pelo `brand
 workspace.
 
 **Integrações** — Instagram (publicação, métricas, relatórios), TikTok, Stripe (assinaturas
-e dunning), Cloudflare R2 (mídia), Resend (e-mail), e um servidor MCP para agentes, com cards interativos no Claude e no ChatGPT.
+e dunning), Cloudflare R2 (mídia), Resend (e-mail), e um servidor MCP para agentes, com cards interativos no Claude e no ChatGPT e a skill `pauta-to-post` servida pelo próprio conector (`docs/mcp-skills-rollout.md`).
 
 ## 🛠 Stack
 

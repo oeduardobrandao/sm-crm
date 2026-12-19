@@ -1,6 +1,6 @@
 # Skill pauta-to-post servida pelo conector do Mesaas
 
-Data: 19/12/2026. Status: aguardando aprovação. Plano: `docs/superpowers/plans/2026-12-19-mcp-skill-pauta-to-post.md`.
+Data: 19/12/2026. Status: aprovado em 19/12/2026. Plano: `docs/superpowers/plans/2026-12-19-mcp-skill-pauta-to-post.md`.
 
 ## 1. Objetivo
 
@@ -87,6 +87,8 @@ A documentação recomenda o plugin quando a skill é igual para todos, que é o
 As ferramentas continuam escritas em zod 3. Um adaptador pequeno entrega ao SDK v2 a validação do próprio zod 3 e o JSON Schema gerado com as mesmas opções de hoje. Escopos, dono, acesso por cliente, nonce e auditoria vivem em `register.ts` e não mudam.
 
 O CORS ganha `mcp-method` e `mcp-name`.
+
+A revisão nova permite ao cliente manter um stream aberto (`subscriptions/listen`). O servidor o recusa e declara `listChanged: false`, pelo mesmo motivo do 405 no GET: prenderia a edge function sem nada a enviar.
 
 ### 4.3 Chave
 
