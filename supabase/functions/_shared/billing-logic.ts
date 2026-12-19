@@ -328,6 +328,8 @@ export function buildCheckoutSessionParams(args: {
   currency: BillingCurrency;
   successUrl: string;
   cancelUrl: string;
+  /** Pre-applied promotion code id (campaign-discount.ts). */
+  promotionCodeId?: string | null;
 }) {
   const { trial } = args;
   return {
@@ -344,8 +346,11 @@ export function buildCheckoutSessionParams(args: {
         ? { trial_period_days: trial.days }
         : {}),
     },
-    // Stripe's own promo box stays open for any real future coupon.
-    allow_promotion_codes: true,
+    // Stripe's own promo box stays open for any real future coupon. Stripe refuses a session
+    // with both the box and a pre-applied discount, so it is one or the other.
+    ...(args.promotionCodeId
+      ? { discounts: [{ promotion_code: args.promotionCodeId }] }
+      : { allow_promotion_codes: true }),
     // Always collect the card: a trial has to convert on day 30.
     payment_method_collection: "always" as const,
     success_url: args.successUrl,
