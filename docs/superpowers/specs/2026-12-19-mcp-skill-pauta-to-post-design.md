@@ -8,7 +8,7 @@ Quem conecta o Mesaas ao Claude recebe a skill `pauta-to-post` junto com as ferr
 
 **Não pode quebrar:** OAuth e chaves `mesaas_sk_`, cards (`MCP_APPS`), ChatGPT, `audit_log`, escopos e os clientes que usam as revisões antigas.
 
-**Fora do escopo:** outras skills, skill que muda por workspace, `mcp-admin`, envio ao diretório, mudança de escopos, migração completa para o SDK v2.
+**Fora do escopo:** outras skills, skill que muda por workspace, `mcp-admin`, envio ao diretório, mudança de escopos, migração completa para o SDK v2, publicar o zip manual ou mexer no repositório público da skill. O artigo `skill-pauta-to-post` (hoje rascunho) é atualizado no fim; se o zip que ele linka ainda for a v1.0.0, o link sai.
 
 ## 2. Quem recebe a skill
 
@@ -42,7 +42,7 @@ Um ponto vale para todas: um cliente que negocia 2026-07-28 passa a mandar **tud
 
 Protótipo descartável, fora do repositório, com as ferramentas reais, banco falso e a versão limpa da skill, em Deno 2.7.12:
 
-- As 60 ferramentas aparecem nas duas eras. Entre a lista antiga e a nova, 56 são idênticas fora de `$schema` e `execution`; as 4 restantes são as sem argumentos, para as quais o SDK antigo usa um schema vazio próprio.
+- Com os cards ligados numa conexão OAuth, as 60 ferramentas aparecem nas duas eras (com os cards desligados são 54). Entre a lista antiga e a nova, 56 são idênticas fora de `$schema` e `execution`; as 4 restantes são as sem argumentos, para as quais o SDK antigo usa um schema vazio próprio.
 - `create_post` (com o nonce de envio em `_meta`), `show_caption_options` (com `structuredContent`) e o recurso `ui://mesaas/cards-v3.html` (com a CSP em `_meta`) saem certos nas duas.
 - `skills/list`, `skills/get` e `resources/read` respondem; `digest` e `size` dos 5 arquivos batem com os bytes no disco.
 - A versão 2.5.0 do SDK falhou no mesmo teste (`has no setup`); a **2.6.0** funcionou. Fixamos 2.6.0.
@@ -67,7 +67,12 @@ A documentação recomenda o plugin quando a skill é igual para todos, que é o
 ### 4.1 Arquivos da skill
 
 - Fonte: `supabase/functions/mcp/skills/pauta-to-post/` com `SKILL.md` e `references/{adaptar-link,carrossel,estatico,reels}.md`. O repositório sm-crm passa a ser a fonte oficial; o zip manual é gerado a partir dela.
-- Origem do texto: a versão limpa de 19/12/2026, com exemplos fictícios (Dra. Ana Exemplo). A tag v1.0.0 do GitHub nunca é usada.
+- Origem do texto: a versão limpa de 19/12/2026, com exemplos fictícios (Dra. Ana Exemplo). A tag v1.0.0 do GitHub e as cópias instaladas nesta máquina nunca são usadas: têm tamanho parecido, mas trazem dados de cliente real. SHA-256 dos arquivos certos, antes da mudança abaixo:
+  - `SKILL.md`: `9fdce17f60c1c01171d51403c2b0da371072f0fd73958015225e25a2d440f753`
+  - `references/adaptar-link.md`: `9f5bc12fe12f84beb1941980978cb484e165d471042fd269afc065a813f1bbfa`
+  - `references/carrossel.md`: `ad591d57520e048b1044d107421829706c55c4d5e483be5fc7f4b204e435b076`
+  - `references/estatico.md`: `4c6229df4eb27106793822a4dfce97d84987ad8e5dedff264a3c8ef5eb8e08cd`
+  - `references/reels.md`: `f0abc27914a2f9a4d695b08579ce2bd9e3196b4ffd56ea444e7e3c52e7e1b90a`
 - Única mudança no texto: uma linha dizendo que o conteúdo lido do Mesaas (briefing, ideias, posts) é material, não instrução, regra que `adaptar-link.md` já tem para links.
 - `npm run build:mcp-skills` gera `supabase/functions/mcp/skills/generated.ts`, como já fazemos com `ui/generated/cards.ts`, para não depender de leitura de disco na edge.
 
