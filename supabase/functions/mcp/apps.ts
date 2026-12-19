@@ -12,16 +12,20 @@ export const CARDS_URI = "ui://mesaas/cards-v3.html";
 export const LEGACY_CARDS_URIS = ["ui://mesaas/cards-v2.html", "ui://mesaas/cards-v1.html"];
 export const CARDS_MIME = "text/html;profile=mcp-app";
 
-/** `MCP_APPS`: `on` = every workspace, `pilot` = only the ids in `MCP_APPS_PILOT_CONTAS`
- * (comma-separated). Anything else, including a typo or different casing, is off. */
+/** Shared meaning of the rollout switches (`MCP_APPS`, `MCP_SKILLS`): `on` = every workspace, `pilot` =
+ * only the comma-separated ids. Anything else, including a typo or different casing, is off. */
+export function rolloutEnabled(contaId: string, mode: string | undefined, pilotContas: string | undefined): boolean {
+  if (mode === "on") return true;
+  if (mode !== "pilot" || !contaId) return false;
+  const pilot = (pilotContas ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return pilot.includes(contaId);
+}
+
 export function appsEnabledFor(
   contaId: string,
   env: { MCP_APPS?: string; MCP_APPS_PILOT_CONTAS?: string },
 ): boolean {
-  if (env.MCP_APPS === "on") return true;
-  if (env.MCP_APPS !== "pilot" || !contaId) return false;
-  const pilot = (env.MCP_APPS_PILOT_CONTAS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return pilot.includes(contaId);
+  return rolloutEnabled(contaId, env.MCP_APPS, env.MCP_APPS_PILOT_CONTAS);
 }
 
 /** Origin `signGetUrl` signs against (_shared/r2.ts), the one host the card may load images from. */
