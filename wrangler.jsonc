@@ -1,0 +1,27 @@
+// mesaas-site: the frontend (CRM, Hub, Admin, landing, blog) on Cloudflare Workers.
+// Plan: docs/superpowers/plans/2026-12-04-cloudflare-frontend-migration.md
+// Routing lives in vercel.json, compiled by workers/site/src/routing.ts. Build: scripts/deploy/cf-build.ts.
+{
+  "name": "mesaas-site",
+  "main": "workers/site/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // No public workers.dev or version URLs: every non-canonical host would be a public copy.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // "none" on both: Vercel parity (/precos.html is not redirected), and any other
+    // not_found_handling makes navigations skip the Worker.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Hashed assets are served without the Worker (free requests); dist/_headers covers them.
+    "run_worker_first": ["/*", "!/assets/*", "!/hub/assets/*", "!/admin/assets/*"],
+  },
+  "vars": {
+    "CANONICAL_HOST": "www.mesaas.com.br",
+    "APEX_HOST": "mesaas.com.br",
+  },
+  // Parallel-run host. Task 9 adds the www and apex routes at cutover.
+  "routes": [{ "pattern": "cf.mesaas.com.br", "custom_domain": true }],
+}

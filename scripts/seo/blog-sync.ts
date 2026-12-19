@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dbPostSchema, readingMinutes } from '../../apps/crm/src/content/blog.schema';
+import { resolveDeployEnv } from '../deploy/deploy-env';
 
 export const BLOG_DB_DIR = 'apps/crm/src/content/blog-db';
 
@@ -18,7 +19,7 @@ const COLUMNS =
 export interface SyncOptions {
   url?: string;
   anonKey?: string;
-  env: { VERCEL_ENV?: string };
+  env: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   outDir?: string;
   fileSlugs: string[];
@@ -42,7 +43,7 @@ function clearDir(dir: string): void {
 export async function syncBlogPosts(
   opts: SyncOptions,
 ): Promise<{ written: number; skipped: boolean }> {
-  const prod = opts.env.VERCEL_ENV === 'production';
+  const prod = resolveDeployEnv(opts.env) === 'production';
   const outDir = opts.outDir ?? BLOG_DB_DIR;
   const doFetch = opts.fetchImpl ?? fetch;
   const { url, anonKey } = opts;

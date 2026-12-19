@@ -56,6 +56,19 @@ describe('syncBlogPosts', () => {
     });
   });
 
+  test('a Cloudflare production build (main) also fails closed', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('boom');
+    }) as unknown as typeof fetch;
+    const cfProd = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' };
+    await expect(syncBlogPosts({ ...base, env: cfProd, fetchImpl, outDir: tmp() })).rejects.toThrow(
+      /boom/,
+    );
+    await expect(
+      syncBlogPosts({ fileSlugs: [], env: cfProd, fetchImpl: ok([]), outDir: tmp() }),
+    ).rejects.toThrow(/missing or placeholder/);
+  });
+
   test('production non-2xx throws', async () => {
     const fetchImpl = vi.fn(
       async () => new Response('no', { status: 500 }),
