@@ -1,9 +1,7 @@
 // Mesaas MCP server — remote, workspace-scoped, read-only (PR 1).
 // Auth: workspace API key (mesaas_sk_…) resolved per request; service-role DB; tools scope to ctx.
-// Transport: SDK web-standard streamable HTTP, server+transport built per request (stateless).
+// Transport: stateless streamable HTTP, server built per request, in two protocol eras (serve.ts).
 // Deploy with --no-verify-jwt (this function does its own auth).
-import { McpServer } from "npm:@modelcontextprotocol/sdk@1.25.3/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextprotocol/sdk@1.25.3/server/webStandardStreamableHttp.js";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildCorsHeaders } from "../_shared/cors.ts";
 import { publicOrigin, resolveCtx } from "../_shared/mcp-oauth.ts";
@@ -11,8 +9,9 @@ import { effectivePlanLimit } from "../_shared/entitlements-rpc.ts";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { headObject, signPutUrl } from "../_shared/r2.ts";
 import { appsEnabledFor, r2OriginFrom } from "./apps.ts";
-import { registerTools } from "./tools.ts";
-import { clientScopeGetter } from "./queries.ts";
+import { clientScopeGetter, type Deps } from "./queries.ts";
+import { serveMcp } from "./serve.ts";
+import { skillsEnabledFor } from "./skills.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -35,7 +34,7 @@ Deno.serve(async (req) => {
   // here so we don't widen CORS for every edge function. (Anthropic's web connector usually calls
   // server-side, where CORS is moot — this is defensive for any browser-side client/discovery.)
   cors["Access-Control-Allow-Headers"] =
-    "authorization, x-client-info, apikey, content-type, mcp-protocol-version, mcp-session-id, last-event-id";
+    "authorization, x-client-info, apikey, content-type, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id, last-event-id";
   cors["Access-Control-Expose-Headers"] = "WWW-Authenticate, mcp-session-id";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -114,23 +113,8 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Per-request server: tools are bound to THIS key's workspace + scopes (stateless).
-  // serverInfo metadata (MCP spec): title + icons let clients show a branded connector.
-  const server = new McpServer({
-    name: "mesaas",
-    version: "0.1.0",
-    title: "Mesaas",
-    websiteUrl: "https://www.mesaas.com.br",
-    icons: [
-      { src: "https://www.mesaas.com.br/icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
-      {
-        src: "https://www.mesaas.com.br/mesaas-icon-192.png",
-        mimeType: "image/png",
-        sizes: ["192x192"],
-      },
-    ],
-  });
-  registerTools(server, {
+  // Tools are bound to THIS key's workspace + scopes (stateless).
+  const deps: Deps = {
     db,
     ctx,
     randomUUID: () => crypto.randomUUID(),
@@ -149,14 +133,15 @@ Deno.serve(async (req) => {
     fetchUrl: (url, init) => fetch(url, init),
     // Acesso por cliente: loaded at most once per request, only by tools that touch clients.
     clientScope: clientScopeGetter(db, ctx),
+  };
+  const skills = skillsEnabledFor(ctx.conta_id, {
+    MCP_SKILLS: Deno.env.get("MCP_SKILLS"),
+    MCP_SKILLS_PILOT_CONTAS: Deno.env.get("MCP_SKILLS_PILOT_CONTAS"),
   });
-
-  const transport = new WebStandardStreamableHTTPServerTransport();
-  await server.connect(transport);
 
   let res: Response;
   try {
-    res = await transport.handleRequest(req);
+    res = await serveMcp(req, deps, { skills });
   } catch (e) {
     console.error("[mcp] transport error:", e);
     return jsonResponse({ error: "Internal error." }, 500, cors);
