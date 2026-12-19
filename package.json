@@ -42,6 +42,7 @@
     "build:admin": "tsc -p apps/admin/tsconfig.json && vite build --config apps/admin/vite.config.ts",
     "build:admin:staging": "tsc -p apps/admin/tsconfig.json && vite build --config apps/admin/vite.config.ts --mode staging",
     "build:mcp-widgets": "tsx --tsconfig tsconfig.scripts.json scripts/build-mcp-widgets.ts",
+    "build:mcp-skills": "tsx --tsconfig tsconfig.scripts.json scripts/build-mcp-skills.ts",
     "prerender": "tsx --tsconfig tsconfig.scripts.json scripts/seo/prerender.tsx",
     "og:image": "tsx --tsconfig tsconfig.scripts.json scripts/seo/generate-og-image.ts",
     "blog:sync": "tsx --tsconfig tsconfig.scripts.json scripts/seo/blog-sync.ts",
