@@ -70,6 +70,8 @@ npx supabase secrets set MCP_SKILLS=pilot MCP_SKILLS_PILOT_CONTAS=<conta_id> --p
       mesma e o cliente pode guardar a revisão por servidor. Se falhar, pare: não há piloto por workspace.
 - [ ] **Desligamento:** de `pilot` para `off` com o conector em uso. Se as ferramentas não voltarem sem
       reconectar, pare: a chave precisa de um valor que mantenha o protocolo e tire só a skill (spec §4.3).
+      Já visto em teste local (19/12/2026): o cliente oficial `@modelcontextprotocol/client` 2.6.0 **não**
+      volta sozinho na sessão aberta, só ao reconectar. Falta saber o que Claude Code e o conector fazem.
 
 ## 4. Todos
 
