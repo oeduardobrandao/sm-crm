@@ -18,6 +18,7 @@ import {
   resolveCheckoutTrial,
   usdPriceConfigured,
 } from "../_shared/billing-logic.ts";
+import { createWithOptionalPromotion, resolveCampaignPromotionId } from "../_shared/campaign-discount.ts";
 import { STRIPE_TIMEOUT_MS } from "../_shared/stripe-amount.ts";
 import { crossProviderCheckoutBlocked } from "../_shared/pagarme-logic.ts";
 
@@ -287,36 +288,65 @@ Deno.serve(async (req: Request) => {
     const returnPaths = resolveReturnPaths(source);
 
     const appBaseUrl = resolveAllowedOrigin(req);
+    // Signup came from a campaign with its own discount: pre-apply it. Never blocks the checkout.
+    const campaignPromotionId = await resolveCampaignPromotionId(
+      !!subRow?.ever_subscribed_at || !!subRow?.stripe_subscription_id || !!subRow?.pagarme_subscription_id,
+      {
+        readAcquisition: () =>
+          svc
+            .from("workspace_acquisition")
+            .select("first_touch, last_touch")
+            .eq("workspace_id", workspaceId)
+            .abortSignal(AbortSignal.timeout(5_000))
+            .maybeSingle(),
+        findPromotionCodeId: async (code) => {
+          const found = await stripe.promotionCodes.list(
+            { code, active: true, limit: 1 },
+            { timeout: STRIPE_TIMEOUT_MS },
+          );
+          return found.data[0]?.id ?? null;
+        },
+      },
+    );
+
+    const idempotencyKey = buildCheckoutIdempotencyKey(
+      workspaceId,
+      planId,
+      interval,
+      source,
+      nowMs,
+      checkoutTrialTag(trial),
+      currency,
+    );
+
     // Currency and locale are always pinned (buildCheckoutSessionParams): without `currency`
     // Checkout picks it from the buyer's location once the price carries a USD option.
-    const session = await stripe.checkout.sessions.create(
-      buildCheckoutSessionParams({
-        customerId,
-        workspaceId,
-        userId: user.id,
-        planId,
-        priceId,
-        trial,
-        currency,
-        successUrl: `${appBaseUrl}${returnPaths.success}`,
-        cancelUrl: `${appBaseUrl}${returnPaths.cancel}`,
-      }),
-      {
-        // Two tabs racing inside the hour resolve to one session, not two. The
-        // source is part of the key because it changes success_url/cancel_url:
-        // reusing a key with different parameters is an idempotency_error at
-        // Stripe, which would hard-block a user retrying the same plan from a
-        // different surface within the hour. The currency is in it for the same reason.
-        idempotencyKey: buildCheckoutIdempotencyKey(
-          workspaceId,
-          planId,
-          interval,
-          source,
-          nowMs,
-          checkoutTrialTag(trial),
-          currency,
+    const session = await createWithOptionalPromotion(
+      campaignPromotionId,
+      (promotionCodeId) =>
+        stripe.checkout.sessions.create(
+          buildCheckoutSessionParams({
+            customerId,
+            workspaceId,
+            userId: user.id,
+            planId,
+            priceId,
+            trial,
+            currency,
+            successUrl: `${appBaseUrl}${returnPaths.success}`,
+            cancelUrl: `${appBaseUrl}${returnPaths.cancel}`,
+            promotionCodeId,
+          }),
+          {
+            // Two tabs racing inside the hour resolve to one session, not two. The
+            // source is part of the key because it changes success_url/cancel_url:
+            // reusing a key with different parameters is an idempotency_error at
+            // Stripe, which would hard-block a user retrying the same plan from a
+            // different surface within the hour. The currency and the pre-applied
+            // promotion are in it for the same reason.
+            idempotencyKey: promotionCodeId ? `${idempotencyKey}_${promotionCodeId}` : idempotencyKey,
+          },
         ),
-      },
     );
 
     if (!session.url) throw new Error("Stripe returned no checkout URL");
