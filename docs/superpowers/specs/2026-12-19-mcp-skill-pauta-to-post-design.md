@@ -12,13 +12,13 @@ Quem conecta o Mesaas ao Claude recebe a skill `pauta-to-post` junto com as ferr
 
 ## 2. Quem recebe a skill
 
-| Onde | Recebe? |
-| --- | --- |
-| Chat do Claude, planos Pro, Max e Ultra | Sim, na experiência unificada e com modelo compatível |
-| Chat do Claude, Team e Enterprise | Só depois que o dono da organização liga "Skills over MCP". Em 21/01/2027 passa a vir ligado por padrão (exceto organizações com ajustes de conformidade) |
-| Claude Code | v2.1.332 ou mais nova para servidor adicionado à mão, v2.1.347 para conector do claude.ai |
-| Chat no plano gratuito, maioria dos chats com modelo "Auto", `claude -p` | Não. No chat, segue o envio manual do zip |
-| ChatGPT e outros clientes | Não. As ferramentas continuam iguais |
+| Onde                                                                     | Recebe?                                                                                                                                                   |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat do Claude, planos Pro, Max e Ultra                                  | Sim, na experiência unificada e com modelo compatível                                                                                                     |
+| Chat do Claude, Team e Enterprise                                        | Só depois que o dono da organização liga "Skills over MCP". Em 21/01/2027 passa a vir ligado por padrão (exceto organizações com ajustes de conformidade) |
+| Claude Code                                                              | v2.1.332 ou mais nova para servidor adicionado à mão, v2.1.347 para conector do claude.ai                                                                 |
+| Chat no plano gratuito, maioria dos chats com modelo "Auto", `claude -p` | Não. No chat, segue o envio manual do zip                                                                                                                 |
+| ChatGPT e outros clientes                                                | Não. As ferramentas continuam iguais                                                                                                                      |
 
 Depois de ligada, a skill pode levar até um dia para aparecer num conector já conectado, e mudanças na lista podem levar horas. Na primeira carga o Claude pode pedir permissão.
 
@@ -28,13 +28,13 @@ Fontes: claude.com/docs/connectors/building/skills, code.claude.com/docs/en/mcp,
 
 Um ponto vale para todas: um cliente que negocia 2026-07-28 passa a mandar **tudo** nesse formato, inclusive `tools/list` e `tools/call`. Hoje o servidor responde 400 a esses pedidos antes de qualquer handler. Então "só os métodos que faltam" na prática significa reescrever o protocolo inteiro.
 
-| | A. Migrar tudo para o SDK v2 | B. Escrever os métodos à mão | **C. Dois caminhos (recomendada)** |
-| --- | --- | --- | --- |
-| Como | `createMcpHandler` atende as duas eras; schemas das ferramentas vão para zod 4 | Envelope `_meta`, validação de cabeçalhos, `server/discover`, skills, tools e resources feitos por nós | Cliente antigo segue no SDK 1.25.3 como hoje; pedido 2026-07-28 vai ao SDK v2 |
-| Cliente antigo e ChatGPT | O `tools/list` muda para todos (some `additionalProperties`, entram `minimum`/`maximum`, outro `$schema`) | Sem mudança | Sem mudança |
-| Chave desligada = como hoje? | Não: desfazer exige redeploy | Sim | Sim |
-| Risco | Médio, atinge todos de uma vez | Alto: protocolo novo mantido por nós | Baixo, só atinge quem a chave liga |
-| Custo | Um SDK só no fim | Muito código próprio | Dois SDKs no bundle até uma limpeza futura |
+|                              | A. Migrar tudo para o SDK v2                                                                              | B. Escrever os métodos à mão                                                                           | **C. Dois caminhos (recomendada)**                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Como                         | `createMcpHandler` atende as duas eras; schemas das ferramentas vão para zod 4                            | Envelope `_meta`, validação de cabeçalhos, `server/discover`, skills, tools e resources feitos por nós | Cliente antigo segue no SDK 1.25.3 como hoje; pedido 2026-07-28 vai ao SDK v2 |
+| Cliente antigo e ChatGPT     | O `tools/list` muda para todos (some `additionalProperties`, entram `minimum`/`maximum`, outro `$schema`) | Sem mudança                                                                                            | Sem mudança                                                                   |
+| Chave desligada = como hoje? | Não: desfazer exige redeploy                                                                              | Sim                                                                                                    | Sim                                                                           |
+| Risco                        | Médio, atinge todos de uma vez                                                                            | Alto: protocolo novo mantido por nós                                                                   | Baixo, só atinge quem a chave liga                                            |
+| Custo                        | Um SDK só no fim                                                                                          | Muito código próprio                                                                                   | Dois SDKs no bundle até uma limpeza futura                                    |
 
 **C** usa `isLegacyRequest()`, função do próprio SDK v2 para esse roteamento. Migrar o caminho antigo depois vira um PR pequeno e separado.
 
@@ -52,12 +52,12 @@ Protótipo descartável, fora do repositório, com as ferramentas reais, banco f
 
 ### Plugin no diretório do Claude
 
-| | Skill no conector | Plugin (conector + skill) |
-| --- | --- | --- |
-| Quem já conectou | Recebe sem fazer nada | Precisa achar e instalar o plugin |
-| Revisão da Anthropic | Não, enquanto o conector for personalizado | Sim, submissão e a cada versão |
-| Atualização | Deploy da function | Nova versão do plugin |
-| Descoberta | Nenhuma nova | Aparece no diretório |
+|                      | Skill no conector                          | Plugin (conector + skill)         |
+| -------------------- | ------------------------------------------ | --------------------------------- |
+| Quem já conectou     | Recebe sem fazer nada                      | Precisa achar e instalar o plugin |
+| Revisão da Anthropic | Não, enquanto o conector for personalizado | Sim, submissão e a cada versão    |
+| Atualização          | Deploy da function                         | Nova versão do plugin             |
+| Descoberta           | Nenhuma nova                               | Aparece no diretório              |
 
 A documentação recomenda o plugin quando a skill é igual para todos, que é o nosso caso, e pede para não pôr a mesma skill nos dois, porque ela aparece duas vezes. Escolhemos o conector porque o objetivo é zero instalação para quem já conecta. O plugin continua possível quando formos ao diretório; nesse dia a skill sai de um dos dois. Se o conector entrar no diretório, a skill passa por varredura de segurança a cada mudança; os 5 arquivos `.md` (cerca de 27 KB) já cabem nos limites.
 
@@ -113,7 +113,7 @@ Decisão: mesmo nome nos dois lugares, e o artigo da Central de Ajuda pede para 
 Sem migration e sem frontend. Só a function `mcp` muda.
 
 1. Staging: deploy com `MCP_SKILLS=on`, teste no Claude Code com uma chave `mesaas_sk_` (staging não tem OAuth).
-2. Produção: `MCP_SKILLS=off`, deploy de `mcp` (`--no-verify-jwt --use-api`), conferir que nada mudou.
+2. Produção: `MCP_SKILLS=off`, deploy de `mcp` (`--no-verify-jwt --use-api`), conferir que nada mudou, e então o merge.
 3. Produção: `pilot` no workspace do dono, teste com conector personalizado, cards, ChatGPT e o desligamento.
 4. `on`, depois publicar o artigo da Central de Ajuda.
 
