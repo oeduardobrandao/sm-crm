@@ -8,7 +8,7 @@ Quem conecta o Mesaas ao Claude recebe a skill `pauta-to-post` junto com as ferr
 
 **Não pode quebrar:** OAuth e chaves `mesaas_sk_`, cards (`MCP_APPS`), ChatGPT, `audit_log`, escopos e os clientes que usam as revisões antigas.
 
-**Fora do escopo:** outras skills, skill que muda por workspace, `mcp-admin`, envio ao diretório, mudança de escopos, migração completa para o SDK v2, publicar o zip manual ou mexer no repositório público da skill. O artigo `skill-pauta-to-post` (hoje rascunho) é atualizado no fim; se o zip que ele linka ainda for a v1.0.0, o link sai.
+**Fora do escopo:** outras skills, skill que muda por workspace, `mcp-admin`, envio ao diretório, mudança de escopos, migração completa para o SDK v2, publicar nova versão do zip manual. O artigo `skill-pauta-to-post`, já publicado com a instalação manual (zip da v1.1.0), é atualizado no fim.
 
 ## 2. Quem recebe a skill
 
@@ -67,7 +67,7 @@ A documentação recomenda o plugin quando a skill é igual para todos, que é o
 ### 4.1 Arquivos da skill
 
 - Fonte: `supabase/functions/mcp/skills/pauta-to-post/` com `SKILL.md` e `references/{adaptar-link,carrossel,estatico,reels}.md`. O repositório sm-crm passa a ser a fonte oficial; o zip manual é gerado a partir dela.
-- Origem do texto: a versão limpa de 19/12/2026, com exemplos fictícios (Dra. Ana Exemplo). A tag v1.0.0 do GitHub e as cópias instaladas nesta máquina nunca são usadas: têm tamanho parecido, mas trazem dados de cliente real. SHA-256 dos arquivos certos, antes da mudança abaixo:
+- Origem do texto: a versão limpa, com exemplos fictícios (Dra. Ana Exemplo), publicada em `github.com/oeduardobrandao/pauta-to-post`, release v1.1.0 (commit `2a701f8`), pasta `pauta-to-post/`. A antiga v1.0.0 (commit `d7f8046`) e as cópias instaladas nesta máquina nunca são usadas: têm tamanho parecido, mas trazem dados de cliente real. SHA-256 dos arquivos certos, antes da mudança abaixo:
   - `SKILL.md`: `9fdce17f60c1c01171d51403c2b0da371072f0fd73958015225e25a2d440f753`
   - `references/adaptar-link.md`: `9f5bc12fe12f84beb1941980978cb484e165d471042fd269afc065a813f1bbfa`
   - `references/carrossel.md`: `ad591d57520e048b1044d107421829706c55c4d5e483be5fc7f4b204e435b076`
@@ -123,12 +123,12 @@ Sem migration e sem frontend. Só a function `mcp` muda.
 1. Staging: deploy com `MCP_SKILLS=on`, teste no Claude Code com uma chave `mesaas_sk_` (staging não tem OAuth).
 2. Produção: `MCP_SKILLS=off`, deploy de `mcp` (`--no-verify-jwt --use-api`), conferir que nada mudou, e então o merge.
 3. Produção: `pilot` no workspace do dono, teste com conector personalizado, cards, ChatGPT e o desligamento.
-4. `on`, depois publicar o artigo da Central de Ajuda.
+4. `on`, depois atualizar o artigo da Central de Ajuda.
 
-Cada passo de produção, o merge e a publicação do artigo pedem o sim do usuário. Rollback: `MCP_SKILLS=off`; se não bastar, redeploy da versão anterior de `mcp`.
+Cada passo de produção, o merge e a edição do artigo pedem o sim do usuário. Rollback: `MCP_SKILLS=off`; se não bastar, redeploy da versão anterior de `mcp`.
 
 ## 6. Decisões para o usuário
 
 1. Opção C, com a chave ligando protocolo e skill juntos.
-2. A versão limpa de 19/12/2026 como texto oficial, morando no sm-crm.
+2. A versão limpa (v1.1.0) como texto oficial, morando no sm-crm.
 3. Mesmo nome da skill manual, com orientação para remover a antiga.
