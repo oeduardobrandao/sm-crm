@@ -46,6 +46,7 @@ Protótipo descartável, fora do repositório, com as ferramentas reais, banco f
 - `create_post` (com o nonce de envio em `_meta`), `show_caption_options` (com `structuredContent`) e o recurso `ui://mesaas/cards-v3.html` (com a CSP em `_meta`) saem certos nas duas.
 - `skills/list`, `skills/get` e `resources/read` respondem; `digest` e `size` dos 5 arquivos batem com os bytes no disco.
 - A versão 2.5.0 do SDK falhou no mesmo teste (`has no setup`); a **2.6.0** funcionou. Fixamos 2.6.0.
+- O protótipo da opção C também passa no `deno check`.
 - Com zod 4 (opção A), `mcp/index.ts` passa no `deno check`.
 
 **Não verificado:** nada disso rodou na edge do Supabase, no Claude Code nem num conector real. É o que as etapas de staging e piloto conferem.
@@ -87,6 +88,8 @@ O CORS ganha `mcp-method` e `mcp-name`.
 `MCP_SKILLS`, lida a cada pedido, sem deploy: `off` (padrão, e também qualquer valor desconhecido), `pilot` (só `MCP_SKILLS_PILOT_CONTAS`) ou `on`. Mesma semântica de `MCP_APPS`, e independente dela.
 
 Ela liga a revisão nova **e** a skill juntas. Ao desligar, quem já tinha negociado 2026-07-28 recebe o 400 de hoje, e a especificação manda o cliente voltar ao `initialize`. Como isso depende do cliente, o piloto testa o desligamento com Claude Code e conector reais. **Se as ferramentas não voltarem sozinhas, não vamos a `on`**: primeiro a chave ganha um valor que mantém o protocolo e tira só a skill.
+
+Outro risco do piloto: a mesma URL atende workspaces nas duas eras, e um cliente pode guardar a era por servidor. O piloto confere isso com um segundo workspace, fora da lista.
 
 ### 4.4 Escopos, auditoria e cache
 

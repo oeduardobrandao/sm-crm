@@ -6,7 +6,7 @@
 
 **Architecture:** pedidos antigos continuam no SDK 1.25.3 sem mudança. Pedidos 2026-07-28 vão ao SDK v2 (`createMcpHandler`, `legacy: "reject"`) com as mesmas `registerTools`, por um adaptador de schema zod 3. A skill é um módulo gerado a partir de arquivos `.md`.
 
-**Tech Stack:** Deno, `npm:@modelcontextprotocol/sdk@1.25.3`, `npm:@modelcontextprotocol/server@2.6.0`, `npm:zod@3`, `npm:zod-to-json-schema@3`.
+**Tech Stack:** Deno, `npm:@modelcontextprotocol/sdk@1.25.3`, `npm:@modelcontextprotocol/server@2.6.0`, `npm:zod@3`, `npm:zod-to-json-schema@3.25.2` (a versão que o SDK 1.25.3 resolve hoje no `deno.lock`).
 
 **Spec:** `docs/superpowers/specs/2026-12-19-mcp-skill-pauta-to-post-design.md`
 
@@ -17,12 +17,12 @@
 - `MCP_SKILLS`: `off` (padrão e valor desconhecido) | `pilot` | `on`; piloto em `MCP_SKILLS_PILOT_CONTAS`. Lida a cada pedido.
 - Nenhum dado de cliente real no repositório, nem em teste, commit ou PR.
 - Nunca gravar em log ou `audit_log` texto de skill, token ou argumentos.
-- Rodar testes Deno pelo npm script ou com `--no-check --node-modules-dir=auto --allow-env --allow-read --allow-net --allow-sys`; se o lockfile ou o `node_modules` mudarem sem querer, `git checkout deno.lock supabase/functions/deno.lock && npm ci`.
+- Rodar testes Deno pelo npm script ou com `--no-check --node-modules-dir=auto --allow-env --allow-read --allow-net --allow-sys`; a Task 3 commita no `deno.lock` só as entradas dos pacotes novos; qualquer outra mudança de lockfile ou `node_modules` se desfaz com `git checkout` do arquivo e `npm ci`.
 
 ## Review Focus
 
 1. Conector já em 2026-07-28 quando a chave volta a `off`: recebe 400 sem código de erro moderno, e não 500 (Task 3; com cliente real na Task 5).
-2. Pedido 2026-07-28 de workspace fora do piloto: mesma resposta de hoje (Task 3).
+2. Pedido 2026-07-28 de workspace fora do piloto: mesma resposta de hoje (Task 3; com cliente real, uma segunda conta fora do piloto, na Task 5).
 3. Arquivo inexistente em `skill://pauta-to-post/`: erro JSON-RPC, sem 500 (Task 3).
 4. `audit_log` fora do ar: a skill carrega assim mesmo (Task 3).
 5. Arquivo da skill salvo com CRLF ou BOM: o teste de fonte falha antes do deploy (Task 1).
@@ -50,6 +50,7 @@ Deno.test("mcp-skill: generated.ts is in sync with the source files", ...);     
 Deno.test("mcp-skill: files are .md, LF, no BOM, safe paths", ...);               // /^pauta-to-post\/(SKILL|references\/[a-z-]+)\.md$/, sem "\r" nem "\uFEFF"
 Deno.test("mcp-skill: digest and size are pinned", ...);                          // PINNED: Record<path, {digest, size}>
 Deno.test("mcp-skill: every tool named in SKILL.md exists", ...);                 // /`((?:list|get|create|update)_[a-z_]+)/g dentro de Object.keys(TOOL_META)
+Deno.test("mcp-skill: frontmatter name is pauta-to-post, description has 1 to 1024 chars", ...); // hoje 965
 Deno.test("mcp-skill: no real-person data", () => {
   for (const [path, text] of Object.entries(SKILL_FILES)) {
     for (const m of text.matchAll(/\b(?:CRM|CRO|CRP|CRN|CREFITO|CREMEC|CREMESP|RQE)(?:[-/ ][A-Z]{2})?\s+(\d[\d.]*)/g)) assertEquals(m[1], "00000", path);
@@ -117,7 +118,7 @@ Deno.test("mcp-skill: no real-person data", () => {
 
 - [ ] **Step 2:** rodar e ver falhar.
 - [ ] **Step 3:** implementar `serve.ts`. Com `opts.skills` falso, ir direto ao caminho v1, sem chamar `isLegacyRequest`. No moderno: `createMcpHandler(factory, { legacy: "reject", onerror })`. O adaptador troca `inputSchema` por um Standard Schema: `validate` vem de `z.object(shape)["~standard"]`, e `jsonSchema.input`/`output` de `zodToJsonSchema(schema, { strictUnions: true, pipeStrategy: "input" })`. A auditoria é uma segunda `ServerExtension` com `ctx.use("skills/get", ...)`, que chama `insertAuditLog` depois de `next` ter sucesso (`action: "mcp.skill_get"`, `resource_type: "mcp"`, `resource_id: "pauta-to-post"`, `metadata: { key_id, skill }`).
-- [ ] **Step 4:** ligar em `index.ts` no lugar do bloco servidor + transporte; incluir `mcp-method, mcp-name` em `Access-Control-Allow-Headers`. Autenticação, limite de uso, 405 e o `catch` genérico ficam como estão.
+- [ ] **Step 4:** ligar em `index.ts` no lugar do bloco servidor + transporte; incluir `mcp-method, mcp-name` em `Access-Control-Allow-Headers`. Com a chave ligada, logar `[mcp] era: modern|legacy` (só isso), para o piloto mostrar por onde cada cliente passou. Autenticação, limite de uso, 405 e o `catch` genérico ficam como estão.
 - [ ] **Step 5:** em paralelo, `npm run check:functions` e `npm run test:functions`. Esperado: verdes. Commit `feat(mcp): revisão 2026-07-28 e skill no conector`.
 
 ### Task 4: Documentação e PR
@@ -135,9 +136,9 @@ Deno.test("mcp-skill: no real-person data", () => {
 
 Cada item de produção espera o sim do usuário.
 
-- [ ] **Staging.** `MCP_SKILLS=on` e deploy (`--project-ref wlyzhyfondykzpsiqsce --no-verify-jwt --use-api`). No Claude Code v2.1.332 ou mais novo (o CLI local está na 2.1.314: `claude update` antes), o usuário adiciona o servidor de staging com uma chave `mesaas_sk_` dele, sem colá-la no chat. Conferir em `/mcp`: **Protocol** 2026-07-28 e **View skills**. Carregar `/<servidor>:pauta-to-post`, pedir um carrossel para um cliente de teste e ver o rascunho salvo. Desligar a chave sem reconectar e conferir se as ferramentas voltam sozinhas.
+- [ ] **Staging.** `MCP_SKILLS=on` e deploy (`--project-ref wlyzhyfondykzpsiqsce --no-verify-jwt --use-api`). Pela aba Code do app (já traz a v2.1.353; o CLI do terminal está na 2.1.314 e não serve). Antes, desligar as cópias antigas da skill nesta máquina (`pauta-to-post` em `~/.claude/skills` e no plugin), para o teste não usar a errada. O usuário adiciona o servidor de staging com uma chave `mesaas_sk_` dele, sem colá-la no chat. Conferir em `/mcp`: **Protocol** 2026-07-28 e **View skills**. Carregar `/<servidor>:pauta-to-post`, pedir um carrossel para um cliente de teste e ver o rascunho salvo. Desligar a chave sem reconectar e conferir se as ferramentas voltam sozinhas.
 - [ ] **Produção, desligada.** `MCP_SKILLS=off`, deploy (`--project-ref skjzpekeqefvlojenfsw`). Conferir `list_clients` no Claude e no ChatGPT. Em seguida, merge do PR, para um deploy de `mcp` feito a partir de `main` não desfazer esta versão.
-- [ ] **Produção, piloto.** `MCP_SKILLS=pilot` e `MCP_SKILLS_PILOT_CONTAS=<conta>`. Conector personalizado no Claude: a skill aparece (pode levar um dia), carrega e salva rascunho. Conferir `mcp.skill_get` no `audit_log`. Repetir os cards no Claude (agora em 2026-07-28), incluindo salvar e enviar, num post descartável, e a Check A do `docs/mcp-apps-rollout.md` (o modelo não vê o nonce). Conferir ChatGPT.
+- [ ] **Produção, piloto.** `MCP_SKILLS=pilot` e `MCP_SKILLS_PILOT_CONTAS=<conta>`. Conector personalizado no Claude: a skill aparece (pode levar um dia), carrega e salva rascunho. Conferir `mcp.skill_get` no `audit_log`. Repetir os cards no Claude (agora em 2026-07-28), incluindo salvar e enviar, num post descartável, e a Check A do `docs/mcp-apps-rollout.md` (o modelo não vê o nonce). Conferir ChatGPT. No mesmo app do Claude, conectar também um workspace **fora** do piloto e conferir que as ferramentas dele funcionam: a URL é a mesma, e um cliente pode guardar a era por servidor. Se falhar, não há piloto por workspace: parar e decidir com o usuário.
 - [ ] **Teste de desligamento.** `pilot` para `off` com o conector em uso. Se as ferramentas não voltarem sem reconectar, **parar**: acrescentar o valor que mantém o protocolo sem a skill (spec §4.3) antes de `on`.
 - [ ] **Liberação.** `MCP_SKILLS=on`. Rollback: `MCP_SKILLS=off`, ou redeploy da versão anterior de `mcp`.
 
