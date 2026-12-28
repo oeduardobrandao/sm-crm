@@ -9,8 +9,9 @@
 //
 // Durable-ack (padrão tiktok-webhook):
 //   1. valida assinatura sincronamente (falha -> 401, nada persiste);
-//   2. normaliza a entrega em 1 linha POR COMENTÁRIO ou resposta a story e insere TUDO em um
-//      lote, awaited, ANTES do 200 (falha -> 500, a Meta reentrega);
+//   2. normaliza a entrega em 1 linha POR COMENTÁRIO ou resposta a story, descarta em memória
+//      a resposta a story de conta que não aderiu (sem automação de story ativa) e insere o
+//      resto em um lote, awaited, ANTES do 200 (falha -> 500, a Meta reentrega);
 //   3. responde 200 vazio;
 //   4. só então processa via waitUntil (Task 9 injeta o processador real).
 import { timingSafeEqual } from "../_shared/crypto.ts";
@@ -36,6 +37,9 @@ export interface InstagramWebhookDeps {
   metaAppSecret: string;
   verifyToken: string;
   waitUntil: (p: Promise<void>) => void;
+  // Quais contas da entrega aderiram ao gatilho de story. Obrigatória: a Meta manda as DMs de
+  // TODA conta conectada ao app, e só a resposta a story de quem aderiu pode ser gravada.
+  selectStoryOptIns: (svc: DbClient, igUserIds: string[]) => Promise<Set<string>>;
   processDelivery?: (svc: DbClient, rows: EventRow[]) => Promise<void>;
   randomUUID?: () => string;
   now?: () => Date;
@@ -93,21 +97,45 @@ export function createInstagramWebhookHandler(deps: InstagramWebhookDeps) {
     }
 
     const events = parseWebhookDelivery(body);
-    const storyEvents = parseStoryReplyDelivery(body);
+    const storyReplies = parseStoryReplyDelivery(body);
     // Diagnóstico do piloto: separa "a Meta não entregou" de "não reconhecemos". Só
     // contagens, nunca id, remetente ou texto; entrega sem messaging[] segue sem log.
     const messagingItems = countMessagingItems(body);
     if (messagingItems > 0) {
       console.log(
         `[instagram-webhook] messaging: ${messagingItems} item(s) recebido(s), ` +
-          `${storyEvents.length} resposta(s) a story reconhecida(s)`,
+          `${storyReplies.length} resposta(s) a story reconhecida(s)`,
       );
     }
-    if (events.length === 0 && storyEvents.length === 0) {
+    if (events.length === 0 && storyReplies.length === 0) {
       return new Response(null, { status: 200 });
     }
 
     const svc = deps.createServiceDb();
+
+    // Adesão ANTES de qualquer escrita. Erro de leitura -> 500 (a Meta reentrega): na dúvida
+    // não grava, e não perde a resposta de quem aderiu.
+    let storyEvents = storyReplies;
+    if (storyReplies.length > 0) {
+      try {
+        const optedIn = await deps.selectStoryOptIns(svc, [...new Set(storyReplies.map((e) => e.igUserId))]);
+        storyEvents = storyReplies.filter((e) => optedIn.has(e.igUserId));
+      } catch (err) {
+        console.error(
+          "[instagram-webhook] falha ao conferir adesão a story; 500 para a Meta reentregar:",
+          err instanceof Error ? err.message : String(err),
+        );
+        return new Response(null, { status: 500 });
+      }
+      const dropped = storyReplies.length - storyEvents.length;
+      if (dropped > 0) {
+        console.log(`[instagram-webhook] ${dropped} resposta(s) a story descartada(s) sem gravar: conta sem automação de story ativa`);
+      }
+      if (events.length === 0 && storyEvents.length === 0) {
+        return new Response(null, { status: 200 });
+      }
+    }
+
     const deliveryId = randomUUID();
     const ingestedAt = now().toISOString();
     // Toda linha leva todas as chaves: o insert em lote do PostgREST usa a união

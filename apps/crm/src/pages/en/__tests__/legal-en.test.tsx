@@ -74,6 +74,13 @@ describe('PrivacyPageEn', () => {
     }
   });
 
+  it('says which Instagram messages are received, stored and discarded', () => {
+    expect(privacy).toContain('We keep these replies for up to 30 days');
+    expect(privacy).toContain('also receive direct messages of the other Instagram accounts');
+    expect(privacy).toContain('we do not store their content or who sent them');
+    expect(privacy).toContain('Last updated: December 28, 2026');
+  });
+
   it('mirrors the Portuguese retention periods', () => {
     expect(privacy).toMatch(/within 30 days/i);
     expect(privacy).toMatch(/90 days/);

@@ -93,6 +93,21 @@ describe('PoliticaPage, Instagram benchmark paragraph', () => {
   });
 });
 
+describe('PoliticaPage, Instagram messages', () => {
+  // Matches what instagram-webhook does (selectStoryOptIns + 30-day purge): change both together.
+  it('says which messages are received, stored and discarded', () => {
+    renderPage();
+    const text = (section3().textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('Guardamos essas respostas por até 30 dias');
+    expect(text).toContain(
+      'nossos servidores também recebem as mensagens diretas das outras contas do Instagram conectadas ao Mesaas',
+    );
+    expect(text).toContain(
+      'são descartadas automaticamente assim que chegam: não gravamos o conteúdo nem quem enviou',
+    );
+  });
+});
+
 describe('PoliticaPage, Google text not launched', () => {
   beforeEach(() => {
     launch.live = false;

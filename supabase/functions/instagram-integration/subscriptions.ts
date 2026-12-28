@@ -20,8 +20,9 @@ export function stampSubscriptions(fields: string[], now: Date = new Date()): Su
 /**
  * Assina os webhooks da conta que acabou de conectar. Sem as duas flags do envio de story
  * no workspace (`feature_instagram_automation` e `feature_instagram_story_automation`), ou
- * sem conseguir lê-las, pede só `comments`: `messages` entregaria ao webhook a caixa de DMs
- * inteira da conta. Com as duas pede os dois campos; se esse POST falhar, repete só com
+ * sem conseguir lê-las, pede só `comments`. Isso NÃO impede a Meta de entregar as DMs da
+ * conta: ela aplica os campos ligados no app a toda conta conectada. O carimbo de `messages`
+ * é a nossa adesão: sem ele o webhook descarta a resposta a story sem gravar. Com as duas pede os dois campos; se esse POST falhar, repete só com
  * `comments`, e se o GET confirmar `messages` sem `comments`, repete o POST de `comments`
  * e lê de novo: um problema em `messages` nunca custa a assinatura de comentários. Só
  * carimba campo pedido no POST que passou E confirmado no último GET. Lança se o POST de

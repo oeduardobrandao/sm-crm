@@ -212,7 +212,8 @@ async function stampProcessed(svc: DbClient, rowId: string, now: Date): Promise<
   if (error) throw new Error(`instagram_webhook_events (stamp): ${errMessage(error)}`);
 }
 
-// Resposta a story de conta que não usa a automação: o texto é conversa privada e
+// Resposta a story de conta que deixou de usar a automação entre a gravação e o
+// processamento (o handler nem grava a de quem não aderiu): o texto é conversa privada e
 // não há nada a processar, então a linha sai em vez de esperar a limpeza. O log (para o
 // piloto saber por que uma resposta não virou DM) leva só o id da nossa linha e o motivo:
 // nunca o texto, o remetente, o mid, o story ou a conta da Meta.
@@ -222,6 +223,44 @@ async function deleteEvent(svc: DbClient, rowId: string, reason: DeleteReason): 
   const { error } = await svc.from("instagram_webhook_events").delete().eq("id", rowId);
   if (error) throw new Error(`instagram_webhook_events (delete): ${errMessage(error)}`);
   console.log(`[instagram-webhook] resposta a story ${rowId} apagada: ${reason}`);
+}
+
+// Contas aptas a story de um id da Meta e as automações de story ativas dos clientes delas.
+// As duas listas com conteúdo = a conta aderiu ao gatilho de story: a mesma regra decide o
+// que o webhook pode gravar (`selectStoryOptIns`) e o que o processador responde.
+async function selectStoryTargets(
+  svc: DbClient,
+  igUserId: string,
+): Promise<{ candidates: EligibleAccount[]; automations: StoryAutomationRow[] }> {
+  const candidates = await selectEligibleAccounts(svc, { instagramUserId: igUserId, subscription: "messages" });
+  if (candidates.length === 0) return { candidates, automations: [] };
+  const { data, error } = await svc
+    .from("instagram_comment_automations")
+    .select(
+      "id, conta_id, client_id, ig_media_id, workflow_post_id, story_media_ids, keywords, trigger_kind, created_at",
+    )
+    .eq("ativo", true)
+    .eq("trigger_kind", "story_reply")
+    .in("client_id", [...new Set(candidates.map((c) => c.client_id))]);
+  if (error) throw new Error(`instagram_comment_automations (story): ${errMessage(error)}`);
+  const automations = ((data ?? []) as StoryAutomationRow[]).filter((a) => a.trigger_kind === "story_reply");
+  return { candidates, automations };
+}
+
+/**
+ * Dos ids de conta de uma entrega, os que aderiram ao gatilho de story. O handler chama
+ * ANTES de gravar: a Meta entrega as DMs de toda conta conectada ao app, e resposta a story
+ * de quem não aderiu não pode ir ao banco. Lança em erro de leitura (o handler responde 500
+ * e a Meta reentrega), nunca devolve "pode gravar" na dúvida.
+ */
+// deno-lint-ignore no-explicit-any
+export async function selectStoryOptIns(svc: any, igUserIds: string[]): Promise<Set<string>> {
+  const optedIn = new Set<string>();
+  for (const igUserId of new Set(igUserIds)) {
+    const { automations } = await selectStoryTargets(svc as DbClient, igUserId);
+    if (automations.length > 0) optedIn.add(igUserId);
+  }
+  return optedIn;
 }
 
 // Plano efetivo do workspace. Comentário lê só a flag de automação; story exige também a
@@ -493,24 +532,13 @@ async function processStoryRow(svc: DbClient, row: EventRow, ctx: RowCtx): Promi
   const nowDate = ctx.now();
 
   // 1. Contas aptas a receber `messages` e automações de story ativas dos clientes.
-  // Só conta de workspace com as duas flags assina `messages`, mas a assinatura fica na
-  // Meta depois de desligar a flag ou pausar a automação: sem conta apta ou sem automação
-  // de story ativa, o evento é apagado.
-  const candidates = await selectEligibleAccounts(svc, { instagramUserId: row.ig_user_id, subscription: "messages" });
+  // O handler só grava a resposta de conta que aderiu, mas a automação pode ter sido pausada
+  // (ou a conta desconectada) antes deste ponto ou do sweep: aí o evento é apagado.
+  const { candidates, automations } = await selectStoryTargets(svc, row.ig_user_id);
   if (candidates.length === 0) {
     await deleteEvent(svc, row.id, "no_account");
     return;
   }
-  const { data: automationRows, error: autoErr } = await svc
-    .from("instagram_comment_automations")
-    .select(
-      "id, conta_id, client_id, ig_media_id, workflow_post_id, story_media_ids, keywords, trigger_kind, created_at",
-    )
-    .eq("ativo", true)
-    .eq("trigger_kind", "story_reply")
-    .in("client_id", [...new Set(candidates.map((c) => c.client_id))]);
-  if (autoErr) throw new Error(`instagram_comment_automations (story): ${errMessage(autoErr)}`);
-  const automations = ((automationRows ?? []) as StoryAutomationRow[]).filter((a) => a.trigger_kind === "story_reply");
   if (automations.length === 0) {
     await deleteEvent(svc, row.id, "no_story_automation");
     return;
