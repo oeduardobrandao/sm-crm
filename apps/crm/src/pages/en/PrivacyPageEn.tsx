@@ -170,12 +170,12 @@ const sections: LegalSectionEn[] = [
           automation also stay in your workspace's send history and contact list.
         </p>
         <p>
-          Because of a technical rule set by Meta, message delivery cannot be limited to the
-          accounts that use this automation. Our servers therefore also receive direct messages of
-          the other Instagram accounts connected to Mesaas. Direct messages that are not story
-          replies, and story replies to accounts without this automation turned on, are discarded
-          automatically as soon as they arrive: we do not store their content or who sent them, and
-          we do not use them for any other purpose.
+          In our integration with Meta, message delivery applies to every Instagram account
+          connected to Mesaas, not only to those that use this automation. Our servers therefore
+          also receive direct messages of the other Instagram accounts connected to Mesaas. Direct
+          messages that are not story replies, and story replies to accounts without this automation
+          turned on, are discarded automatically as soon as they arrive: we do not store their
+          content or who sent them, and we do not use them for any other purpose.
         </p>
         <p>
           When you connect a YouTube channel, Mesaas reads the channel profile, channel statistics
