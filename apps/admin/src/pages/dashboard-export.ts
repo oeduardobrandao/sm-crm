@@ -15,6 +15,7 @@ export const PAYING_WORKSPACE_EXPORT_COLUMNS: CsvColumn[] = [
   { key: 'currency', label: 'Moeda' },
   { key: 'discount_label', label: 'Desconto' },
   { key: 'amount_source', label: 'Origem do valor' },
+  { key: 'subscription_started_on', label: 'Início da assinatura' },
   { key: 'last_activity_at', label: 'Última atividade' },
 ];
 
@@ -34,6 +35,7 @@ export function buildPayingWorkspaceExportRows(
     currency: (ws.currency ?? 'brl').toUpperCase(),
     discount_label: ws.discount_label ?? '',
     amount_source: ws.amount_source ?? '',
+    subscription_started_on: ws.subscription_started_on ?? '',
     last_activity_at: isoDate(ws.last_activity_at),
   }));
 }

@@ -17,7 +17,13 @@ import { cn } from '../../lib/utils';
 import { RiskCard } from './RiskCard';
 import { ChurnCard } from './ChurnCard';
 import { ReverseTrialFunnelCard } from './ReverseTrialFunnelCard';
-import { activity, trialEndInfo, relativeCreated, type DashboardPhoneProps } from './shared';
+import {
+  activity,
+  trialEndInfo,
+  relativeCreated,
+  startedOnLabel,
+  type DashboardPhoneProps,
+} from './shared';
 
 function ListSkeleton() {
   return (
@@ -103,6 +109,7 @@ export function DashboardPhone({
           {(showAllPaying ? payingRows : payingRows.slice(0, PAYING_PREVIEW)).map((ws) => {
             const a = activity(ws);
             const meta = statusMeta(ws.status);
+            const startedOn = startedOnLabel(ws.subscription_started_on);
             return (
               <Cell
                 key={ws.workspace_id}
@@ -115,7 +122,12 @@ export function DashboardPhone({
                     <span className={ACTIVITY_TONE_CLASS[a.tone]}>Ativo: {a.label}</span>
                   </>
                 }
-                value={formatMoney(ws.monthly_cents, ws.currency ?? mrrData?.currency)}
+                value={
+                  <span className="flex flex-col items-end leading-tight">
+                    <span>{formatMoney(ws.monthly_cents, ws.currency ?? mrrData?.currency)}</span>
+                    {startedOn && <span className="text-xs">desde {startedOn}</span>}
+                  </span>
+                }
                 to={workspaceDetailPath(ws.workspace_id)}
               />
             );

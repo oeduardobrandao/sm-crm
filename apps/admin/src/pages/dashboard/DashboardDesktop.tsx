@@ -31,7 +31,13 @@ import { cn } from '../../lib/utils';
 import { RiskCard } from './RiskCard';
 import { ChurnCard } from './ChurnCard';
 import { ReverseTrialFunnelCard } from './ReverseTrialFunnelCard';
-import { PlanBadge, activity, trialEndInfo, type DashboardViewProps } from './shared';
+import {
+  PlanBadge,
+  activity,
+  startedOnLabel,
+  trialEndInfo,
+  type DashboardViewProps,
+} from './shared';
 
 function ListSkeleton() {
   return (
@@ -148,6 +154,7 @@ export function DashboardDesktop({
               <TableBody>
                 {(mrrData?.workspaces ?? []).map((ws) => {
                   const meta = statusMeta(ws.status);
+                  const startedOn = startedOnLabel(ws.subscription_started_on);
                   return (
                     <TableRow
                       key={ws.workspace_id}
@@ -188,6 +195,14 @@ export function DashboardDesktop({
                             </span>
                           )}
                         </span>
+                        {startedOn && (
+                          <span
+                            className="block whitespace-nowrap text-xs text-muted-foreground"
+                            title="Início da assinatura"
+                          >
+                            desde {startedOn}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         <ActivityCell ws={ws} />

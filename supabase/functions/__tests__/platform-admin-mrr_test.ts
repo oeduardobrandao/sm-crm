@@ -250,3 +250,25 @@ Deno.test("handleGetTrials keeps trial MRR BRL-only and sums USD apart", async (
     ["brl", "usd"],
   );
 });
+
+Deno.test("handleGetMrr returns each payer's subscription start date", async () => {
+  const svc = makeFakeSvc({
+    subscriptions: [
+      { ...mixedSub("ws-brl", "brl", 9900), stripe_subscription_id: "sub_1" },
+      { ...mixedSub("ws-usd", "usd", 4900), stripe_subscription_id: "sub_unknown" },
+    ],
+    workspaces: mixedWorkspaces,
+    plans: mixedPlans,
+  });
+  const res = await handleGetMrr(
+    svc, HEADERS, fakeFetchOwnerContacts, () => Promise.resolve(new Set()),
+    () => Promise.resolve(new Map([["sub_1", "2026-08-05"]])),
+  );
+  const body = await res.json();
+  const byId = Object.fromEntries(
+    body.workspaces.map((w: { workspace_id: string; subscription_started_on: string | null }) => [
+      w.workspace_id, w.subscription_started_on,
+    ]),
+  );
+  assertEquals(byId, { "ws-brl": "2026-08-05", "ws-usd": null });
+});
