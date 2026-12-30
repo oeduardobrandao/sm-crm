@@ -167,8 +167,11 @@ export async function fetchReplies(
 }
 
 // Campos de webhook que a automação assina. `comments` está nas duas listas: nenhum POST
-// nosso pode sair sem ele. `messages` (resposta a story) traz a caixa de DMs inteira da
-// conta, então só para workspace com feature_instagram_story_automation.
+// nosso pode sair sem ele. `messages` (resposta a story) só vai para workspace com
+// feature_instagram_story_automation, mas a escolha por conta não filtra a entrega: a Meta
+// aplica os campos ligados no painel do app a toda conta conectada ("You cannot select fields
+// for each app user account"). Com `messages` ligado no app, chegam as DMs de todas; quem
+// protege as que não aderiram é o webhook, que descarta sem gravar.
 export const COMMENT_WEBHOOK_FIELDS = ["comments"] as const;
 export const STORY_WEBHOOK_FIELDS = ["comments", "messages"] as const;
 export type AutomationWebhookFields = typeof COMMENT_WEBHOOK_FIELDS | typeof STORY_WEBHOOK_FIELDS;

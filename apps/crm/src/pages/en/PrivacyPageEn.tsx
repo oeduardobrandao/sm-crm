@@ -164,6 +164,20 @@ const sections: LegalSectionEn[] = [
           receive post comments and the username of the commenter, to reply under the rules you set.
         </p>
         <p>
+          When you turn on story reply automations, we also receive replies to that account's
+          stories, with the identifier and username of the person who replied, to send the automatic
+          message you set up. We keep these replies for up to 30 days. Replies that trigger an
+          automation also stay in your workspace's send history and contact list.
+        </p>
+        <p>
+          In our integration with Meta, message delivery applies to every Instagram account
+          connected to Mesaas, not only to those that use this automation. Our servers therefore
+          also receive direct messages of the other Instagram accounts connected to Mesaas. Direct
+          messages that are not story replies, and story replies to accounts without this automation
+          turned on, are discarded automatically as soon as they arrive: we do not store their
+          content or who sent them, and we do not use them for any other purpose.
+        </p>
+        <p>
           When you connect a YouTube channel, Mesaas reads the channel profile, channel statistics
           and videos with their metrics, and publishes the Shorts you scheduled. When you link a
           Google Business Profile location, Mesaas reads the location profile, performance metrics,
@@ -503,6 +517,7 @@ const sections: LegalSectionEn[] = [
 export default function PrivacyPageEn() {
   return (
     <LegalPageShellEn
+      lastUpdated="December 28, 2026"
       title="Privacy Policy"
       subtitle="How Mesaas collects, uses and protects your information."
       sections={sections}

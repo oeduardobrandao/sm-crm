@@ -137,8 +137,9 @@ function rpcErrMessage(err: unknown): string {
   return typeof message === "string" ? message : String(err);
 }
 
-// Assinar `messages` traz a caixa de DMs inteira da conta: só para workspace que pode
-// mandar a DM de story, isto é, com as duas flags (as mesmas do envio em executeSend).
+// O carimbo de `messages` é o que deixa o webhook gravar resposta a story da conta (as DMs
+// chegam de toda conta conectada, ver _shared/instagram-messaging.ts): só para workspace que
+// pode mandar a DM de story, isto é, com as duas flags (as mesmas do envio em executeSend).
 async function storyAutomationAllowed(svc: SupabaseClient, contaId: string): Promise<boolean> {
   return await effectivePlanFeature(svc, contaId, "feature_instagram_automation") &&
     await effectivePlanFeature(svc, contaId, "feature_instagram_story_automation");

@@ -2,7 +2,7 @@
 // Env wiring apenas; lógica em handler.ts / process.ts.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createInstagramWebhookHandler } from "./handler.ts";
-import { createProcessDelivery } from "./process.ts";
+import { createProcessDelivery, selectStoryOptIns } from "./process.ts";
 
 // EdgeRuntime is a Supabase Edge Runtime global (not in Deno's lib types).
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
@@ -19,5 +19,6 @@ Deno.serve(createInstagramWebhookHandler({
   metaAppSecret: META_APP_SECRET,
   verifyToken: META_WEBHOOK_VERIFY_TOKEN,
   processDelivery: createProcessDelivery({}),
+  selectStoryOptIns,
   waitUntil: (promise) => { EdgeRuntime.waitUntil(promise); },
 }));

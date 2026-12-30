@@ -94,6 +94,22 @@ export default function PoliticaPage() {
                   comentários das publicações e o nome de usuário de quem comentou, para responder
                   conforme as regras que você configurou.
                 </p>
+                <p>
+                  Quando você ativa automações de resposta a stories, também recebemos as respostas
+                  aos stories daquela conta, com o identificador e o nome de usuário de quem
+                  respondeu, para enviar a mensagem automática que você configurou. Guardamos essas
+                  respostas por até 30 dias. As que acionam uma automação também ficam no histórico
+                  de envios e na lista de contatos do seu workspace.
+                </p>
+                <p>
+                  Na nossa integração com a Meta, a entrega de mensagens vale para todas as contas
+                  do Instagram conectadas ao Mesaas, e não só para as que usam essa automação. Por
+                  isso, nossos servidores também recebem as mensagens diretas das outras contas do
+                  Instagram conectadas ao Mesaas. Mensagens diretas que não são respostas a stories,
+                  e respostas a stories de contas sem essa automação ativa, são descartadas
+                  automaticamente assim que chegam: não gravamos o conteúdo nem quem enviou, e não
+                  as usamos para nenhuma outra finalidade.
+                </p>
                 {GOOGLE_LEGAL_TEXT_LIVE && (
                   <>
                     <p>

@@ -43,6 +43,9 @@ Story não tem comentário: a resposta a um story chega como DM, pelo campo
 - **Nunca guardar DM que não seja resposta a story.** Assinar `messages` faz a
   Meta mandar ao nosso webhook toda DM que o cliente recebe; o que não for
   resposta a story é descartado antes de qualquer escrita no banco.
+  *(Corrigido no piloto, 2026-12-28: a Meta manda as DMs de **toda** conta
+  conectada ao app, porque os campos ligados no painel valem para todas; ver
+  "Adesão antes de gravar".)*
 - Não quebrar nada do fluxo de comentário: todo comportamento atual é coberto
   pelos testes existentes, que passam sem alteração.
 
@@ -389,13 +392,29 @@ seção; as frases do corpo que ficaram falsas estão marcadas "Alterado no PR 1
   `claim_story_automation_send` (espelho de `claim_automation_send`: mudou uma,
   mude a outra), retry, janela, contatos com origem.
 - Webhook: lê `messaging[]`, grava só resposta a story (nenhuma outra DM vai ao
-  banco nem a log), apaga a resposta de conta sem automação de story ativa, e
+  banco nem a log), e só de conta com automação de story ativa (ver "Adesão antes
+  de gravar"), e
   envia a DM por IGSID. Janela de 24 h (`reply_window_expired`); comentário segue
   7 dias. O cron faz retry, re-check diário de `messages`, assinatura de contas
   aptas (7b) e apaga resposta a story com mais de 30 dias, processada ou não.
 - OAuth e 7b assinam `messages` só para workspace com as duas flags.
 - CRM: gatilho no formulário (desktop e phone) com "Todos os stories" fixo,
   gatilho e origem na lista, nos detalhes e nos contatos (filtro e CSV).
+
+### Adesão antes de gravar
+
+Descoberta do piloto (2026-12-28): os campos do webhook não podem ser escolhidos por
+conta (doc da Meta, Instagram webhooks, "Limitations"). Com `messages` ligado no painel
+do app, chegam as DMs de toda conta conectada, inclusive as que só pediram `comments`.
+Decisão do dono: manter `messages` ligado, gravar só a resposta a story de quem aderiu
+e explicar isso na política de privacidade (pt e en).
+
+- `selectStoryOptIns` (`process.ts`), chamada pelo handler antes do INSERT: conta apta
+  com `messages_subscribed_at` **e** automação de story ativa. As outras respostas são
+  descartadas em memória; o log leva só a contagem.
+- Erro nessa leitura: 500, sem gravar nada, e a Meta reentrega.
+- O processador ainda apaga a linha se a automação for pausada entre a gravação e o
+  processamento.
 
 ### A flag
 
@@ -509,15 +528,16 @@ Diagnóstico do piloto (só contagens e o id da nossa linha, nunca texto, remete
 mid ou ids da Meta): o webhook loga, por entrega que traz `messaging[]`,
 `messaging: N item(s) recebido(s), M resposta(s) a story reconhecida(s)` (entrega
 só de comentário segue sem log), e cada resposta a story apagada sai com o motivo
-(`resposta a story <id> apagada: no_account` ou `no_story_automation`). Sem a
+(`resposta a story <id> apagada: no_account` ou `no_story_automation`); a de conta
+que não aderiu nem é gravada e sai só como contagem (`descartada(s) sem gravar`). Sem a
 primeira linha, a Meta não entregou; com `M = 0`, chegou e não reconhecemos;
 apagada, faltou conta apta ou automação de story ativa. Limite: uma DM que chegue
 na forma `changes[]` com `field: "messages"` não tem `messaging[]` e não aparece.
 
 **Rollback.** Com a flag desligada e as automações de story pausadas, as functions
 novas já se comportam como main, então voltá-las raramente é preciso. Para parar as
-DMs de story na Meta, tire `messages` no painel do app da Meta ou reconecte a conta
-do piloto (com a flag desligada o OAuth refaz o POST só com `comments`). Se for
+DMs na Meta, tire `messages` no painel do app da Meta (reconectar a conta não basta: o
+campo vale para todas). Se for
 voltar as functions: primeiro o frontend; depois, **imediatamente antes** do
 deploy das functions antigas, `select count(*) from instagram_comment_automations
 where trigger_kind = 'story_reply' and ativo` tem que dar 0 (senão pause de novo

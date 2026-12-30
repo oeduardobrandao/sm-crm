@@ -22,10 +22,18 @@ interface Props {
   title: string;
   subtitle: string;
   intro?: ReactNode;
+  /** Date of the last change to this page, when it differs from the shared one. */
+  lastUpdated?: string;
   sections: LegalSectionEn[];
 }
 
-export function LegalPageShellEn({ title, subtitle, intro, sections }: Props) {
+export function LegalPageShellEn({
+  title,
+  subtitle,
+  intro,
+  lastUpdated = LEGAL_LAST_UPDATED_EN,
+  sections,
+}: Props) {
   return (
     <div
       lang="en"
@@ -45,7 +53,7 @@ export function LegalPageShellEn({ title, subtitle, intro, sections }: Props) {
         </h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem' }}>{subtitle}</p>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
-          Last updated: {LEGAL_LAST_UPDATED_EN}
+          Last updated: {lastUpdated}
         </p>
       </div>
 

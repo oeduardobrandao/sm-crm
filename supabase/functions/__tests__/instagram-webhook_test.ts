@@ -6,7 +6,7 @@
 import { assert, assertEquals } from "./assert.ts";
 import { createInstagramWebhookHandler } from "../instagram-webhook/handler.ts";
 import type { EventRow, InstagramWebhookDeps } from "../instagram-webhook/handler.ts";
-import { createProcessDelivery } from "../instagram-webhook/process.ts";
+import { createProcessDelivery, selectStoryOptIns } from "../instagram-webhook/process.ts";
 import { createSupabaseQueryMock } from "../../../test/shared/supabaseMock.ts";
 import type { QueryCall } from "../../../test/shared/supabaseMock.ts";
 
@@ -48,10 +48,15 @@ function baseDeps(db: Db, overrides: Partial<InstagramWebhookDeps> = {}): Instag
     verifyToken: VERIFY,
     waitUntil: (unreachable("waitUntil") as unknown) as InstagramWebhookDeps["waitUntil"],
     processDelivery: (unreachable("processDelivery") as unknown) as InstagramWebhookDeps["processDelivery"],
+    selectStoryOptIns: (unreachable("selectStoryOptIns") as unknown) as InstagramWebhookDeps["selectStoryOptIns"],
     randomUUID: () => "fixed-id",
     ...overrides,
   };
 }
+
+const optIn = (...ids: string[]): Pick<InstagramWebhookDeps, "selectStoryOptIns"> => ({
+  selectStoryOptIns: () => Promise.resolve(new Set(ids)),
+});
 
 const BODY = JSON.stringify({
   object: "instagram",
@@ -231,6 +236,7 @@ Deno.test("POST misto: comentário + DM comum + resposta a story grava 2 linhas,
   db.queue("instagram_webhook_events", "insert", { data: null, error: null });
   const processed: EventRow[] = [];
   const handler = createInstagramWebhookHandler(baseDeps(db, {
+    ...optIn("acc1"),
     waitUntil: () => {},
     processDelivery: (_svc, rows) => {
       processed.push(...rows);
@@ -360,6 +366,7 @@ Deno.test("resposta a story sem timestamp utilizável grava o instante da ingest
   const db = createSupabaseQueryMock();
   const processed: EventRow[] = [];
   const handler = createInstagramWebhookHandler(baseDeps(db, {
+    ...optIn("acc1"),
     now: () => INGESTED_AT,
     waitUntil: () => {},
     processDelivery: (_svc, rows) => {
@@ -477,6 +484,7 @@ Deno.test("diagnóstico: entrega com messaging loga só as contagens (itens rece
   const db = createSupabaseQueryMock();
   db.queue("instagram_webhook_events", "insert", { data: null, error: null });
   const handler = createInstagramWebhookHandler(baseDeps(db, {
+    ...optIn("acc-diag-77"),
     waitUntil: () => {},
     processDelivery: () => Promise.resolve(),
   }));
@@ -541,4 +549,125 @@ Deno.test("diagnóstico: messaging sem resposta a story loga 0 reconhecidas; ent
     assertEquals(res.status, 200);
   });
   assertEquals(commentLogs, []);
+});
+
+// Adesão: a Meta entrega as DMs de TODA conta conectada ao app, então a resposta a story de
+// conta sem automação de story ativa não pode chegar ao banco nem por um instante.
+const storyItem = (acc: string, mid: string) => ({
+  sender: { id: `igsid-${mid}` },
+  recipient: { id: acc },
+  timestamp: 1723640400000,
+  message: { mid, text: `texto-${mid}`, reply_to: { story: { id: `story-${mid}` } } },
+});
+
+async function post(db: Db, body: unknown, overrides: Partial<InstagramWebhookDeps>): Promise<Response> {
+  const text = JSON.stringify(body);
+  return await createInstagramWebhookHandler(baseDeps(db, overrides))(
+    new Request("https://x/instagram-webhook", {
+      method: "POST",
+      headers: { "X-Hub-Signature-256": await sign(text) },
+      body: text,
+    }),
+  );
+}
+
+Deno.test("adesão: só grava a resposta a story de quem aderiu; a dos outros sai sem escrita e só como contagem no log", async () => {
+  const db = createSupabaseQueryMock();
+  db.queue("instagram_webhook_events", "insert", { data: null, error: null });
+  const asked: string[][] = [];
+  const body = {
+    object: "instagram",
+    entry: [
+      { id: "acc-in", time: 1, messaging: [storyItem("acc-in", "in1")] },
+      {
+        id: "acc-out",
+        time: 1,
+        changes: [{ field: "comments", value: { id: "c1", text: "promo" } }],
+        messaging: [storyItem("acc-out", "out1"), storyItem("acc-out", "out2")],
+      },
+    ],
+  };
+  const logs = await captureLogs(async () => {
+    const res = await post(db, body, {
+      selectStoryOptIns: (_svc, ids) => {
+        assertEquals(db.calls.length, 0, "a adesão é conferida antes de qualquer escrita");
+        asked.push(ids);
+        return Promise.resolve(new Set(["acc-in"]));
+      },
+      waitUntil: () => {},
+      processDelivery: () => Promise.resolve(),
+    });
+    assertEquals(res.status, 200);
+  });
+  assertEquals(asked, [["acc-in", "acc-out"]]);
+  const inserts = callsFor(db, "instagram_webhook_events", "insert");
+  assertEquals(inserts.length, 1);
+  const rows = inserts[0].payload as EventRow[];
+  assertEquals(rows.map((r) => [r.ig_user_id, r.comment_id, r.message_mid]), [
+    ["acc-out", "c1", null],
+    ["acc-in", null, "in1"],
+  ]);
+  for (const leak of ["out1", "out2"]) assertEquals(JSON.stringify(db.calls).includes(leak), false, leak);
+  assertEquals(logs[1], "[instagram-webhook] 2 resposta(s) a story descartada(s) sem gravar: conta sem automação de story ativa");
+  for (const leak of ["acc-", "out1", "in1"]) assertEquals(logs.join("\n").includes(leak), false, leak);
+});
+
+Deno.test("adesão: entrega só com resposta de quem não aderiu -> 200, sem insert nem processamento", async () => {
+  const db = createSupabaseQueryMock();
+  const res = await post(db, {
+    object: "instagram",
+    entry: [{ id: "acc-out", time: 1, messaging: [storyItem("acc-out", "out1")] }],
+  }, optIn());
+  assertEquals(res.status, 200);
+  assertEquals(db.calls.length, 0);
+});
+
+Deno.test("adesão: erro ao conferir -> 500 sem gravar nada, para a Meta reentregar", async () => {
+  const db = createSupabaseQueryMock();
+  const logs = await captureLogs(async () => {
+    const res = await post(db, JSON.parse(MIXED_BODY), {
+      selectStoryOptIns: () => Promise.reject(new Error("banco fora")),
+    });
+    assertEquals(res.status, 500);
+    assertEquals(await res.text(), "");
+  });
+  assertEquals(db.calls.length, 0);
+  assertEquals(logs.join("\n").includes("adorei"), false);
+});
+
+Deno.test("selectStoryOptIns: exige conta com o carimbo de messages E automação de story ativa; erro de banco sobe", async () => {
+  const account = { id: "a1", client_id: 7, instagram_user_id: "x", encrypted_access_token: "enc" };
+  const db = createSupabaseQueryMock();
+  // acc-in: conta + automação; acc-paused: conta sem automação ativa; acc-out: sem conta apta.
+  db.queue("instagram_accounts", "select", { data: [account], error: null });
+  db.queue("instagram_comment_automations", "select", {
+    data: [{ id: "auto-1", client_id: 7, trigger_kind: "story_reply" }],
+    error: null,
+  });
+  db.queue("instagram_accounts", "select", { data: [account], error: null });
+  db.queue("instagram_comment_automations", "select", { data: [], error: null });
+  db.queue("instagram_accounts", "select", { data: [], error: null });
+
+  const out = await selectStoryOptIns(db as never, ["acc-in", "acc-paused", "acc-out", "acc-in", "1,2)(injeta"]);
+  assertEquals([...out], ["acc-in"]);
+
+  const accounts = callsFor(db, "instagram_accounts", "select");
+  assertEquals(accounts.length, 3, "ids repetidos consultam uma vez e o inseguro nenhuma");
+  const has = (call: QueryCall, method: string, args: unknown[]) =>
+    call.modifiers.some((m) => m.method === method && JSON.stringify(m.args) === JSON.stringify(args));
+  for (const call of accounts) assert(has(call, "not", ["messages_subscribed_at", "is", null]));
+  for (const call of callsFor(db, "instagram_comment_automations", "select")) {
+    assert(has(call, "eq", ["ativo", true]));
+    assert(has(call, "eq", ["trigger_kind", "story_reply"]));
+  }
+
+  const broken = createSupabaseQueryMock();
+  broken.queue("instagram_accounts", "select", { data: null, error: { message: "boom" } });
+  let threw = false;
+  try {
+    await selectStoryOptIns(broken as never, ["acc-in"]);
+  } catch {
+    threw = true;
+  }
+  assert(threw, "na dúvida não pode devolver conjunto nenhum");
 });
