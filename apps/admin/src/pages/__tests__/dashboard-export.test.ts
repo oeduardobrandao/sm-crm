@@ -12,6 +12,7 @@ function payingWorkspace(overrides: Partial<PayingWorkspace> = {}): PayingWorksp
     monthly_cents: 9900,
     discount_label: null,
     amount_source: 'stripe',
+    subscription_started_on: '2026-08-05',
     owner_name: 'Ana',
     owner_email: 'ana@example.com',
     owner_telefone: '11999999999',
@@ -60,6 +61,7 @@ describe('buildPayingWorkspaceExportRows', () => {
     expect(rows[0].owner_marketing_opt_in).toBe('sim');
     expect(rows[0].monthly_amount_brl).toBe(99);
     expect(rows[0].last_activity_at).toBe('2026-08-20');
+    expect(rows[0].subscription_started_on).toBe('2026-08-05');
   });
 
   it('blanks owner fields that are null', () => {

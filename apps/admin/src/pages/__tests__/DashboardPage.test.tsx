@@ -453,7 +453,13 @@ describe('DashboardPage USD', () => {
       currency: 'brl',
       usd: { mrr_cents: 4900, paying_count: 1 },
       workspaces: [
-        payer({ workspace_id: 'br', name: 'Brasil Ltda', monthly_cents: 9700, currency: 'brl' }),
+        payer({
+          workspace_id: 'br',
+          name: 'Brasil Ltda',
+          monthly_cents: 9700,
+          currency: 'brl',
+          subscription_started_on: '2026-08-05',
+        }),
         payer({ workspace_id: 'us', name: 'Acme Inc', monthly_cents: 4900, currency: 'usd' }),
       ],
     } as never);
@@ -463,6 +469,9 @@ describe('DashboardPage USD', () => {
     expect(us.closest('tr')!.textContent).toContain('49,00');
     const br = screen.getByRole('link', { name: 'Brasil Ltda' });
     expect(br.closest('tr')!.textContent).toContain('R$');
+    expect(br.closest('tr')!.textContent).toContain('desde 05/08/2026');
+    // A payload without the date (older function, Stripe down) shows no date.
+    expect(us.closest('tr')!.textContent).not.toContain('desde');
     expect(kpiCard('MRR').textContent).toContain('US$');
     // A count is not split by currency: one BRL + one USD payer = 2.
     expect(kpiCard('Pagantes').textContent).toContain('2');

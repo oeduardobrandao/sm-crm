@@ -4,6 +4,7 @@ import { chunk, fetchAllRows } from "../_shared/paginate.ts";
 import { fetchInternalWorkspaceIds } from "../_shared/internal-workspaces.ts";
 import { type PlanMeta, priceSubscriptionRows } from "./pricing.ts";
 import { fetchOwnerContacts } from "./owner-contact.ts";
+import { fetchStripeStartDates, subscriptionStartedOn } from "./subscription-start.ts";
 
 // workspace_subscriptions' primary key is workspace_id alone (migration
 // 20260609120003) -- there is no separate `id` column, so the pagination
@@ -19,6 +20,7 @@ interface MrrSubRow {
   currency: string | null;
   amount_interval: string | null;
   discount_label: string | null;
+  ever_subscribed_at?: string | null;
 }
 
 interface TrialSubRow {
@@ -82,7 +84,7 @@ export async function loadPricedMrrRows(
     svc
       .from("workspace_subscriptions")
       .select(
-        "workspace_id, provider, status, plan_id, billing_interval, stripe_subscription_id, amount_cents, currency, amount_interval, discount_label",
+        "workspace_id, provider, status, plan_id, billing_interval, stripe_subscription_id, amount_cents, currency, amount_interval, discount_label, ever_subscribed_at",
       )
       .in("status", [...MRR_STATUSES])
       .order("workspace_id", { ascending: true })
@@ -159,6 +161,7 @@ export async function handleGetMrr(
   headers: Record<string, string>,
   fetchOwnerContactsFn: typeof fetchOwnerContacts = fetchOwnerContacts,
   fetchInternalIdsFn: (svc: SupabaseClient) => Promise<Set<string>> = fetchInternalWorkspaceIds,
+  fetchStartDatesFn: () => Promise<Map<string, string>> = fetchStripeStartDates,
 ) {
   const { priced, createdByWs } = await loadPricedMrrRows(svc, fetchInternalIdsFn);
 
@@ -168,9 +171,10 @@ export async function handleGetMrr(
   const usdAgg = aggregateMrr(priced.filter((r) => r.currency === "usd"));
   const { mrr_cents, paying_count } = brlAgg;
   const pricedWsIds = [...new Set(priced.map((r) => r.workspace_id))];
-  const [ownerContacts, lastActivityByWs] = await Promise.all([
+  const [ownerContacts, lastActivityByWs, stripeStarts] = await Promise.all([
     fetchOwnerContactsFn(svc, pricedWsIds),
     fetchLastActivity(svc, pricedWsIds),
+    fetchStartDatesFn(),
   ]);
   const workspaces = priced
     .map((r) => {
@@ -185,6 +189,7 @@ export async function handleGetMrr(
         currency: r.currency,
         discount_label: r.discount_label,
         amount_source: r.amount_source,
+        subscription_started_on: subscriptionStartedOn(r, stripeStarts),
         created_at: createdByWs.get(r.workspace_id) ?? null,
         last_activity_at: lastActivityByWs.get(r.workspace_id) ?? null,
         owner_name: owner?.name ?? null,

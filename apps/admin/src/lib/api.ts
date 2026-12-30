@@ -591,6 +591,8 @@ export interface PayingWorkspace {
   discount_label: string | null;
   /** Whether monthly_cents came from live Stripe or the plan's catalog price. */
   amount_source: 'stripe' | 'pagarme' | 'catalog' | null;
+  /** Subscription start (YYYY-MM-DD, São Paulo), trial included; absent on an older payload. */
+  subscription_started_on?: string | null;
   owner_name: string | null;
   owner_email: string | null;
   owner_telefone: string | null;

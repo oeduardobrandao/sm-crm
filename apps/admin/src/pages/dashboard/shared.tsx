@@ -26,6 +26,12 @@ export function PlanBadge({ name }: { name: string | null }) {
 export const activity = (ws: { last_activity_at: string | null; created_at: string | null }) =>
   describeActivity(ws.last_activity_at, ws.created_at ?? new Date().toISOString(), new Date());
 
+/** "2026-08-05" -> "05/08/2026". Never through Date, which would shift the day in São Paulo. */
+export function startedOnLabel(date: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
 export interface TrialEndInfo {
   endLabel: string;
   daysLabel: string | null;
