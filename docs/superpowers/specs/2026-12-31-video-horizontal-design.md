@@ -21,9 +21,16 @@ Do Eduardo (2026-12-31):
 2. Arquivo que não combina com o formato escolhido gera uma sugestão de troca, nos dois sentidos.
 3. A orientação fica num campo à parte. O `tipo` continua `reels`.
 
-Propostas nesta spec, para ele conferir: 4. Nada muda sozinho, e a sugestão nunca bloqueia salvar, enviar ao cliente ou agendar. 5. "Manter assim" vale por navegador, para aquele arquivo naquele formato. 6. Vídeo quadrado ou quase quadrado não gera sugestão. 7. O Post Express grava a orientação pelo arquivo, sem perguntar. 8. Posts antigos não são reclassificados (§9). 9. Um vídeo sozinho num post de Imagem também gera a sugestão, para o formato de vídeo que combina.
-Post novo nasce como Imagem, então esse é um caminho comum. 10. "Criar posts" da linha editorial trata os dois vídeos como formatos separados, cada um com seu
-modelo de processo. 11. O horizontal tem cor própria, laranja `#f97316`, para se distinguir nos calendários.
+Propostas nesta spec, para ele conferir:
+
+4. Nada muda sozinho, e a sugestão nunca bloqueia salvar, enviar ao cliente ou agendar.
+5. "Manter assim" vale por navegador, para aquele arquivo naquele formato.
+6. Vídeo quadrado ou quase quadrado não gera sugestão.
+7. O Post Express grava a orientação pelo arquivo, sem perguntar.
+8. Posts antigos não são reclassificados (§9).
+9. Um vídeo sozinho num post de Imagem também gera a sugestão, para o formato de vídeo que combina. Post novo nasce como Imagem, então esse é um caminho comum.
+10. "Criar posts" da linha editorial trata os dois vídeos como formatos separados, cada um com seu modelo de processo.
+11. O horizontal tem cor própria, laranja `#f97316`, para se distinguir nos calendários.
 
 ## 3. Objetivos, não objetivos e anti-objetivos
 
