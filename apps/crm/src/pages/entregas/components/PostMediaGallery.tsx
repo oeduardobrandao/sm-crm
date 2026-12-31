@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import JSZip from 'jszip';
@@ -60,12 +60,20 @@ import {
 import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { extractVideoFrameWithTime } from '@mesaas/ui/video/frame';
 import { encodeImageAsJpeg } from '../../../utils/imageJpeg';
+import { mediaOrientacao, type DisplayFormat } from '@mesaas/platforms';
 import { MediaAdjustmentDialog } from './MediaAdjustmentDialog';
 import { DownscaleMediaDialog } from './DownscaleMediaDialog';
 import { useDownscaleOffer, type UploadItem, type UploadOutcome } from './useDownscaleOffer';
 import { oversizeOnly } from '../media-editor/oversize';
 import { IMAGE_AR_MIN, validateMedia } from '../instagramLimits';
 import { ThumbnailPickerDialog } from './ThumbnailPickerDialog';
+import { VideoFormatSuggestion } from './VideoFormatSuggestion';
+import {
+  dismissSuggestion,
+  isSuggestionDismissed,
+  suggestedVideoFormat,
+  type VideoFormat,
+} from '../videoFormatSuggestion';
 import {
   isCustomVideoCover,
   mediaPreviewAspect,
@@ -97,6 +105,10 @@ interface PostMediaGalleryProps {
   forStories?: boolean;
   adjustmentDisabled?: boolean;
   targetsInstagram?: boolean;
+  /** The post's display format. With `onChange` (resolves false when it was not saved) the
+   *  gallery suggests the video format that matches the file; without it, it only adapts
+   *  its notices and the initial ratio of the adjustment. */
+  videoFormat?: { formato: DisplayFormat; onChange?: (f: VideoFormat) => Promise<boolean> };
   disabled?: boolean;
   maxFiles?: number;
   onChange?: (media: PostMedia[]) => void;
@@ -146,6 +158,7 @@ export function PostMediaGallery({
   forStories = false,
   adjustmentDisabled = false,
   targetsInstagram = true,
+  videoFormat,
   disabled,
   maxFiles,
   onChange,
@@ -232,6 +245,7 @@ export function PostMediaGallery({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [pendingVideos, setPendingVideos] = useState<{ file: File; sortOrder: number }[]>([]);
   const [adjustingMedia, setAdjustingMedia] = useState<PostMedia | null>(null);
+  const [adjustingRatio, setAdjustingRatio] = useState<'9:16' | '16:9' | undefined>();
   const [downscalingMedia, setDownscalingMedia] = useState<PostMedia | null>(null);
   const [editingMedia, setEditingMedia] = useState<PostMedia | null>(null);
   const [showFilePicker, setShowFilePicker] = useState(false);
@@ -242,6 +256,12 @@ export function PostMediaGallery({
     >
   >(new Map());
   const [dragOver, setDragOver] = useState(false);
+  // "Manter assim" lives outside React (storage + module memory): this re-renders after it.
+  const [, bumpDismissed] = useReducer((n: number) => n + 1, 0);
+  // Media whose format change was saved while `videoFormat.formato` still has the old value.
+  const [acceptedFormatFor, setAcceptedFormatFor] = useState<number | null>(null);
+  const currentFormat = videoFormat?.formato;
+  useEffect(() => setAcceptedFormatFor(null), [currentFormat]);
 
   // Limpa da fila os uploads concluídos 2s depois. Os timers morrem com o componente:
   // um setState depois do unmount (drawer fechado no meio) não tem para onde ir.
@@ -317,9 +337,19 @@ export function PostMediaGallery({
     }
     return true;
   }
+  /** The ratio of the post's format; in Imagem, the one closest to the file. */
+  function initialRatioFor(m: PostMedia): '9:16' | '16:9' | undefined {
+    if (!videoFormat || m.kind !== 'video') return undefined;
+    const horizontal =
+      videoFormat.formato === 'feed'
+        ? mediaOrientacao(m.width, m.height) === 'horizontal'
+        : videoFormat.formato === 'video_horizontal';
+    return horizontal ? '16:9' : '9:16';
+  }
   /** Opens the replace/adjust editor, remembering which open notes were on that file. */
-  function startAdjust(m: PostMedia) {
+  function startAdjust(m: PostMedia, ratio = initialRatioFor(m)) {
     adjustNotes.current = { ids: openIdsOn(m.id), kind: m.kind };
+    setAdjustingRatio(ratio);
     setAdjustingMedia(m);
   }
   async function handleCreateInternalNote(input: InternalNoteInput) {
@@ -358,7 +388,7 @@ export function PostMediaGallery({
   const canAdjust = !effectiveDisabled && !adjustmentDisabled;
   // A video sharing a feed post with other media is a carousel item, not a
   // Reel — it should follow the same feed ratios as an image there instead
-  // of being pushed toward the Reel-only 9:16 frame.
+  // of being pushed toward the ratios of a video alone in the post.
   const isCarousel = !forStories && media.length > 1;
   // A Reel's cover is the video's thumbnail. Uploaded as a second file, a
   // portrait cover turns the post into a 2-slide carousel and fails the feed
@@ -376,7 +406,35 @@ export function PostMediaGallery({
           validateMedia([m], validationOpts).length > 0,
       )
     : [];
-  const portraitSuggestions = targetsInstagram
+  // ── Video format vs file ──────────────────────────────────────────────────────
+  const formato = videoFormat?.formato;
+  const changeVideoFormat = videoFormat?.onChange;
+  const matchingFormat = formato && changeVideoFormat ? suggestedVideoFormat(formato, media) : null;
+  const showFormatSuggestion =
+    canAdjust &&
+    !!matchingFormat &&
+    acceptedFormatFor !== media[0].id &&
+    !isSuggestionDismissed(postId, media[0].id, formato!);
+  // In the horizontal format 9:16 is not the goal, and a mismatch already has its own
+  // suggestion, which "Manter assim" silences together with this notice.
+  const recommendPortrait =
+    targetsInstagram && formato !== 'video_horizontal' && matchingFormat === null;
+  const publishesAsReel =
+    targetsInstagram &&
+    formato === 'video_horizontal' &&
+    media.length === 1 &&
+    media[0].kind === 'video' &&
+    !media[0].media_lost_at &&
+    mediaOrientacao(media[0].width, media[0].height) === 'horizontal';
+
+  async function acceptFormat(target: VideoFormat): Promise<boolean> {
+    const saved = await changeVideoFormat!(target).catch(() => false);
+    // The new format only arrives with the post's refetch: keep the suggestion away until then.
+    if (saved) setAcceptedFormatFor(media[0].id);
+    return saved;
+  }
+
+  const portraitSuggestions = recommendPortrait
     ? media.filter(
         (m) =>
           !m.media_lost_at &&
@@ -848,6 +906,26 @@ export function PostMediaGallery({
           })}
         </div>
       )}
+      {showFormatSuggestion && (
+        <VideoFormatSuggestion
+          key={`${media[0].id}:${formato}`}
+          media={media[0]}
+          formato={formato!}
+          suggested={matchingFormat!}
+          phone={phone}
+          onAccept={() => acceptFormat(matchingFormat!)}
+          onAdjust={formato === 'feed' ? undefined : () => startAdjust(media[0])}
+          onDismiss={() => {
+            dismissSuggestion(postId, media[0].id, formato!);
+            bumpDismissed();
+          }}
+        />
+      )}
+      {publishesAsReel && (
+        <p className="text-xs text-muted-foreground">
+          {t('mediaGallery.videoFormat.publishesAsReel')}
+        </p>
+      )}
       {canAdjust && portraitSuggestions.length > 0 && (
         <div className="rounded-xl border p-3 text-xs text-muted-foreground">
           <p className="mb-2">{t('mediaGallery.portraitRecommended')}</p>
@@ -855,7 +933,7 @@ export function PostMediaGallery({
             <button
               key={m.id}
               type="button"
-              onClick={() => startAdjust(m)}
+              onClick={() => startAdjust(m, '9:16')}
               className="mr-2 mt-1 rounded-lg border px-2 py-1 text-foreground hover:bg-muted"
             >
               {t('mediaGallery.adjustToPortrait', { name: m.original_filename })}
@@ -1165,6 +1243,7 @@ export function PostMediaGallery({
           media={adjustingMedia}
           forStories={forStories}
           isCarousel={isCarousel}
+          initialRatio={adjustingRatio}
           layout={phone ? 'phone' : 'default'}
           onClose={() => setAdjustingMedia(null)}
           onReplaced={() => {

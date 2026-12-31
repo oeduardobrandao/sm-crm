@@ -95,8 +95,25 @@ vi.mock('@/pages/entregas/discussao/DiscutirNoChat', () => ({
     </button>
   ),
 }));
+const galleryFormat = vi.hoisted(() => ({ result: undefined as boolean | undefined }));
 vi.mock('@/pages/entregas/components/PostMediaGallery', () => ({
-  PostMediaGallery: () => null,
+  PostMediaGallery: ({
+    videoFormat,
+  }: {
+    videoFormat?: { formato: string; onChange?: (f: 'video_horizontal') => Promise<boolean> };
+  }) => (
+    <button
+      type="button"
+      data-testid="gallery-format"
+      onClick={() =>
+        void videoFormat?.onChange?.('video_horizontal').then((saved) => {
+          galleryFormat.result = saved;
+        })
+      }
+    >
+      {videoFormat?.formato}
+    </button>
+  ),
   hasVideoMissingThumbnail: () => false,
 }));
 vi.mock('@/pages/entregas/components/InstagramCaptionField', () => ({
@@ -162,6 +179,7 @@ vi.mock('@/components/ui/date-time-picker', () => ({ DateTimePicker: () => null 
 
 import { toast } from 'sonner';
 import * as store from '@/store';
+import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { PostEditorBody, type PostEditorBodyProps } from '../PostEditorBody';
 import { TIPO_LABELS } from '../../postLabels';
 import type { WorkflowPost } from '@/store';
@@ -908,5 +926,20 @@ describe('PostEditorBody, video format (desktop)', () => {
     renderBody({ onFieldChange, post: reelsTrial, hasInstagramAccount: true });
     pick('Stories');
     expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
+  });
+
+  it('hands the format to the gallery, whose change saves both columns while holding a reload', async () => {
+    let settle!: (saved: boolean) => void;
+    const onPatch = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    renderBody({ onPatch, post: { ...basePost, tipo: 'feed' } as WorkflowPost });
+    const gallery = screen.getByTestId('gallery-format');
+    expect(gallery).toHaveTextContent('feed');
+    vi.mocked(trackUnsavedWork).mockClear();
+    fireEvent.click(gallery);
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'reels', video_orientacao: 'horizontal' });
+    expect(trackUnsavedWork).toHaveBeenCalledWith(onPatch.mock.results[0].value);
+    settle(false);
+    await waitFor(() => expect(galleryFormat.result).toBe(false));
   });
 });

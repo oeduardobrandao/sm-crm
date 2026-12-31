@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MediaAdjustmentDialog } from '../MediaAdjustmentDialog';
@@ -95,6 +96,43 @@ describe('MediaAdjustmentDialog', () => {
     expect(screen.getByRole('button', { name: /3:4/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /1,91:1/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^9:16/ })).not.toBeInTheDocument();
+  });
+  describe('initial ratio', () => {
+    const renderDialog = (props: Partial<React.ComponentProps<typeof MediaAdjustmentDialog>>) =>
+      render(
+        <MediaAdjustmentDialog
+          media={{ ...media, kind: 'video' }}
+          forStories={false}
+          onClose={vi.fn()}
+          onUpdated={vi.fn()}
+          {...props}
+        />,
+      );
+    const pressed = () =>
+      screen
+        .getAllByRole('button', { pressed: true })
+        .map((b) => b.textContent)
+        .find((text) => text?.includes('×'));
+
+    it('opens a video alone at 9:16 unless told otherwise', () => {
+      renderDialog({});
+      expect(pressed()).toBe('9:161080 × 1920');
+    });
+    it('opens at 16:9 when asked, and reset goes back to it', () => {
+      renderDialog({ initialRatio: '16:9' });
+      expect(pressed()).toBe('16:91920 × 1080');
+      fireEvent.click(screen.getByRole('button', { name: /^1:1/ }));
+      expect(pressed()).toBe('1:11080 × 1080');
+      fireEvent.click(screen.getByRole('button', { name: 'Redefinir' }));
+      expect(pressed()).toBe('16:91920 × 1080');
+    });
+    it('ignores a ratio the surface does not offer', () => {
+      const { unmount } = renderDialog({ initialRatio: '16:9', forStories: true });
+      expect(pressed()).toBe('9:161080 × 1920');
+      unmount();
+      renderDialog({ initialRatio: '16:9', isCarousel: true });
+      expect(pressed()).toBe('4:51080 × 1350');
+    });
   });
   it('shows a download percentage while the media streams in', async () => {
     let controllerRef: ReadableStreamDefaultController<Uint8Array>;

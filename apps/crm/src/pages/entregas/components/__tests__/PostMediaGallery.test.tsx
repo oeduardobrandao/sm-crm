@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -589,6 +589,7 @@ vi.mock('../MediaAdjustmentDialog', () => ({
   MediaAdjustmentDialog: ({
     media,
     onUpdated,
+    initialRatio,
     onReplaced,
     onClose,
   }: {
@@ -596,8 +597,9 @@ vi.mock('../MediaAdjustmentDialog', () => ({
     onUpdated: () => void;
     onReplaced?: () => void;
     onClose: () => void;
+    initialRatio?: string;
   }) => (
-    <div role="dialog">
+    <div role="dialog" data-initial-ratio={initialRatio}>
       Editando {media.original_filename}
       <button
         onClick={() => {
@@ -1522,5 +1524,242 @@ describe('PostMediaGallery: tile shape and video cover chip', () => {
       '50',
     );
     expect(screen.queryByTestId('lightbox-stub')).not.toBeInTheDocument();
+  });
+});
+
+describe('PostMediaGallery video format suggestion', () => {
+  type VideoFormatProp = NonNullable<ComponentProps<typeof PostMediaGallery>['videoFormat']>;
+
+  const clip = (overrides: Partial<PostMedia> = {}): PostMedia =>
+    ({
+      ...makeMedia(1)[0],
+      id: 60,
+      post_id: 7,
+      kind: 'video',
+      mime_type: 'video/mp4',
+      original_filename: 'clipe.mp4',
+      width: 1920,
+      height: 1080,
+      duration_seconds: 20,
+      ...overrides,
+    }) as PostMedia;
+  const vertical = { width: 1080, height: 1920 };
+
+  /** `postId` must differ between tests that dismiss: dismissals also live in module memory. */
+  function gallery(
+    media: PostMedia[],
+    videoFormat: Partial<VideoFormatProp> | undefined,
+    props: Partial<ComponentProps<typeof PostMediaGallery>> = {},
+  ) {
+    vi.mocked(listPostMedia).mockResolvedValue(media);
+    const onChange = vi.fn<NonNullable<VideoFormatProp['onChange']>>(async () => true);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ui = (format: Partial<VideoFormatProp> | undefined) => (
+      <QueryClientProvider client={qc}>
+        <PostMediaGallery
+          postId={7}
+          videoFormat={format && { formato: 'reels', onChange, ...format }}
+          {...props}
+        />
+      </QueryClientProvider>
+    );
+    const view = render(ui(videoFormat));
+    return {
+      onChange,
+      qc,
+      setFormat: (format: Partial<VideoFormatProp>) => view.rerender(ui(format)),
+    };
+  }
+  const loaded = () => screen.findByText('Baixar arquivo');
+  const oldNotice = () => screen.queryByText(/O formato 9:16 é recomendado/);
+  const suggestion = () => screen.queryByText(/^Este vídeo é/);
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  beforeEach(() => localStorage.clear());
+
+  it('offers the horizontal format for a 16:9 file in Vídeo vertical', async () => {
+    gallery([clip()], { formato: 'reels' });
+    expect(await screen.findByText('Este vídeo é horizontal (16:9)')).toBeInTheDocument();
+    expect(
+      screen.getByText('O post está como Vídeo vertical. Quer mudar o formato?'),
+    ).toBeInTheDocument();
+    expect(button('Mudar para Vídeo horizontal')).toBeEnabled();
+    expect(button('Ajustar vídeo para 9:16')).toBeInTheDocument();
+    expect(button('Manter assim')).toBeInTheDocument();
+    expect(oldNotice()).toBeNull();
+  });
+
+  it('announces the text, not the buttons, and names the group', async () => {
+    gallery([clip()], { formato: 'reels' });
+    const group = await screen.findByRole('group', { name: 'Este vídeo é horizontal (16:9)' });
+    const status = within(group).getByRole('status');
+
+    expect(status).toHaveTextContent('Quer mudar o formato?');
+    expect(status.querySelector('button')).toBeNull();
+  });
+
+  it('offers the vertical format for a 9:16 file in Vídeo horizontal', async () => {
+    const { onChange } = gallery([clip(vertical)], { formato: 'video_horizontal' });
+    expect(await screen.findByText('Este vídeo é vertical (9:16)')).toBeInTheDocument();
+    expect(
+      screen.getByText('O post está como Vídeo horizontal. Quer mudar o formato?'),
+    ).toBeInTheDocument();
+    fireEvent.click(button('Ajustar vídeo para 16:9'));
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-initial-ratio', '16:9');
+    fireEvent.click(button('Mudar para Vídeo vertical'));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('reels'));
+  });
+
+  it('leaves the ratio out when it is not a known one', async () => {
+    gallery([clip({ width: 1000, height: 700 })], { formato: 'reels' });
+    expect(await screen.findByText('Este vídeo é horizontal')).toBeInTheDocument();
+  });
+
+  it('opens the adjustment at 9:16 from Vídeo vertical', async () => {
+    gallery([clip()], { formato: 'reels' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajustar vídeo para 9:16' }));
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-initial-ratio', '9:16');
+  });
+
+  it('changes the format once, blocks a second click, and stays gone until the post reloads', async () => {
+    let settle!: (saved: boolean) => void;
+    const onChange = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    const { setFormat } = gallery([clip()], { formato: 'reels', onChange });
+    const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+    fireEvent.click(primary);
+    fireEvent.click(primary);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('video_horizontal');
+    expect(primary).toBeDisabled();
+    settle(true);
+    // The post still says "reels" here: its refetch has not landed.
+    await waitFor(() => expect(suggestion()).toBeNull());
+    expect(oldNotice()).toBeNull();
+    setFormat({ formato: 'video_horizontal', onChange });
+    expect(suggestion()).toBeNull();
+    // Going back to vertical is a new mismatch, never answered with "Manter assim".
+    setFormat({ formato: 'reels', onChange });
+    expect(await screen.findByText('Este vídeo é horizontal (16:9)')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['resolves false', () => Promise.resolve(false)],
+    ['rejects', () => Promise.reject(new Error('offline'))],
+  ])('keeps the suggestion and re-enables it when the save %s', async (_, onChange) => {
+    gallery([clip()], { formato: 'reels', onChange });
+    const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+    fireEvent.click(primary);
+    expect(primary).toBeDisabled();
+    await waitFor(() => expect(primary).toBeEnabled());
+    expect(suggestion()).toBeInTheDocument();
+  });
+
+  it('"Manter assim" silences both notices for that file; another file asks again', async () => {
+    const { qc } = gallery([clip({ id: 71 })], { formato: 'reels' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Manter assim' }));
+    expect(suggestion()).toBeNull();
+    expect(oldNotice()).toBeNull();
+    vi.mocked(listPostMedia).mockResolvedValue([clip({ id: 72 })]);
+    await qc.invalidateQueries({ queryKey: ['post-media', 7] });
+    expect(await screen.findByText('Este vídeo é horizontal (16:9)')).toBeInTheDocument();
+  });
+
+  it('"Manter assim" still hides it when storage is blocked', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      gallery([clip({ id: 73 })], { formato: 'reels' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Manter assim' }));
+      expect(suggestion()).toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('in Imagem offers only the format change', async () => {
+    gallery([clip()], { formato: 'feed' });
+    expect(
+      await screen.findByText('O post está como Imagem. Quer mudar o formato?'),
+    ).toBeInTheDocument();
+    expect(button('Mudar para Vídeo horizontal')).toBeInTheDocument();
+    expect(button('Manter assim')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ajustar vídeo para/ })).toBeNull();
+  });
+
+  it.each([
+    ['a horizontal file in Imagem', 'feed', {}, '16:9'],
+    ['a vertical file in Imagem', 'feed', vertical, '9:16'],
+    ['a square file in Imagem', 'feed', { width: 1080, height: 1080 }, '9:16'],
+    ['a horizontal file in Vídeo horizontal', 'video_horizontal', {}, '16:9'],
+    ['a horizontal file in Vídeo vertical', 'reels', {}, '9:16'],
+  ] as const)('the regular adjust opens %s at the right ratio', async (_, formato, size, ratio) => {
+    gallery([clip(size)], { formato });
+    fireEvent.click(await screen.findByTitle('Ajustar proporção'));
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-initial-ratio', ratio);
+  });
+
+  it('keeps the old 9:16 notice for a 4:5 video in Vídeo vertical with Instagram', async () => {
+    gallery([clip({ width: 1080, height: 1350 })], { formato: 'reels' });
+    await loaded();
+    expect(oldNotice()).toBeInTheDocument();
+    expect(suggestion()).toBeNull();
+  });
+
+  it.each([
+    ['with onChange', {}],
+    ['without onChange (Post Express)', { onChange: undefined }],
+  ])('shows no notice for a 16:9 in Vídeo horizontal, %s', async (_, extra) => {
+    gallery([clip()], { formato: 'video_horizontal', ...extra });
+    await loaded();
+    expect(suggestion()).toBeNull();
+    expect(oldNotice()).toBeNull();
+    expect(screen.getByText('No Instagram, este vídeo sai como Reels.')).toBeInTheDocument();
+  });
+
+  it('says it publishes as Reels only with Instagram among the destinations', async () => {
+    gallery([clip()], { formato: 'video_horizontal' }, { targetsInstagram: false });
+    await loaded();
+    expect(screen.queryByText(/sai como Reels/)).toBeNull();
+  });
+
+  it('does not say Reels when the file does not match Vídeo horizontal', async () => {
+    gallery([clip(vertical)], { formato: 'video_horizontal' });
+    await screen.findByText('Este vídeo é vertical (9:16)');
+    expect(screen.queryByText(/sai como Reels/)).toBeNull();
+  });
+
+  it('suggests for a post without Instagram too', async () => {
+    gallery([clip()], { formato: 'reels' }, { targetsInstagram: false });
+    expect(await screen.findByText('Este vídeo é horizontal (16:9)')).toBeInTheDocument();
+  });
+
+  it('comes after the validation errors', async () => {
+    gallery([clip({ width: 3840, height: 2160 })], { formato: 'reels' });
+    const title = await screen.findByText('Este vídeo é horizontal (16:9)');
+    const error = screen.getByText('1 arquivo precisa de ajuste');
+    expect(error.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it.each([
+    ['a locked post', { formato: 'reels' }, { adjustmentDisabled: true }],
+    ['a disabled gallery', { formato: 'reels' }, { disabled: true }],
+    ['no onChange', { formato: 'reels', onChange: undefined }, {}],
+    ['no videoFormat', undefined, {}],
+  ] as const)('never suggests with %s', async (_, format, props) => {
+    gallery([clip()], format, props);
+    await loaded();
+    expect(suggestion()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Manter assim' })).toBeNull();
+  });
+
+  it.each([
+    [null, null],
+    [0, 0],
+    [1920, null],
+  ])('copes with a video measured %s x %s', async (width, height) => {
+    gallery([clip({ width, height })], { formato: 'reels' });
+    await loaded();
+    expect(suggestion()).toBeNull();
   });
 });

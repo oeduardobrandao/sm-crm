@@ -693,7 +693,7 @@ export function PostEditorBody({
   const changeFormat = (format: DisplayFormat): Promise<boolean> => {
     const patch: Partial<WorkflowPost> = fromDisplayFormat(format);
     if (patch.tipo !== 'reels' && post.ig_trial_strategy) patch.ig_trial_strategy = null;
-    const saved = onPatch(patch);
+    const saved = trackUnsavedWork(onPatch(patch));
     clearCollaboratorsFor({ tipo: patch.tipo });
     return saved;
   };
@@ -1051,6 +1051,7 @@ export function PostEditorBody({
             postId={post.id!}
             forStories={isStoryPost}
             targetsInstagram={isInstagramPost(post.platform)}
+            videoFormat={{ formato: postFormat(post), onChange: changeFormat }}
             adjustmentDisabled={
               post.status === 'agendado' ||
               post.status === 'postado' ||
@@ -1695,6 +1696,7 @@ export function PostEditorBody({
         postId={post.id!}
         forStories={isStoryPost}
         targetsInstagram={isInstagramPost(post.platform)}
+        videoFormat={{ formato: postFormat(post), onChange: changeFormat }}
         adjustmentDisabled={
           post.status === 'agendado' ||
           post.status === 'postado' ||

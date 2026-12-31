@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getPlacement, getPresets, videoArguments } from '../media-editor/geometry';
+import {
+  FEED_PRESETS,
+  getPlacement,
+  getPresets,
+  LANDSCAPE_PRESET,
+  videoArguments,
+} from '../media-editor/geometry';
 
 describe('media adjustment geometry', () => {
   it('offers all feed formats including tested 3:4 and legal landscape', () => {
@@ -7,6 +13,13 @@ describe('media adjustment geometry', () => {
     const landscape = getPresets('image', false)[3];
     expect(landscape.width / landscape.height).toBeLessThanOrEqual(1.91);
     expect(getPresets('video', false)[0]).toMatchObject({ width: 1080, height: 1920 });
+  });
+  it('offers four ratios for a video alone, only 9:16 in Stories and feed ratios in a carousel', () => {
+    expect(getPresets('video', false).map((p) => p.label)).toEqual(['9:16', '16:9', '1:1', '4:5']);
+    expect(getPresets('video', true).map((p) => p.label)).toEqual(['9:16']);
+    expect(getPresets('image', true).map((p) => p.label)).toEqual(['9:16']);
+    expect(getPresets('video', false, true)).toEqual(FEED_PRESETS);
+    expect(LANDSCAPE_PRESET).toEqual({ label: '16:9', width: 1920, height: 1080 });
   });
   it('crops without stretching and clamps panning to the frame', () => {
     const p = getPlacement(1920, 1080, 1080, 1920, 'crop', 1, 1, 0.5);

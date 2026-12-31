@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -253,5 +253,88 @@ describe('PostMediaGallery, phone strip, shape and video cover', () => {
     expect(reel).toHaveTextContent('0:12.3');
     expect(reel.querySelector('[data-custom-cover]')).not.toBeNull();
     expect(reel.style.width).toBe('52px');
+  });
+});
+
+describe('PostMediaGallery, phone strip, video format suggestion', () => {
+  const clip = (id: number, width: number, height: number) =>
+    ({
+      ...item(id, 'clipe.mp4', 0),
+      kind: 'video',
+      mime_type: 'video/mp4',
+      width,
+      height,
+      duration_seconds: 20,
+    }) as PostMedia;
+
+  function renderSuggestion(media: PostMedia, formato: 'reels' | 'video_horizontal' | 'feed') {
+    vi.mocked(listPostMedia).mockResolvedValue([media]);
+    const onChange = vi.fn(async () => true);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <PostMediaGallery postId={42} variant="phone" videoFormat={{ formato, onChange }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { onChange };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the text and three tappable actions, without the old notice', async () => {
+    const { onChange } = renderSuggestion(clip(81, 1920, 1080), 'reels');
+    const group = await screen.findByRole('group', { name: 'Este vídeo é horizontal (16:9)' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      'Mudar para Vídeo horizontal',
+      'Ajustar vídeo para 9:16',
+      'Manter assim',
+    ]);
+    for (const b of buttons) expect(b).toHaveClass('min-h-11');
+    expect(screen.queryByText(/O formato 9:16 é recomendado/)).toBeNull();
+    fireEvent.click(buttons[0]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('video_horizontal');
+    await waitFor(() => expect(screen.queryByText(/^Este vídeo é/)).toBeNull());
+  });
+
+  it.each([
+    ['9:16', 'reels', 1920, 1080],
+    ['16:9', 'video_horizontal', 1080, 1920],
+  ] as const)(
+    'the adjust action opens the editor with %s pressed',
+    async (ratio, formato, w, h) => {
+      renderSuggestion(clip(82, w, h), formato);
+      fireEvent.click(await screen.findByRole('button', { name: `Ajustar vídeo para ${ratio}` }));
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).getByRole('button', { name: new RegExp(`^${ratio}`), pressed: true }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('the hold menu adjust follows the file in Imagem', async () => {
+    renderSuggestion(clip(83, 1920, 1080), 'feed');
+    await screen.findByText('O post está como Imagem. Quer mudar o formato?');
+    fireEvent.contextMenu(tile('clipe\\.mp4'));
+    const menu = await screen.findByRole('dialog', { name: 'Ações de clipe.mp4' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Ajustar proporção' }));
+    expect(await screen.findByRole('button', { name: /^16:9/, pressed: true })).toBeInTheDocument();
+  });
+
+  it('"Manter assim" hides it', async () => {
+    renderSuggestion(clip(84, 1920, 1080), 'reels');
+    fireEvent.click(await screen.findByRole('button', { name: 'Manter assim' }));
+    expect(screen.queryByText(/^Este vídeo é/)).toBeNull();
+    expect(screen.queryByText(/O formato 9:16 é recomendado/)).toBeNull();
   });
 });
