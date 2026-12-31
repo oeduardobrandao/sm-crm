@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getIntlLocale } from '@mesaas/i18n';
-import { PLATFORM_DEFS } from '@mesaas/platforms';
+import { PLATFORM_DEFS, type DisplayFormat } from '@mesaas/platforms';
 import { AlertCircle, Eye, Link2, Send, type LucideIcon } from 'lucide-react';
 import { PhonePageHeader } from '@/components/mobile/PhonePageHeader';
 import { SegmentedControl } from '@/components/mobile/SegmentedControl';
@@ -70,6 +70,8 @@ export interface ExpressPostPhoneProps {
   postId: number | null;
   mediaList: PostMedia[];
   maxFiles: number | undefined;
+  /** The format read from the file, for the gallery. No onChange: nothing to pick here. */
+  videoFormat: { formato: DisplayFormat };
   onMediaChange: (media: PostMedia[]) => void;
   typeChip: ExpressTypeChip | null;
   caption: string;
@@ -119,6 +121,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
     postId,
     mediaList,
     maxFiles,
+    videoFormat,
     onMediaChange,
     typeChip,
     caption,
@@ -280,6 +283,7 @@ export function ExpressPostPhone(props: ExpressPostPhoneProps) {
             postId={postId}
             forStories={isStory}
             maxFiles={maxFiles}
+            videoFormat={videoFormat}
             onChange={onMediaChange}
           />
           {typeChip && (

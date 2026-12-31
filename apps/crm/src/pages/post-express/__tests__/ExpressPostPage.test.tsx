@@ -106,18 +106,47 @@ vi.mock('../../../lib/supabase', () => {
   };
 });
 
+const { galleryProps, VIDEOS } = vi.hoisted(() => {
+  const video = (id: number, width?: number, height?: number) => ({
+    id,
+    kind: 'video',
+    url: 'clip.mp4',
+    original_filename: 'clip.mp4',
+    width,
+    height,
+  });
+  return {
+    galleryProps: { current: null as Record<string, unknown> | null },
+    VIDEOS: {
+      'Simulate 16:9 video': video(2, 1920, 1080),
+      'Simulate 9:16 video': video(3, 1080, 1920),
+      'Simulate square video': video(4, 1080, 1080),
+      'Simulate video without dimensions': video(5),
+    },
+  };
+});
 vi.mock('../../entregas/components/PostMediaGallery', () => ({
-  PostMediaGallery: ({ onChange }: { onChange?: (m: any[]) => void }) => (
-    <div data-testid="media-gallery">
-      <button
-        onClick={() =>
-          onChange?.([{ id: 1, kind: 'image', url: 'test.jpg', original_filename: 'test.jpg' }])
-        }
-      >
-        Simulate Upload
-      </button>
-    </div>
-  ),
+  PostMediaGallery: (props: { onChange?: (m: any[]) => void }) => {
+    galleryProps.current = props;
+    return (
+      <div data-testid="media-gallery">
+        <button
+          onClick={() =>
+            props.onChange?.([
+              { id: 1, kind: 'image', url: 'test.jpg', original_filename: 'test.jpg' },
+            ])
+          }
+        >
+          Simulate Upload
+        </button>
+        {Object.entries(VIDEOS).map(([label, media]) => (
+          <button key={label} type="button" onClick={() => props.onChange?.([media])}>
+            {label}
+          </button>
+        ))}
+      </div>
+    );
+  },
 }));
 
 vi.mock('sonner', () => ({
@@ -377,6 +406,122 @@ describe('ExpressPostPage', () => {
     );
     await waitFor(() => expect(publishInstagramPostNow).toHaveBeenCalledWith(30));
     expect(updateWorkflow).not.toHaveBeenCalled();
+  });
+
+  describe('video orientation from the file', () => {
+    async function compose(video: string) {
+      renderWithProviders(<ExpressPostPage />);
+      await selectClientAndAwaitDraft();
+      fireEvent.click(screen.getByText(video));
+      fireEvent.change(screen.getByPlaceholderText('Escreva a legenda do post aqui...'), {
+        target: { value: 'legenda' },
+      });
+    }
+
+    async function submit(confirm: 'Publicar' | 'Enviar') {
+      const button = screen.getByTestId('express-submit');
+      await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('button', { name: confirm }));
+    }
+
+    beforeEach(() => {
+      vi.mocked(updateWorkflowPost).mockResolvedValue({} as never);
+      vi.mocked(publishInstagramPostNow).mockResolvedValue({ status: 'postado' } as any);
+    });
+
+    it('labels a 16:9 video "Vídeo horizontal" and gives the gallery that format', async () => {
+      await compose('Simulate 16:9 video');
+      expect(screen.getByText('Vídeo horizontal')).toBeTruthy();
+      // No onChange: the gallery offers no format suggestion here.
+      expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'video_horizontal' });
+    });
+
+    it('publishes a 16:9 video as tipo reels with horizontal orientation', async () => {
+      await compose('Simulate 16:9 video');
+      await submit('Publicar');
+      await waitFor(() =>
+        expect(updateWorkflowPost).toHaveBeenCalledWith(
+          30,
+          expect.objectContaining({ tipo: 'reels', video_orientacao: 'horizontal' }),
+        ),
+      );
+    });
+
+    it('sends a 16:9 video for approval with the same pair', async () => {
+      await compose('Simulate 16:9 video');
+      fireEvent.click(screen.getByRole('button', { name: 'Aprovação do cliente' }));
+      await submit('Enviar');
+      await waitFor(() =>
+        expect(updateWorkflowPost).toHaveBeenCalledWith(
+          30,
+          expect.objectContaining({
+            status: 'enviado_cliente',
+            tipo: 'reels',
+            video_orientacao: 'horizontal',
+          }),
+        ),
+      );
+    });
+
+    it.each(['Simulate 9:16 video', 'Simulate square video', 'Simulate video without dimensions'])(
+      'records vertical (%s)',
+      async (video) => {
+        await compose(video);
+        expect(screen.getByText('Vídeo vertical')).toBeTruthy();
+        expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'reels' });
+        await submit('Publicar');
+        await waitFor(() =>
+          expect(updateWorkflowPost).toHaveBeenCalledWith(
+            30,
+            expect.objectContaining({ tipo: 'reels', video_orientacao: 'vertical' }),
+          ),
+        );
+      },
+    );
+
+    it('records vertical for an image', async () => {
+      await compose('Simulate Upload');
+      await submit('Publicar');
+      await waitFor(() =>
+        expect(updateWorkflowPost).toHaveBeenCalledWith(
+          30,
+          expect.objectContaining({ tipo: 'feed', video_orientacao: 'vertical' }),
+        ),
+      );
+    });
+
+    it('records vertical for a 16:9 video in Stories', async () => {
+      await compose('Simulate 16:9 video');
+      fireEvent.click(screen.getByRole('button', { name: 'Stories' }));
+      expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'stories' });
+      await submit('Publicar');
+      await waitFor(() =>
+        expect(updateWorkflowPost).toHaveBeenCalledWith(
+          30,
+          expect.objectContaining({ tipo: 'stories', video_orientacao: 'vertical' }),
+        ),
+      );
+    });
+
+    it('writes the new orientation when the file is swapped after a refused publish', async () => {
+      // The status read says nothing went out, so the page keeps the draft for a retry.
+      vi.mocked(publishInstagramPostNow).mockRejectedValueOnce(new Error('Mídia inválida'));
+      await compose('Simulate 16:9 video');
+      await submit('Publicar');
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Mídia inválida'));
+      expect(vi.mocked(updateWorkflowPost).mock.calls.at(-1)?.[1]).toMatchObject({
+        video_orientacao: 'horizontal',
+      });
+
+      fireEvent.click(screen.getByText('Simulate 9:16 video'));
+      await submit('Publicar');
+      await waitFor(() => expect(updateWorkflowPost).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(updateWorkflowPost).mock.calls.at(-1)?.[1]).toMatchObject({
+        tipo: 'reels',
+        video_orientacao: 'vertical',
+      });
+    });
   });
 
   describe('client approval mode', () => {
@@ -654,6 +799,9 @@ describe('ExpressPostPage in the Vidro toolbar', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '1' } });
     fireEvent.click(await screen.findByText('Simulate Upload'));
     expect(screen.getByText('Escreva a legenda.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Simulate 16:9 video'));
+    expect(screen.getByText('Vídeo horizontal')).toBeTruthy();
+    expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'video_horizontal' });
     fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'Olá' },
     });

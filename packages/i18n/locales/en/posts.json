@@ -57,7 +57,8 @@
   },
   "postType": {
     "feed": "Feed",
-    "reels": "Reels",
+    "reels": "Vertical video",
+    "video_horizontal": "Horizontal video",
     "stories": "Stories",
     "carrossel": "Carousel"
   },

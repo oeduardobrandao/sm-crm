@@ -1,3 +1,4 @@
+import type { VideoOrientacao } from '@mesaas/platforms';
 import { isTikTokAlreadyPublishing } from '../../services/tiktok';
 import type { ExpressDestination } from './expressDestinations';
 
@@ -16,6 +17,8 @@ export interface ExpressPublishArgs {
   destinations: ExpressDestination[];
   caption: string;
   tipo: 'feed' | 'reels' | 'carrossel' | 'stories';
+  /** Written with tipo in one update: a trigger resets it when tipo is not reels. */
+  videoOrientacao: VideoOrientacao;
   onProgress: (d: ExpressDestination, p: DestinationProgress) => void;
 }
 
@@ -33,7 +36,7 @@ export async function publishExpressNow(
   args: ExpressPublishArgs,
   deps: ExpressPublishDeps,
 ): Promise<ExpressPublishResult> {
-  const { postId, destinations, caption, tipo, onProgress } = args;
+  const { postId, destinations, caption, tipo, videoOrientacao, onProgress } = args;
   const hasIg = destinations.includes('instagram');
   const hasTt = destinations.includes('tiktok');
 
@@ -44,6 +47,7 @@ export async function publishExpressNow(
       status: 'aprovado_cliente',
       ig_caption: tipo === 'stories' ? '' : caption.trim(),
       tipo,
+      video_orientacao: videoOrientacao,
       scheduled_at: deps.now(),
     });
   } catch (e) {
