@@ -2,6 +2,7 @@
 import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { signGetUrl } from "../_shared/r2.ts";
 import { McpKeyContext, McpInputError } from "../_shared/mcp-token.ts";
+import type { VideoOrientacao } from "../_shared/platform-registry.ts";
 import { MCP_PROP_MODO, MCP_PROP_ANOTACAO } from "./seed.ts";
 import { throwTaskWriteError } from "./task-errors.ts";
 import {
@@ -549,9 +550,16 @@ function metricsFor(
 
 // ---- posts -------------------------------------------------------------------
 
+const HORIZONTAL_SO_REELS = "video_orientacao 'horizontal' só vale para posts do tipo reels.";
+
+/** Orientação gravada; ausente vale vertical. */
+function orientacaoOf(row: { video_orientacao?: string | null }): VideoOrientacao {
+  return row.video_orientacao === "horizontal" ? "horizontal" : "vertical";
+}
+
 const POST_COLS =
   "id, workflow_id, cliente_id, titulo, tipo, status, ig_caption, conteudo_plain, created_via, " +
-  "instagram_media_id, instagram_permalink, scheduled_at, published_at, created_at";
+  "instagram_media_id, instagram_permalink, scheduled_at, published_at, created_at, video_orientacao";
 
 export async function listPosts(
   d: Deps,
@@ -631,6 +639,7 @@ export async function listPosts(
       cliente_id: p.cliente_id,
       titulo: p.titulo,
       tipo: p.tipo,
+      video_orientacao: orientacaoOf(p),
       status: p.status,
       ig_caption: p.ig_caption ?? null,
       slide_1_text: firstLine(p.conteudo_plain),
@@ -741,6 +750,7 @@ export async function getPost(d: Deps, args: { post_id: number }): Promise<any |
     cliente_id: p.cliente_id,
     titulo: p.titulo,
     tipo: p.tipo,
+    video_orientacao: orientacaoOf(p),
     status: p.status,
     ig_caption: p.ig_caption ?? null,
     conteudo_plain: p.conteudo_plain ?? null,
@@ -1397,7 +1407,7 @@ export async function createWorkflow(
   return wf;
 }
 
-const CREATE_POST_SELECT = "id, workflow_id, cliente_id, titulo, tipo, status, ig_caption, created_via, created_at";
+const CREATE_POST_SELECT = "id, workflow_id, cliente_id, titulo, tipo, video_orientacao, status, ig_caption, created_via, created_at";
 
 export async function createPost(
   d: Deps,
@@ -1406,6 +1416,7 @@ export async function createPost(
     cliente_id?: number;
     titulo: string;
     tipo?: string;
+    video_orientacao?: VideoOrientacao;
     body?: string;
     ig_caption?: string;
   },
@@ -1416,6 +1427,10 @@ export async function createPost(
     throw new McpInputError(
       "Informe exatamente um entre workflow_id (fluxo) ou cliente_id (post avulso).",
     );
+  }
+  // O banco voltaria a vertical em silêncio para qualquer outro tipo.
+  if (args.video_orientacao === "horizontal" && args.tipo !== "reels") {
+    throw new McpInputError(HORIZONTAL_SO_REELS);
   }
 
   if (hasWorkflow) {
@@ -1441,6 +1456,7 @@ export async function createPost(
         conta_id: d.ctx.conta_id,
         titulo: args.titulo,
         tipo: args.tipo ?? "feed",
+        video_orientacao: args.video_orientacao ?? "vertical",
         conteudo: buildTiptapDoc(args.body),
         conteudo_plain: args.body ?? "",
         ig_caption: args.ig_caption ?? null,
@@ -1451,7 +1467,7 @@ export async function createPost(
       .select(CREATE_POST_SELECT)
       .single();
     if (error) throw error;
-    return post;
+    return { ...post, video_orientacao: orientacaoOf(post) };
   }
 
   // Post avulso: sem fluxo, preso direto ao cliente. ordem conta so entre os
@@ -1480,6 +1496,7 @@ export async function createPost(
       conta_id: d.ctx.conta_id,
       titulo: args.titulo,
       tipo: args.tipo ?? "feed",
+      video_orientacao: args.video_orientacao ?? "vertical",
       conteudo: buildTiptapDoc(args.body),
       conteudo_plain: args.body ?? "",
       ig_caption: args.ig_caption ?? null,
@@ -1490,7 +1507,7 @@ export async function createPost(
     .select(CREATE_POST_SELECT)
     .single();
   if (error) throw error;
-  return post;
+  return { ...post, video_orientacao: orientacaoOf(post) };
 }
 
 // Text/caption edits by agents stay off client-facing posts (enviado_cliente is live in
@@ -1500,10 +1517,18 @@ const AGENT_SETTABLE_STATUSES: string[] = ["rascunho", "revisao_interna"];
 
 export async function updatePost(
   d: Deps,
-  args: { post_id: number; titulo?: string; tipo?: string; body?: string; ig_caption?: string; status?: string },
+  args: {
+    post_id: number;
+    titulo?: string;
+    tipo?: string;
+    video_orientacao?: VideoOrientacao;
+    body?: string;
+    ig_caption?: string;
+    status?: string;
+  },
 ): Promise<any> {
   // At least one updatable field.
-  const FIELDS = ["titulo", "tipo", "body", "ig_caption", "status"];
+  const FIELDS = ["titulo", "tipo", "video_orientacao", "body", "ig_caption", "status"];
   if (!FIELDS.some((f) => Object.hasOwn(args, f))) {
     throw new McpInputError("Informe ao menos um campo para atualizar.");
   }
@@ -1517,7 +1542,7 @@ export async function updatePost(
   // Prefetch for granular errors (distinguish not-found from not-editable).
   const { data: existing } = await d.db
     .from("workflow_posts")
-    .select("id, status, cliente_id, responsavel_id")
+    .select("id, status, tipo, cliente_id, responsavel_id")
     .eq("conta_id", d.ctx.conta_id)
     .eq("id", args.post_id)
     .maybeSingle();
@@ -1530,11 +1555,15 @@ export async function updatePost(
   if (!EDITABLE_STATUSES.includes(currentStatus)) {
     throw new McpInputError(`Post em estado '${currentStatus}' não pode ser editado pelo agente.`);
   }
+  if (args.video_orientacao === "horizontal" && (args.tipo ?? (existing as any).tipo) !== "reels") {
+    throw new McpInputError(HORIZONTAL_SO_REELS);
+  }
 
   // Build payload with presence checks so "" clears (never ignored).
   const payload: Record<string, unknown> = {};
   if (Object.hasOwn(args, "titulo")) payload.titulo = args.titulo;
   if (Object.hasOwn(args, "tipo")) payload.tipo = args.tipo;
+  if (Object.hasOwn(args, "video_orientacao")) payload.video_orientacao = args.video_orientacao;
   if (Object.hasOwn(args, "body")) {
     payload.conteudo = buildTiptapDoc(args.body); // "" -> valid empty doc
     payload.conteudo_plain = args.body ?? "";
@@ -1556,13 +1585,13 @@ export async function updatePost(
     .eq("conta_id", d.ctx.conta_id)
     .eq("id", args.post_id)
     .in("status", EDITABLE_STATUSES)
-    .select("id, workflow_id, titulo, tipo, status, ig_caption, created_via, updated_at")
+    .select("id, workflow_id, titulo, tipo, video_orientacao, status, ig_caption, created_via, updated_at")
     .maybeSingle();
   if (error) throw error;
   if (!data) {
     throw new McpInputError("Post não pôde ser atualizado (estado alterado). Tente novamente.");
   }
-  return data;
+  return { ...data, video_orientacao: orientacaoOf(data) };
 }
 
 const OPTION_TYPES = ["select", "status", "multiselect"];
