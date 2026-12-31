@@ -8,7 +8,13 @@ import { GripVertical, Lock, Folder } from 'lucide-react';
 import { MonthGrid } from '@/components/ui/month-grid';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import type { ClientePost } from '@/store/posts';
-import { TIPO_LABELS, TIPO_COLORS, LOCKED_STATUSES, LOCKED_TOOLTIPS } from '../postLabels';
+import {
+  TIPO_LABELS,
+  TIPO_COLORS,
+  LOCKED_STATUSES,
+  LOCKED_TOOLTIPS,
+  postFormat,
+} from '../postLabels';
 
 // Re-exported for existing consumers (UnscheduledPostsSidebar, WorkflowCalendarView) —
 // postLabels.ts is the single source now, shared with the Publicações kanban's drag guard.
@@ -79,7 +85,7 @@ function PostPill({
   // surface + the workflow name, which says *whose* it is instead of merely "not yours".
   const tooltip = isLocked
     ? LOCKED_TOOLTIPS[post.status] || ''
-    : `${TIPO_LABELS[post.tipo]} · ${time} · ${workflowLabel}${foreignSuffix}`;
+    : `${TIPO_LABELS[postFormat(post)]} · ${time} · ${workflowLabel}${foreignSuffix}`;
 
   return (
     <div
@@ -87,7 +93,7 @@ function PostPill({
       role="button"
       tabIndex={0}
       aria-pressed={isSelected}
-      aria-label={`${TIPO_LABELS[post.tipo]} — ${titulo}${time ? ` — ${time}` : ''}${
+      aria-label={`${TIPO_LABELS[postFormat(post)]} — ${titulo}${time ? ` — ${time}` : ''}${
         !isCurrentWorkflow ? t('calendarGrid.ariaWorkflow', { workflow: workflowLabel }) : ''
       }`}
       className={`calendar-post-card${isSelected ? ' selected' : ''}${
@@ -102,10 +108,10 @@ function PostPill({
       <div className="post-card-meta">
         <span
           className="post-card-dash"
-          style={{ background: TIPO_COLORS[post.tipo] }}
+          style={{ background: TIPO_COLORS[postFormat(post)] }}
           aria-hidden="true"
         />
-        <span className="post-card-tipo">{TIPO_LABELS[post.tipo]}</span>
+        <span className="post-card-tipo">{TIPO_LABELS[postFormat(post)]}</span>
         {time && <span className="post-card-time">{time}</span>}
         {isLocked && <Lock className="post-card-lock h-2.5 w-2.5" aria-hidden="true" />}
         {canDrag && (
@@ -188,10 +194,10 @@ function DayPostsPopover({
               >
                 <span
                   className="calendar-day-popover-dot"
-                  style={{ background: TIPO_COLORS[post.tipo] }}
+                  style={{ background: TIPO_COLORS[postFormat(post)] }}
                   aria-hidden="true"
                 />
-                <span className="calendar-day-popover-tipo">{TIPO_LABELS[post.tipo]}</span>
+                <span className="calendar-day-popover-tipo">{TIPO_LABELS[postFormat(post)]}</span>
                 <span className="calendar-day-popover-row-title">
                   {post.titulo || t('calendarGrid.untitled')}
                 </span>

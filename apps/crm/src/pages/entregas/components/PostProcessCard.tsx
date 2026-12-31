@@ -25,7 +25,7 @@ import { PessoaAvatar } from '@/components/PessoaAvatar';
 import { getInitials } from '@/lib/initials';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { publicacaoPill, type PostEntity } from '../boardEntity';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { PostStatusChip } from './PostStatusChip';
 import { DeadlinePill } from './DeadlinePill';
 import { PublicacaoPillContent } from './PublicacaoPillContent';
@@ -130,7 +130,7 @@ export function PostProcessCard({
   const progressFill = progressColor(etapaIdx, total);
   const post = entity.process.post;
   const cliente = entity.cliente;
-  const TipoIcon = TIPO_ICONS[post.tipo];
+  const TipoIcon = TIPO_ICONS[postFormat(post)];
   const publicacao = showPublishDate ? publicacaoPill(entity) : null;
   const pillStyle: React.CSSProperties = {
     fontSize: '0.66rem',
@@ -295,7 +295,7 @@ export function PostProcessCard({
               ·
             </span>
             <span className="board-card-type-status-chip-label" style={{ fontSize: 'inherit' }}>
-              {TIPO_LABELS[post.tipo]}
+              {TIPO_LABELS[postFormat(post)]}
             </span>
           </span>
         </div>

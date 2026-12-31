@@ -12,7 +12,8 @@ import {
 import { useDateFnsLocale } from '@mesaas/i18n';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { CONTENT_FORMAT_LABELS } from '@mesaas/platforms';
+import { CONTENT_FORMAT_LABELS, type DisplayFormat } from '@mesaas/platforms';
+import { FORMAT_ORDER, postFormat } from '@/pages/entregas/postLabels';
 import { cn } from '@/lib/utils';
 import { GroupedList } from '@/components/mobile/GroupedList';
 import type { ClientePostCalendarProps } from './ClientePostCalendar';
@@ -26,9 +27,10 @@ function weekDayInitials(locale: Locale): string[] {
 }
 
 /** Same colours as the desktop calendar's pills, one per content format. */
-const TIPO_COLORS: Record<string, string> = {
+const TIPO_COLORS: Record<DisplayFormat, string> = {
   feed: '#3b82f6',
   reels: '#8b5cf6',
+  video_horizontal: '#f97316',
   stories: '#f59e0b',
   carrossel: '#10b981',
 };
@@ -64,9 +66,10 @@ export function ClientePostCalendarPhone({
 
   if (events.length === 0) return null;
 
-  const tipoLabels: Record<string, string> = {
+  const tipoLabels: Record<DisplayFormat, string> = {
     feed: t('detail.contentFormat.feed', CONTENT_FORMAT_LABELS.feed),
     reels: t('detail.contentFormat.reels', CONTENT_FORMAT_LABELS.reels),
+    video_horizontal: t('detail.contentFormat.video_horizontal'),
     stories: t('detail.contentFormat.stories', CONTENT_FORMAT_LABELS.stories),
     carrossel: t('detail.contentFormat.carrossel', CONTENT_FORMAT_LABELS.carrossel),
   };
@@ -142,7 +145,7 @@ export function ClientePostCalendarPhone({
                     <i
                       key={j}
                       className="phone-ent-v-dot"
-                      style={{ background: TIPO_COLORS[ev.tipo] ?? 'var(--phone-label-secondary)' }}
+                      style={{ background: TIPO_COLORS[postFormat(ev)] }}
                     />
                   ))}
                 </span>
@@ -166,7 +169,7 @@ export function ClientePostCalendarPhone({
           className="phone-ent-v-group"
         >
           {selectedEvents.map((ev) => {
-            const tipoLabel = tipoLabels[ev.tipo] || ev.tipo;
+            const tipoLabel = tipoLabels[postFormat(ev)];
             const busy = postUpdating === ev.postId;
             return (
               <li key={ev.postId} className="phone-cell phone-ent-v-cal-item">
@@ -178,7 +181,7 @@ export function ClientePostCalendarPhone({
                 >
                   <i
                     className="phone-ent-v-dot phone-ent-v-dot--lg"
-                    style={{ background: TIPO_COLORS[ev.tipo] ?? 'var(--phone-label-secondary)' }}
+                    style={{ background: TIPO_COLORS[postFormat(ev)] }}
                     aria-hidden="true"
                   />
                   <span className="phone-ent-v-cal-item__text">
@@ -240,9 +243,10 @@ export function ClientePostCalendarPhone({
       )}
 
       <p className="phone-ent-v-legend" aria-hidden="true">
-        {Object.entries(TIPO_COLORS).map(([tipo, color]) => (
-          <span key={tipo} className="phone-ent-v-legend__item">
-            <i className="phone-ent-v-dot" style={{ background: color }} /> {tipoLabels[tipo]}
+        {FORMAT_ORDER.map((format) => (
+          <span key={format} className="phone-ent-v-legend__item">
+            <i className="phone-ent-v-dot" style={{ background: TIPO_COLORS[format] }} />{' '}
+            {tipoLabels[format]}
           </span>
         ))}
       </p>

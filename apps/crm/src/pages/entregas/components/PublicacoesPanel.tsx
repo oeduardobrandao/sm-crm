@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonStatus } from '@/components/ui/skeletons';
 import { ScheduleButton } from './ScheduleButton';
 import { formatPostDate } from '@/utils/postDate';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { PostStatusChip } from './PostStatusChip';
 import { sanitizeUrl } from '@/router';
@@ -34,6 +34,7 @@ export function toWorkflowPost(p: ScheduledPost): WorkflowPost {
     conteudo: null,
     conteudo_plain: '',
     tipo: p.tipo,
+    video_orientacao: p.video_orientacao,
     ordem: p.ordem,
     status: p.status,
     responsavel_id: p.responsavel_id,
@@ -97,7 +98,7 @@ export function PublicacoesPanel({
                 onClick={openable ? () => onPostClick(p) : undefined}
               >
                 <div className="item-top">
-                  <span className="post-tipo-badge">{TIPO_LABELS[p.tipo]}</span>
+                  <span className="post-tipo-badge">{TIPO_LABELS[postFormat(p)]}</span>
                   <PostStatusChip post={p} registry={statusRegistry} />
                 </div>
                 <div className="item-title">{p.cliente_nome || '—'}</div>

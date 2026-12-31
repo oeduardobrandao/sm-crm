@@ -388,6 +388,7 @@ export default function EntregasTab() {
         workflowTitle: post.workflow_titulo,
         date: parsed,
         tipo: post.tipo,
+        video_orientacao: post.video_orientacao,
         status: post.status,
       });
     }

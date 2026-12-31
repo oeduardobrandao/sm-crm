@@ -147,6 +147,7 @@ import {
   getPostPublishState,
   isVisibleToClient,
   VISIBILITY_BADGE_LABEL,
+  postFormat,
 } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { useClienteContexto } from '@/hooks/useClienteContexto';
@@ -2101,7 +2102,7 @@ function SortablePostItem({
             ) : (
               <ChevronRight className="h-4 w-4 drawer-post-chevron" />
             )}
-            <span className="post-tipo-badge">{TIPO_LABELS[post.tipo]}</span>
+            <span className="post-tipo-badge">{TIPO_LABELS[postFormat(post)]}</span>
             <span
               className={`drawer-post-visibility${isExternallyVisible ? ' is-visible' : ''}`}
               title={

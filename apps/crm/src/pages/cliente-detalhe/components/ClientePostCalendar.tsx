@@ -1,6 +1,7 @@
 import { isSameDay } from 'date-fns';
 import { useTranslation } from 'react-i18next';
-import { CONTENT_FORMAT_LABELS } from '@mesaas/platforms';
+import { CONTENT_FORMAT_LABELS, type DisplayFormat } from '@mesaas/platforms';
+import { FORMAT_ORDER, postFormat } from '@/pages/entregas/postLabels';
 import { MonthGrid } from '@/components/ui/month-grid';
 import type { WorkflowPost } from '@/store';
 import { useIntlLocale } from '@mesaas/i18n';
@@ -15,6 +16,8 @@ export interface PostCalendarEvent {
   workflowTitle: string | null;
   date: Date;
   tipo: WorkflowPost['tipo'];
+  /** Ausente conta como vertical. */
+  video_orientacao?: WorkflowPost['video_orientacao'];
   status: WorkflowPost['status'];
 }
 
@@ -122,15 +125,17 @@ export function ClientePostCalendar({
   const calMonth = calendarMonth.getMonth();
   const monthNamesLocal = Array.from({ length: 12 }, (_, i) => tc(`months.${i}`));
 
-  const tipoColors: Record<string, string> = {
+  const tipoColors: Record<DisplayFormat, string> = {
     feed: '#3b82f6',
     reels: '#8b5cf6',
+    video_horizontal: '#f97316',
     stories: '#f59e0b',
     carrossel: '#10b981',
   };
-  const tipoLabels: Record<string, string> = {
+  const tipoLabels: Record<DisplayFormat, string> = {
     feed: t('detail.contentFormat.feed', CONTENT_FORMAT_LABELS.feed),
     reels: t('detail.contentFormat.reels', CONTENT_FORMAT_LABELS.reels),
+    video_horizontal: t('detail.contentFormat.video_horizontal'),
     stories: t('detail.contentFormat.stories', CONTENT_FORMAT_LABELS.stories),
     carrossel: t('detail.contentFormat.carrossel', CONTENT_FORMAT_LABELS.carrossel),
   };
@@ -165,9 +170,10 @@ export function ClientePostCalendar({
               const dayEvents = events.filter((e) => isSameDay(e.date, date));
               const hasEvents = dayEvents.length > 0;
               const isDayToday = isSameDay(date, new Date());
-              const byTipo: Record<string, number> = {};
+              const byFormat = new Map<DisplayFormat, number>();
               for (const ev of dayEvents) {
-                byTipo[ev.tipo] = (byTipo[ev.tipo] || 0) + 1;
+                const format = postFormat(ev);
+                byFormat.set(format, (byFormat.get(format) ?? 0) + 1);
               }
               return (
                 <ClientCalendarDayButton
@@ -180,17 +186,17 @@ export function ClientePostCalendar({
                 >
                   <span className="day-number">{d}</span>
                   <div className="day-events">
-                    {Object.entries(byTipo).map(([tipo, count]) => (
+                    {FORMAT_ORDER.filter((format) => byFormat.has(format)).map((format) => (
                       <div
-                        key={tipo}
+                        key={format}
                         className="event-pill"
                         style={{
-                          background: `${tipoColors[tipo]}18`,
-                          color: tipoColors[tipo],
+                          background: `${tipoColors[format]}18`,
+                          color: tipoColors[format],
                           fontWeight: 600,
                         }}
                       >
-                        {count} {tipoLabels[tipo] || tipo}
+                        {byFormat.get(format)} {tipoLabels[format]}
                       </div>
                     ))}
                   </div>
@@ -229,17 +235,17 @@ export function ClientePostCalendar({
                   <div className="item-top">
                     <div
                       className="item-badge"
-                      style={{ background: tipoColors[ev.tipo] || '#6b7280' }}
+                      style={{ background: tipoColors[postFormat(ev)] || '#6b7280' }}
                     />
                     <span
                       className="badge"
                       style={{
                         fontSize: '0.65rem',
-                        background: `${tipoColors[ev.tipo]}18`,
-                        color: tipoColors[ev.tipo],
+                        background: `${tipoColors[postFormat(ev)]}18`,
+                        color: tipoColors[postFormat(ev)],
                       }}
                     >
-                      {(tipoLabels[ev.tipo] || ev.tipo).toUpperCase()}
+                      {tipoLabels[postFormat(ev)].toUpperCase()}
                     </span>
                   </div>
                   <div className="item-title">{ev.postTitle}</div>
@@ -393,10 +399,13 @@ export function ClientePostCalendar({
 
       {/* Legend */}
       <div className="cliente-post-calendar__legend">
-        {Object.entries(tipoColors).map(([tipo, color]) => (
-          <span key={tipo} className="cliente-post-calendar__legend-item">
-            <span className="cliente-post-calendar__legend-marker" style={{ background: color }} />
-            {tipoLabels[tipo] || tipo}
+        {FORMAT_ORDER.map((format) => (
+          <span key={format} className="cliente-post-calendar__legend-item">
+            <span
+              className="cliente-post-calendar__legend-marker"
+              style={{ background: tipoColors[format] }}
+            />
+            {tipoLabels[format]}
           </span>
         ))}
       </div>

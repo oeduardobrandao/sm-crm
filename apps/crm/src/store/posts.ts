@@ -375,6 +375,8 @@ export function applyTikTokTargetState<T extends object>(
  * schedule/cancel/retry to the correct platform service instead of assuming
  * Instagram for every post (see toWorkflowPost in PublicacoesPanel.tsx).
  *
+ * video_orientacao: same rule, migration 20261231000001 must be applied first.
+ *
  * cliente_id: selecting this column requires migration 20260830000001 already
  * deployed (workflow_posts.cliente_id) -- querying it against an undeployed
  * database is a runtime PostgREST error, not a type error. This branch deploys

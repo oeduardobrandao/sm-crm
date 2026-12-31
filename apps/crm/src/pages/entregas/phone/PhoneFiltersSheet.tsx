@@ -16,7 +16,7 @@ import {
   type FiltersMode,
 } from '../components/EntregasFilters';
 import { PRAZO_PRESET_LABELS, PRAZO_PRESET_ORDER } from '../etapaPrazo';
-import { TIPO_LABELS, TIPO_ORDER } from '../postLabels';
+import { FORMAT_ORDER, TIPO_LABELS } from '../postLabels';
 import type { StatusRegistry } from '../statusRegistry';
 import './entregasPhone.css';
 
@@ -122,10 +122,10 @@ export function activeFilterChips(
         filterTemplates: without(filters.filterTemplates, id),
       });
   if (mode === 'posts')
-    for (const tipo of filters.filterTipos)
-      push('tipo', tipo, TIPO_LABELS[tipo], {
+    for (const format of filters.filterTipos)
+      push('tipo', format, TIPO_LABELS[format], {
         ...filters,
-        filterTipos: without(filters.filterTipos, tipo),
+        filterTipos: without(filters.filterTipos, format),
       });
   return chips;
 }
@@ -318,11 +318,11 @@ export function PhoneFiltersSheet({
       type: 'chips',
       key: 'tipo',
       label: t('filters.groups.tipo'),
-      chips: TIPO_ORDER.map((tipo) => ({
-        key: tipo,
-        label: TIPO_LABELS[tipo],
-        selected: filters.filterTipos.includes(tipo),
-        onToggle: () => onChange({ ...filters, filterTipos: toggle(filters.filterTipos, tipo) }),
+      chips: FORMAT_ORDER.map((format) => ({
+        key: format,
+        label: TIPO_LABELS[format],
+        selected: filters.filterTipos.includes(format),
+        onToggle: () => onChange({ ...filters, filterTipos: toggle(filters.filterTipos, format) }),
       })),
     });
   sections.push({

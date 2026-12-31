@@ -1174,6 +1174,7 @@ export function PostEditorBody({
                   current: currentPlatforms,
                   published: publishedPlatforms,
                   tipo: post.tipo,
+                  orientacao: post.video_orientacao,
                   tiktokFeatureEnabled: features?.feature_tiktok === true,
                   hasActiveTikTokAccount,
                 })}
@@ -1557,6 +1558,7 @@ export function PostEditorBody({
               current: currentPlatforms,
               published: publishedPlatforms,
               tipo: post.tipo,
+              orientacao: post.video_orientacao,
               tiktokFeatureEnabled: features?.feature_tiktok === true,
               hasActiveTikTokAccount,
             })}

@@ -2,7 +2,7 @@ import type { FilterState, StatusFilter } from './components/EntregasFilters';
 import { EMPTY_FILTERS } from './components/EntregasFilters';
 import { MATERIAL_KINDS } from './materialSummary';
 import type { EntregasMode } from './components/ModeToggle';
-import { TIPO_ORDER } from './postLabels';
+import { FORMAT_ORDER } from './postLabels';
 import { isStatusKeyToken } from './statusRegistry';
 import type { StatusKey } from './statusRegistry';
 import { PRAZO_PRESET_ORDER } from './etapaPrazo';
@@ -147,7 +147,7 @@ export function parseEntregasQuery(p: URLSearchParams): EntregasViewState {
     filterStatus: oneOf('status', STATUS_VALUES),
     filterEtapas: p.getAll('etapas'),
     filterTemplates: nums('templates'),
-    filterTipos: oneOf('tipos', TIPO_ORDER),
+    filterTipos: oneOf('tipos', FORMAT_ORDER),
     // Canonical statuses plus 'custom:<uuid>' tokens. Unknown custom ids
     // simply match no post; the filter UI prunes them on the next change.
     filterPostStatus: p.getAll('pstatus').filter(isStatusKeyToken) as StatusKey[],

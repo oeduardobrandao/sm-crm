@@ -29,7 +29,7 @@ import {
   formatEtapaPrazo,
   type DeadlineInfo,
 } from '../etapaPrazo';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { TIPO_ICONS } from '../tipoIcons';
 import { PostStatusChip } from '../components/PostStatusChip';
 import type { StatusRegistry } from '../statusRegistry';
@@ -180,7 +180,7 @@ function Publica({ post }: { post: ActivePost }) {
 }
 
 function TipoIcon({ post, dim }: { post: ActivePost; dim?: boolean }) {
-  const Icon = TIPO_ICONS[post.tipo];
+  const Icon = TIPO_ICONS[postFormat(post)];
   return (
     <span className={`fila-row-icon${dim ? ' is-dim' : ''}`}>
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -214,7 +214,7 @@ function etapaStatus(item: FilaItem, now: Date): string | null {
 /** Contexto de uma linha. Fluxo em grupo já tem cabeçalho, então a linha
  *  agrupada só diz o tipo; a solta carrega cliente, fluxo e etapa. */
 function rowContext(item: FilaItem, inGroup: boolean): string {
-  const tipo = TIPO_LABELS[item.post.tipo];
+  const tipo = TIPO_LABELS[postFormat(item.post)];
   if (inGroup) return tipo;
   if (item.entity) {
     return joinDot(
@@ -340,7 +340,7 @@ function ChegandoRow({
   onClick: () => void;
 }) {
   const sub = inGroup
-    ? TIPO_LABELS[item.post.tipo]
+    ? TIPO_LABELS[postFormat(item.post)]
     : joinDot(
         item.post.cliente_nome,
         item.entity ? i18n.t('entregasViews:shared.individual') : null,
@@ -624,7 +624,7 @@ export function MinhaFilaView({
         >
           <span className="fila-top-icon">
             {(() => {
-              const Icon = TIPO_ICONS[top.post.tipo];
+              const Icon = TIPO_ICONS[postFormat(top.post)];
               return <Icon className="h-5 w-5" aria-hidden="true" />;
             })()}
           </span>
@@ -634,7 +634,7 @@ export function MinhaFilaView({
             <span className="fila-top-sub">
               {joinDot(
                 top.post.cliente_nome,
-                TIPO_LABELS[top.post.tipo],
+                TIPO_LABELS[postFormat(top.post)],
                 etapaStatus(top, now),
                 publicaRelativa(top.post, now),
               )}
@@ -771,7 +771,7 @@ function FilaPhoneRow({
   indent?: boolean;
   onClick: () => void;
 }) {
-  const Icon = TIPO_ICONS[post.tipo];
+  const Icon = TIPO_ICONS[postFormat(post)];
   return (
     <li className="phone-cell">
       <button
@@ -914,7 +914,7 @@ function FilaPhoneChegando({
       indent={inGroup}
       subtitle={
         inGroup
-          ? TIPO_LABELS[item.post.tipo]
+          ? TIPO_LABELS[postFormat(item.post)]
           : joinDot(
               item.post.cliente_nome,
               item.entity ? t('shared.individual') : null,
@@ -1127,7 +1127,7 @@ function FilaPhone({
           <span className="phone-ent-v-hero__sub">
             {joinDot(
               top.post.cliente_nome,
-              TIPO_LABELS[top.post.tipo],
+              TIPO_LABELS[postFormat(top.post)],
               etapaStatus(top, now),
               publicaRelativa(top.post, now),
             )}

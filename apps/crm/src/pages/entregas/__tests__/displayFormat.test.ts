@@ -1,3 +1,4 @@
+import { TIPO_ICONS } from '../tipoIcons';
 import { describe, expect, it } from 'vitest';
 import {
   CONTENT_FORMATS,
@@ -41,5 +42,11 @@ describe('mediaOrientacao', () => {
     [undefined, 1080, null],
   ])('mediaOrientacao(%s, %s) is %s', (w, h, expected) => {
     expect(mediaOrientacao(w, h)).toBe(expected);
+  });
+});
+
+describe('TIPO_ICONS', () => {
+  it('draws the two video formats differently', () => {
+    expect(TIPO_ICONS.reels).not.toBe(TIPO_ICONS.video_horizontal);
   });
 });

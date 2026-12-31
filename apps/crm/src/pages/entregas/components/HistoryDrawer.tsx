@@ -38,7 +38,7 @@ import { PropertyPanel } from './PropertyPanel';
 import PostCommentSummary from './PostCommentSummary';
 import { WorkflowHistoryList } from './WorkflowHistoryView';
 import { buildWorkflowTimeline } from './workflowTimeline';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { PostStatusChip } from './PostStatusChip';
 import { PhoneNavBar } from '@/components/mobile/PhoneNavBar';
@@ -257,7 +257,7 @@ export function HistoryDrawer({
                     ) : (
                       <ChevronRight className="h-4 w-4 drawer-post-chevron" />
                     )}
-                    <span className="post-tipo-badge">{TIPO_LABELS[post.tipo]}</span>
+                    <span className="post-tipo-badge">{TIPO_LABELS[postFormat(post)]}</span>
                     <span className="drawer-post-titulo">
                       {post.titulo || t('shared.postUntitled')}
                     </span>

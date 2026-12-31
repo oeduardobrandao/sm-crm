@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { CircleDashed } from 'lucide-react';
 import type { ActivePost } from '../../../store';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { PostStatusChip } from './PostStatusChip';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import '../phone/entregasPhone.css';
@@ -62,8 +62,8 @@ export function SemProcessoSection({
                   {post.titulo || t('calendarGrid.untitled')}
                 </span>
                 <span className="phone-ent-sem__meta">
-                  {post.cliente_nome || t('listGroups.noCliente')} · {TIPO_LABELS[post.tipo]} ·{' '}
-                  {t('calendarGrid.avulso')}
+                  {post.cliente_nome || t('listGroups.noCliente')} · {TIPO_LABELS[postFormat(post)]}{' '}
+                  · {t('calendarGrid.avulso')}
                 </span>
                 <PostStatusChip post={post} registry={registry} />
               </button>
@@ -110,7 +110,7 @@ export function SemProcessoSection({
             }}
           >
             <div className="item-top">
-              <span className="board-post-tipo">{TIPO_LABELS[post.tipo]}</span>
+              <span className="board-post-tipo">{TIPO_LABELS[postFormat(post)]}</span>
               <PostStatusChip post={post} registry={registry} />
             </div>
             <div className="item-title">{post.titulo || t('calendarGrid.untitled')}</div>

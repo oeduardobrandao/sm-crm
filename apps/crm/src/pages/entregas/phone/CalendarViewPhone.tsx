@@ -26,7 +26,7 @@ import { GroupedList, Cell } from '@/components/mobile/GroupedList';
 import { useSheetActions } from '@/components/mobile/sheetActions';
 import type { BoardCard } from '../hooks/useEntregasData';
 import { dateDayKey, summarizeDay } from '../hooks/scheduledPostsUtils';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { PostStatusChip } from '../components/PostStatusChip';
 import { ScheduleButton } from '../components/ScheduleButton';
 import { toWorkflowPost } from '../components/PublicacoesPanel';
@@ -164,7 +164,7 @@ function PostRow({
           <span className="phone-ent-v-cal-item__client-name">
             {post.cliente_nome || t('shared.noCliente')}
           </span>
-          <span className="phone-ent-v-cal-item__tipo">{TIPO_LABELS[post.tipo]}</span>
+          <span className="phone-ent-v-cal-item__tipo">{TIPO_LABELS[postFormat(post)]}</span>
         </span>
         <span className="phone-ent-v-cal-item__title">
           {post.titulo || t('shared.untitledPost')}

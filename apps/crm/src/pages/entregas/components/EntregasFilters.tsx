@@ -1,3 +1,4 @@
+import type { DisplayFormat } from '@mesaas/platforms';
 import { i18n } from '@mesaas/i18n';
 import { useTranslation } from 'react-i18next';
 import { useState, type ReactNode } from 'react';
@@ -36,8 +37,8 @@ import {
 } from '@/components/ui/sheet';
 import { PessoaAvatar } from '@/components/PessoaAvatar';
 import { getInitials } from '@/lib/initials';
-import type { Cliente, Membro, WorkflowPost, WorkflowTemplate } from '../../../store';
-import { TIPO_ORDER, TIPO_LABELS, TIPO_COLORS } from '../postLabels';
+import type { Cliente, Membro, WorkflowTemplate } from '../../../store';
+import { FORMAT_ORDER, TIPO_LABELS, TIPO_COLORS } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import type { StatusKey } from '../statusRegistry';
 import { PRAZO_PRESET_LABELS, PRAZO_PRESET_ORDER, type PrazoPreset } from '../etapaPrazo';
@@ -56,7 +57,7 @@ export interface FilterState {
   filterSearch: string;
   filterEtapas: string[];
   filterTemplates: number[];
-  filterTipos: WorkflowPost['tipo'][];
+  filterTipos: DisplayFormat[];
   filterPostStatus: StatusKey[];
   /** Pedido de material (Publicações only). Read as `?? []`: callers/saved views may lack it. */
   filterMaterial: MaterialKind[];
@@ -488,10 +489,10 @@ export function EntregasFilters({
   const templateOptions = sortedTemplates
     .filter((tpl) => tpl.id != null)
     .map((tpl) => ({ value: tpl.id!, label: tpl.nome }));
-  const tipoOptions = TIPO_ORDER.map((tipo) => ({
-    value: tipo,
-    label: TIPO_LABELS[tipo],
-    color: TIPO_COLORS[tipo],
+  const tipoOptions = FORMAT_ORDER.map((format) => ({
+    value: format,
+    label: TIPO_LABELS[format],
+    color: TIPO_COLORS[format],
   }));
   const postStatusOptions = statusRegistry.options.map((o) => ({
     value: o.key,

@@ -4,6 +4,7 @@ vi.mock('../../lib/supabase');
 
 import * as supabaseModule from '../../lib/supabase';
 import {
+  POST_CONTEXT_COLUMNS,
   TIKTOK_TARGET_STATE_EMBED,
   applyTikTokTargetState,
   getActivePosts,
@@ -226,6 +227,7 @@ describe('loaders embed the TikTok destination and map it', () => {
     const [awaiting] = await getAwaitingClientePosts();
     expect(awaiting.tiktok_post_url).toBe('https://t/2');
 
+    expect(POST_CONTEXT_COLUMNS).toContain('video_orientacao');
     for (const select of selects()) {
       expect(select).toContain(TIKTOK_TARGET_STATE_EMBED);
       expect(select).not.toMatch(/(^|[ ,])tiktok_publish_status/);

@@ -157,11 +157,12 @@ export function destinationToggleOptions(args: {
   /** Destinos cujo estado resolvido é 'publicado' (resolveDestinationState). */
   published: PlatformId[];
   tipo: ContentFormat;
+  orientacao?: string | null;
   tiktokFeatureEnabled: boolean;
   hasActiveTikTokAccount: boolean;
 }): DestinationToggleOption[] {
-  const { boardPlatforms, current, published, tipo, tiktokFeatureEnabled, hasActiveTikTokAccount } =
-    args;
+  const { boardPlatforms, current, published, tipo, orientacao } = args;
+  const { tiktokFeatureEnabled, hasActiveTikTokAccount } = args;
   return PLATFORM_IDS.filter((p) => {
     if (current.includes(p)) return true;
     if (!boardPlatforms.includes(p)) return false;
@@ -178,7 +179,7 @@ export function destinationToggleOptions(args: {
       } else if (!supportsFormat(p, tipo)) {
         disabledReason = i18n.t('entregas:destinationToggle.unsupportedFormat', {
           platform: PLATFORM_DEFS[p].label,
-          format: TIPO_LABELS[tipo],
+          format: TIPO_LABELS[displayFormat(tipo, orientacao)],
         });
       } else if (p === 'tiktok' && !hasActiveTikTokAccount) {
         disabledReason = i18n.t('entregas:destinationToggle.noTikTokAccount');

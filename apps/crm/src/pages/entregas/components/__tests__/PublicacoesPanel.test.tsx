@@ -35,7 +35,7 @@ vi.mock('../../../../store/posts', async (importOriginal) => ({
   hasPendingEditSuggestion: vi.fn(async () => false),
 }));
 
-import { PublicacoesPanel } from '../PublicacoesPanel';
+import { PublicacoesPanel, toWorkflowPost } from '../PublicacoesPanel';
 import { scheduleInstagramPost, cancelInstagramSchedule } from '../../../../services/instagram';
 import { scheduleTikTokPost, cancelTikTokSchedule } from '../../../../services/tiktok';
 
@@ -98,6 +98,14 @@ describe('PublicacoesPanel', () => {
 
     expect(cancelTikTokSchedule).toHaveBeenCalledWith(1);
     expect(cancelInstagramSchedule).not.toHaveBeenCalled();
+  });
+
+  it('keeps the video orientation in the label and in the rebuilt WorkflowPost', () => {
+    const post = makeScheduledPost({ tipo: 'reels', video_orientacao: 'horizontal' });
+    expect(toWorkflowPost(post).video_orientacao).toBe('horizontal');
+
+    render(<PublicacoesPanel posts={[post]} {...baseProps} />);
+    expect(screen.getByText('Vídeo horizontal')).toBeInTheDocument();
   });
 
   it('disables the schedule button for a tiktok-targeted aprovado_cliente post (no settings UI in the compact panel)', () => {
