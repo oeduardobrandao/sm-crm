@@ -12,6 +12,7 @@
 -- vo.7 a converted item refuses a change of only video_orientacao
 -- vo.8 a dated item outside the linha's month is still accepted
 -- vo.9 column grants
+-- vo.10 a converted non-reels item sent as horizontal is normalized, not refused
 
 create or replace function pg_temp.vo_env(
   out ws uuid, out usr uuid, out cli bigint, out wf bigint, out post bigint)
@@ -210,5 +211,30 @@ begin
   assert has_column_privilege('authenticated', 'public.linha_editorial_itens', 'video_orientacao', 'UPDATE'), 'update';
   assert not has_column_privilege('anon', 'public.linha_editorial_itens', 'video_orientacao', 'SELECT'), 'anon';
   raise notice 'PASS vo.9';
+end $$;
+rollback;
+
+-- vo.10 trigger order: the normalizer (..._a0_...) runs before linha_item_guard, so the guard
+-- compares vertical with vertical. In the other order this raises linha_item_convertido.
+begin;
+select et_grant_hosted_parity(array['linhas_editoriais','linha_editorial_colunas','linha_editorial_itens','linha_editorial_respostas']);
+do $$
+declare e record; l record; v_err text;
+begin
+  e := pg_temp.vo_env();
+  l := pg_temp.vo_linha(e.ws, e.cli, e.usr);
+  update linha_editorial_itens set tipo = 'feed' where id = l.item;
+  update linha_editorial_itens set post_id = e.post where id = l.item;
+
+  perform pg_temp.vo_as(e.usr);
+  begin
+    update linha_editorial_itens set video_orientacao = 'horizontal' where id = l.item;
+  exception when others then v_err := sqlerrm;
+  end;
+  execute 'reset role';
+
+  assert v_err is null, format('converted non-reels item: %s', v_err);
+  assert (select video_orientacao from linha_editorial_itens where id = l.item) = 'vertical', 'normalized';
+  raise notice 'PASS vo.10';
 end $$;
 rollback;

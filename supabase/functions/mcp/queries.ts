@@ -1579,12 +1579,18 @@ export async function updatePost(
 
   // Atomic guarded update: re-check tenant + editability so a status race between
   // the prefetch and the write cannot slip a now-client-facing post through.
-  const { data, error } = await d.db
+  let guarded = d.db
     .from("workflow_posts")
     .update(payload)
     .eq("conta_id", d.ctx.conta_id)
     .eq("id", args.post_id)
-    .in("status", EDITABLE_STATUSES)
+    .in("status", EDITABLE_STATUSES);
+  // Horizontal was accepted on the prefetched tipo. If the post left reels since, miss instead
+  // of letting the trigger turn it back to vertical in silence.
+  if (payload.video_orientacao === "horizontal" && payload.tipo === undefined) {
+    guarded = guarded.eq("tipo", "reels");
+  }
+  const { data, error } = await guarded
     .select("id, workflow_id, titulo, tipo, video_orientacao, status, ig_caption, created_via, updated_at")
     .maybeSingle();
   if (error) throw error;

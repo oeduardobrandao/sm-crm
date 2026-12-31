@@ -866,6 +866,42 @@ Deno.test("updatePost: horizontal with tipo reels on a stored feed writes both a
   assertEquals(updatePayload(calls, "workflow_posts"), { tipo: "reels", video_orientacao: "horizontal" });
 });
 
+Deno.test("updatePost: only horizontal re-checks tipo in the write; a tipo change in between is a miss", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "reels" }, error: null },
+      { data: null, error: null }, // another session left reels after the prefetch
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const err = await inputError(() => updatePost(deps, { post_id: 7, video_orientacao: "horizontal" }));
+
+  assert(has(calls, "workflow_posts", "eq", ["tipo", "reels"]), "the write is guarded by tipo");
+  assertEquals(err.message, "Post não pôde ser atualizado (estado alterado). Tente novamente.");
+});
+
+Deno.test("updatePost: no tipo guard for a plain edit, for vertical or when tipo is sent", async () => {
+  const cases = [
+    { titulo: "Novo" },
+    { video_orientacao: "vertical" as const },
+    { tipo: "reels", video_orientacao: "horizontal" as const },
+  ];
+  for (const args of cases) {
+    const { db, calls } = makeFakeDb({
+      workflow_posts: [
+        { data: { id: 7, status: "rascunho", tipo: "feed" }, error: null },
+        { data: { id: 7, tipo: "feed" }, error: null },
+      ],
+    });
+    const deps = { db, ctx: CTX } as unknown as Deps;
+    await updatePost(deps, { post_id: 7, ...args });
+    assert(
+      !calls.some((c) => c.table === "workflow_posts" && c.method === "eq" && c.args[0] === "tipo"),
+      `no tipo filter for ${JSON.stringify(args)}`,
+    );
+  }
+});
+
 Deno.test("updatePost: vertical is accepted for any tipo", async () => {
   const { db, calls } = makeFakeDb({
     workflow_posts: [
