@@ -145,6 +145,19 @@ describe('Aprovações, Linha editorial tab', () => {
     expect(screen.queryByText(/Este é o plano do mês/)).toBeNull();
   });
 
+  it('names a horizontal video on the count and the row', async () => {
+    mockedFetchLinhas.mockResolvedValue({
+      linhas: [
+        linha({
+          itens: [item('i1', '2026-11-03', { tipo: 'reels', video_orientacao: 'horizontal' })],
+        }),
+      ],
+    });
+    renderPage(`${BASE}?aba=linha`);
+    expect(await screen.findByText('1 Vídeo horizontal')).toBeTruthy();
+    expect(screen.getByText('Vídeo horizontal')).toBeTruthy();
+  });
+
   it('aba=linha selects tab', async () => {
     renderPage(`${BASE}?aba=linha`);
     const tab = await screen.findByRole('tab', { name: 'Linha editorial · 1' });

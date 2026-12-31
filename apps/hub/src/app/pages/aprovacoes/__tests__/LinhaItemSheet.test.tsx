@@ -125,6 +125,15 @@ describe('LinhaItemSheet', () => {
     submitMock.mockResolvedValue({ ok: true });
   });
 
+  it('names a horizontal video on the item', () => {
+    const value = linha();
+    renderSheet({
+      ...value,
+      itens: value.itens.map((i) => ({ ...i, tipo: 'reels', video_orientacao: 'horizontal' })),
+    });
+    expect(screen.getByText('Vídeo horizontal')).toBeInTheDocument();
+  });
+
   it('shows the item and approves it with its id, keeping the sheet open', async () => {
     renderSheet(linha());
     expect(screen.getByRole('dialog', { name: 'Bastidores do consultório' })).toBeInTheDocument();
