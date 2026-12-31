@@ -4,6 +4,9 @@ import {
   PLATFORM_DEFS,
   PLATFORM_IDS,
   type PlatformId,
+  DISPLAY_FORMAT_LABELS,
+  displayFormat,
+  type ContentFormat,
 } from '@mesaas/platforms';
 import type {
   EmProducaoReason,
@@ -102,14 +105,19 @@ export function getClientStatusLabel(t: TFunction, status: string): string {
 }
 
 /** Translated equivalent of `TIPO_LABELS` — see `getClientStatusLabel`. */
-export function getTipoLabel(t: TFunction, tipo: string): string {
+export function getTipoLabel(t: TFunction, tipo: string, orientacao?: string | null): string {
   const labels: Record<string, string> = {
     feed: t('hubPostCard:tipo.feed', CONTENT_FORMAT_LABELS.feed),
     reels: t('hubPostCard:tipo.reels', CONTENT_FORMAT_LABELS.reels),
     stories: t('hubPostCard:tipo.stories', CONTENT_FORMAT_LABELS.stories),
     carrossel: t('hubPostCard:tipo.carrossel', CONTENT_FORMAT_LABELS.carrossel),
+    video_horizontal: t(
+      'hubPostCard:tipo.video_horizontal',
+      DISPLAY_FORMAT_LABELS.video_horizontal,
+    ),
   };
-  return labels[tipo] ?? tipo;
+  const format = displayFormat(tipo as ContentFormat, orientacao);
+  return labels[format] ?? tipo;
 }
 
 /** Status colours shared by the tile pill and the dialog header (moved from PostagensPage). */

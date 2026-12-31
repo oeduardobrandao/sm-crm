@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { mediaOrientacao } from '@mesaas/platforms';
 import {
   AlertCircle,
   CalendarDays,
@@ -823,9 +824,14 @@ function PostDetailContent({
   };
 
   const singleColumn = kind === 'text';
-  // Reels and stories are 9:16: on md+ the media column is sized to the card height so the
-  // frame fits edge to edge instead of sitting in a wider pane with black side bars.
-  const reelColumn = post.tipo === 'reels' || post.tipo === 'stories';
+  // Stories and vertical video are 9:16: on md+ the media column is sized to the card height
+  // so the frame fits edge to edge instead of sitting in a wider pane with black side bars.
+  // The file decides, not `video_orientacao`: a 9:16 column would letterbox a landscape video.
+  const soleVideo =
+    post.media?.length === 1 && post.media[0].kind === 'video' ? post.media[0] : null;
+  const landscapeVideo =
+    !!soleVideo && mediaOrientacao(soleVideo.width, soleVideo.height) === 'horizontal';
+  const reelColumn = post.tipo === 'stories' || (post.tipo === 'reels' && !landscapeVideo);
 
   const flashText =
     flash === 'approved'

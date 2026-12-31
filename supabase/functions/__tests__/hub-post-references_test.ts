@@ -654,6 +654,7 @@ Deno.test("hub-post-references: GET /requests returns the exact whitelist, order
   for (const r of body.requests) {
     assertEquals(Object.keys(r).sort(), [
       "client_visible", "files_by_item", "platform", "post_id", "request", "scheduled_at", "tipo", "titulo",
+      "video_orientacao",
     ]);
   }
   for (const r of body.requests) {
@@ -668,6 +669,34 @@ Deno.test("hub-post-references: GET /requests returns the exact whitelist, order
   assertEquals(JSON.stringify(body).includes("SECRET"), false);
   const sel = db.calls.find((c) => c.table === "workflow_posts");
   assert(!JSON.stringify(sel?.selectArgs).includes("ig_caption"));
+});
+
+Deno.test("hub-post-references: /requests carries video_orientacao, absent reading as vertical", async () => {
+  const db = createSupabaseQueryMock();
+  setupToken(db);
+  db.queueRpc("post_material_requests_for", {
+    data: [
+      { post_id: 1, request: request(1) },
+      { post_id: 2, request: request(2, { opened_at: "2026-11-02T10:00:00.000Z" }) },
+    ],
+    error: null,
+  });
+  db.queue("workflow_posts", "select", {
+    data: [postRow(1, { tipo: "reels", video_orientacao: "horizontal" }), postRow(2)],
+    error: null,
+  });
+  db.queue("post_status_events", "select", { data: [], error: null });
+  db.queueRpc("post_reference_list", { data: [], error: null });
+  db.queueRpc("post_reference_list", { data: [], error: null });
+  const res = await makeHandler(db)(getReq("/requests?token=t"));
+  assertEquals(res.status, 200);
+  const body = await readJson(res);
+  assertEquals(
+    body.requests.map((r: { video_orientacao: string }) => r.video_orientacao),
+    ["horizontal", "vertical"],
+  );
+  const sel = db.calls.find((c) => c.table === "workflow_posts");
+  assert(String(sel?.selectArgs[0][0]).split(", ").includes("video_orientacao"));
 });
 
 Deno.test("hub-post-references: /requests client_visible follows isHubVisiblePost", async () => {

@@ -165,6 +165,30 @@ describe('Aprovações segments in app mode are native', () => {
     expectNoWebMarker();
   });
 
+  it('names a horizontal video in the Linha segment, count and row', async () => {
+    fetchLinhasMock.mockResolvedValue({
+      linhas: [
+        {
+          ...LINHA,
+          itens: [{ ...LINHA.itens[0], tipo: 'reels', video_orientacao: 'horizontal' }],
+        },
+      ],
+    });
+    renderAt('?aba=linha');
+    expect(await screen.findByText('1 Vídeo horizontal')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Abrir Post do mês, Vídeo horizontal/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('names a horizontal video on a material request', async () => {
+    fetchMaterialMock.mockResolvedValue([
+      { ...REQUEST, tipo: 'reels', video_orientacao: 'horizontal' },
+    ]);
+    renderAt('?aba=material');
+    expect(await screen.findByText(/^Vídeo horizontal · /)).toBeInTheDocument();
+  });
+
   it('renders the native Material segment at ?aba=material', async () => {
     renderAt('?aba=material');
     expect(await screen.findByRole('list', { name: 'Novembro Azul' })).toBeInTheDocument();

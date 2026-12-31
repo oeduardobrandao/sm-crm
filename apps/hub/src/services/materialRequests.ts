@@ -1,3 +1,4 @@
+import type { VideoOrientacao } from '@mesaas/platforms';
 import { call } from './postReferences';
 import type { ReferenceItem } from '../types/postReferences';
 
@@ -28,6 +29,7 @@ export interface HubMaterialRequest {
   post_id: number;
   titulo: string | null;
   tipo: string | null;
+  video_orientacao?: VideoOrientacao;
   scheduled_at: string | null;
   platform: string | null;
   client_visible: boolean;

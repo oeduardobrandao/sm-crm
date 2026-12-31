@@ -52,6 +52,7 @@ export interface HubLinhaItem {
   id: string;
   data: string | null;
   tipo: string;
+  video_orientacao: "vertical" | "horizontal";
   titulo: string;
   direcao: string;
   valores: Record<string, unknown>;
@@ -205,6 +206,7 @@ interface ItemRow {
   linha_id: string;
   data: string | null;
   tipo: string;
+  video_orientacao?: string | null;
   titulo: string;
   direcao: string;
   valores: Record<string, unknown> | null;
@@ -416,7 +418,7 @@ async function loadLinhas(db: DbClient, contaId: string, clienteId: number, nowI
       .eq("visivel_cliente", true)
       .order("ordem", { ascending: true }),
     db.from("linha_editorial_itens")
-      .select("id, linha_id, data, tipo, titulo, direcao, valores, ordem, aprovacao")
+      .select("id, linha_id, data, tipo, video_orientacao, titulo, direcao, valores, ordem, aprovacao")
       .eq("conta_id", contaId)
       .in("linha_id", ids)
       .order("data", { ascending: true, nullsFirst: false })
@@ -449,7 +451,17 @@ async function loadLinhas(db: DbClient, contaId: string, clienteId: number, nowI
     }
     const list = itensByLinha.get(i.linha_id) ?? [];
     const aprovacao = i.aprovacao === "aprovado" || i.aprovacao === "ajustes" ? i.aprovacao : null;
-    list.push({ id: i.id, data: i.data, tipo: i.tipo, titulo: i.titulo, direcao: i.direcao, valores, aprovacao });
+    const video_orientacao = i.video_orientacao === "horizontal" ? "horizontal" : "vertical";
+    list.push({
+      id: i.id,
+      data: i.data,
+      tipo: i.tipo,
+      video_orientacao,
+      titulo: i.titulo,
+      direcao: i.direcao,
+      valores,
+      aprovacao,
+    });
     itensByLinha.set(i.linha_id, list);
   }
 

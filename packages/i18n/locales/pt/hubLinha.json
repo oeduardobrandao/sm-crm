@@ -22,7 +22,8 @@
   "formato": {
     "feed": "Feed",
     "carrossel": "Carrossel",
-    "reels": "Reels",
+    "reels": "Vídeo vertical",
+    "video_horizontal": "Vídeo horizontal",
     "stories": "Stories"
   },
   "comentar": "Comentar",

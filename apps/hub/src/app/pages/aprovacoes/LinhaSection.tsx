@@ -1,3 +1,4 @@
+import { displayFormat } from '@mesaas/platforms';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Cell, GroupedList } from '@mesaas/ios-kit';
@@ -121,21 +122,18 @@ export function LinhaSection({ linha, token, agencia, pinnedBar, stale, onHoldCh
           {week.itens.map((item) => {
             const title = item.titulo.trim() || t('semTitulo');
             const direcao = firstLine(item.direcao);
+            const formato = t(`formato.${displayFormat(item.tipo, item.video_orientacao)}`);
             return (
               <Cell
                 key={item.id}
                 className="hub-app-linha-item"
                 icon={<DayBlock data={item.data} lang={lang} />}
                 label={title}
-                subtitle={
-                  direcao ? `${t(`formato.${item.tipo}`)} · ${direcao}` : t(`formato.${item.tipo}`)
-                }
+                subtitle={direcao ? `${formato} · ${direcao}` : formato}
                 value={itemValue(item)}
                 chevron
                 aria-label={tApp('approvals.open', {
-                  title: [title, t(`formato.${item.tipo}`), itemValue(item)]
-                    .filter(Boolean)
-                    .join(', '),
+                  title: [title, formato, itemValue(item)].filter(Boolean).join(', '),
                 })}
                 onClick={() => open(item)}
               />

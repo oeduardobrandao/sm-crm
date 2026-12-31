@@ -1521,3 +1521,51 @@ describe('PostDetailDialog download', () => {
     expect(screen.getByRole('button', { name: 'Baixar mídia da postagem' })).toBeInTheDocument();
   });
 });
+
+describe('PostDetailDialog media column per video orientation', () => {
+  const REEL_COLUMN = 'md:w-[calc(min(92vh,820px)*9/16)]';
+  const video = (width: number | null, height: number | null): HubPostMedia => ({
+    ...MEDIA,
+    kind: 'video',
+    mime_type: 'video/mp4',
+    url: 'https://cdn/v.mp4',
+    width,
+    height,
+  });
+  const hasReelColumn = () =>
+    Array.from(document.querySelectorAll('[class]')).some((el) =>
+      el.classList.contains(REEL_COLUMN),
+    );
+  const open = (over: Partial<HubPost>) =>
+    renderDialog(1, { posts: [post({ id: 1, tipo: 'reels', ...over })] });
+
+  afterEach(cleanup);
+
+  it.each(['horizontal', 'vertical', undefined] as const)(
+    'a single 1920x1080 video drops the 9:16 column (video_orientacao %s)',
+    (video_orientacao) => {
+      open({ video_orientacao, media: [video(1920, 1080)] });
+      expect(screen.getByRole('group', { name: 'Post' })).toBeInTheDocument();
+      expect(hasReelColumn()).toBe(false);
+    },
+  );
+
+  it.each([
+    ['vertical', 1080, 1920],
+    ['square', 1080, 1080],
+    ['without dimensions', null, null],
+  ])('keeps the 9:16 column for a %s video', (_name, width, height) => {
+    open({ video_orientacao: 'horizontal', media: [video(width, height)] });
+    expect(hasReelColumn()).toBe(true);
+  });
+
+  it('keeps the column when the horizontal video is not the only file', () => {
+    open({ media: [video(1920, 1080), { ...video(1920, 1080), id: 2 }] });
+    expect(hasReelColumn()).toBe(true);
+  });
+
+  it('stories always keep it', () => {
+    open({ tipo: 'stories', media: [video(1920, 1080)] });
+    expect(hasReelColumn()).toBe(true);
+  });
+});

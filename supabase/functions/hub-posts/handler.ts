@@ -163,7 +163,7 @@ export function createHubPostsHandler(deps: HubPostsHandlerDeps) {
     // older published posts come through ?before= (Postagens) and ?from=&to= (calendar).
     let postsQuery = db
       .from("workflow_posts")
-      .select("id, titulo, tipo, status, ordem, conteudo, conteudo_plain, scheduled_at, ig_caption, tiktok_caption, instagram_permalink, published_at, publish_error, platform, ig_trial_strategy, ig_collaborators, media_autocleaned_at, workflow_id, targets_state:post_targets(platform, permalink, caption), workflows(titulo, created_at, status)")
+      .select("id, titulo, tipo, video_orientacao, status, ordem, conteudo, conteudo_plain, scheduled_at, ig_caption, tiktok_caption, instagram_permalink, published_at, publish_error, platform, ig_trial_strategy, ig_collaborators, media_autocleaned_at, workflow_id, targets_state:post_targets(platform, permalink, caption), workflows(titulo, created_at, status)")
       .eq("conta_id", hubToken.conta_id)
       .eq("cliente_id", hubToken.cliente_id);
     if (mode.kind === "shell") {

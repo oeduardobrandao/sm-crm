@@ -186,7 +186,9 @@ function DialogBody({
                     </StatusPill>
                   )}
                   {entry.tipo && (
-                    <StatusPill tone="neutral">{getTipoLabel(tRoot, entry.tipo)}</StatusPill>
+                    <StatusPill tone="neutral">
+                      {getTipoLabel(tRoot, entry.tipo, entry.video_orientacao)}
+                    </StatusPill>
                   )}
                   {platform && <StatusPill tone="neutral">{platform}</StatusPill>}
                   {date && <StatusPill tone="neutral">{date}</StatusPill>}

@@ -145,7 +145,7 @@ export function createHubPostReferencesHandler(deps: HubPostReferencesHandlerDep
       if (open.size === 0) return json({ requests: [] });
       const ids = [...open.keys()];
       const { data: postRows, error: postsErr } = await db.from("workflow_posts")
-        .select("id, titulo, tipo, scheduled_at, platform, status, workflows(status)")
+        .select("id, titulo, tipo, video_orientacao, scheduled_at, platform, status, workflows(status)")
         .in("id", ids)
         .eq("cliente_id", clienteId)
         .eq("conta_id", contaId);
@@ -154,7 +154,8 @@ export function createHubPostReferencesHandler(deps: HubPostReferencesHandlerDep
         return send(referenceError("internal"));
       }
       type PostRow = {
-        id: number; titulo: string | null; tipo: string | null; scheduled_at: string | null;
+        id: number; titulo: string | null; tipo: string | null; video_orientacao?: string | null;
+        scheduled_at: string | null;
         platform: string | null; status: string; workflows?: { status?: string } | null;
       };
       // A request on a post of an archived flow leaves the Hub with the post
@@ -189,6 +190,7 @@ export function createHubPostReferencesHandler(deps: HubPostReferencesHandlerDep
           post_id: p.id,
           titulo: p.titulo,
           tipo: p.tipo,
+          video_orientacao: p.video_orientacao === "horizontal" ? "horizontal" : "vertical",
           scheduled_at: p.scheduled_at,
           platform: p.platform,
           client_visible: isHubVisiblePost({ id: p.id, status: p.status }, emProducao),

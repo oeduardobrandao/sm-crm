@@ -128,7 +128,7 @@ describe('LinhaItemSheet', () => {
   it('shows the item and approves it with its id, keeping the sheet open', async () => {
     renderSheet(linha());
     expect(screen.getByRole('dialog', { name: 'Bastidores do consultório' })).toBeInTheDocument();
-    expect(screen.getByText('Reels')).toBeInTheDocument();
+    expect(screen.getByText('Vídeo vertical')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
     await waitFor(() =>
       expect(submitMock).toHaveBeenCalledWith('tok', {

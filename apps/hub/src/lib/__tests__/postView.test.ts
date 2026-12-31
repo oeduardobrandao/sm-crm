@@ -374,4 +374,26 @@ describe('hub tipo labels', () => {
     expect(getTipoLabel(t, 'reels')).toBe('Vídeo vertical');
     expect(getTipoLabel(t, 'feed')).toBe('Imagem');
   });
+
+  it('getTipoLabel splits the two video formats', () => {
+    const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
+    expect(getTipoLabel(t, 'reels', 'horizontal')).toBe('Vídeo horizontal');
+    expect(getTipoLabel(t, 'reels', 'vertical')).toBe('Vídeo vertical');
+    expect(getTipoLabel(t, 'reels', undefined)).toBe('Vídeo vertical');
+    expect(getTipoLabel(t, 'reels', null)).toBe('Vídeo vertical');
+    expect(getTipoLabel(t, 'feed', 'horizontal')).toBe('Imagem');
+  });
+
+  it('every getTipoLabel call passes the orientation', () => {
+    const sources = import.meta.glob<string>(['../../**/*.{ts,tsx}', '!../../**/__tests__/**'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const calls = Object.values(sources).flatMap((code) =>
+      [...code.matchAll(/(?<!function )getTipoLabel\([^)]*\)/g)].map((m) => m[0]),
+    );
+    expect(calls.length).toBeGreaterThan(8);
+    expect(calls.filter((call) => !call.includes('video_orientacao'))).toEqual([]);
+  });
 });
