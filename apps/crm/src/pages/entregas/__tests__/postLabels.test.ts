@@ -3,7 +3,6 @@ import {
   getPostPublishState,
   TIPO_COLORS,
   TIPO_BADGE_COLORS,
-  TIPO_ORDER,
   TIPO_LABELS,
   TIPO_LEGEND,
   FORMAT_ORDER,
@@ -45,10 +44,6 @@ describe('tipo palette', () => {
       expect(TIPO_BADGE_COLORS[tipo].text).toBe(TIPO_COLORS[tipo]);
       expect(TIPO_BADGE_COLORS[tipo].bg).toBe(`${TIPO_COLORS[tipo]}25`);
     }
-  });
-
-  it('orders tipos feed, carrossel, reels, stories', () => {
-    expect(TIPO_ORDER).toEqual(['feed', 'carrossel', 'reels', 'stories']);
   });
 
   it('covers every tipo that has a label', () => {

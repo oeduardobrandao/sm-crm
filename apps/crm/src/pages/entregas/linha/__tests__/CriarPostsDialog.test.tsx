@@ -112,7 +112,7 @@ beforeEach(() => {
 describe('LinhaSelectionBar', () => {
   const itens = [1, 2, 3, 4, 5, 6].map((n) => item(n, 'reels'));
 
-  it('bar shows breakdown "6 reels"', () => {
+  it('bar shows breakdown "6 vídeos verticais"', () => {
     render(
       <LinhaSelectionBar
         itens={itens}
@@ -125,7 +125,7 @@ describe('LinhaSelectionBar', () => {
     );
     const bar = screen.getByRole('toolbar', { name: 'Ações da seleção' });
     expect(within(bar).getByText('6 selecionados')).toBeInTheDocument();
-    expect(within(bar).getByText('6 reels')).toBeInTheDocument();
+    expect(within(bar).getByText('6 vídeos verticais')).toBeInTheDocument();
   });
 
   it('approved linha creates without asking', async () => {
@@ -214,6 +214,30 @@ describe('CriarPostsDialog', () => {
     expect(await screen.findByRole('option', { name: 'Padrão Reels' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Data fixa' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Entrega' })).not.toBeInTheDocument();
+  });
+
+  it('keeps vertical and horizontal video templates apart', async () => {
+    m.getWorkflowTemplates.mockResolvedValue([
+      template(1, 'Processo A', 'padrao'),
+      template(2, 'Processo B', 'padrao'),
+    ]);
+    const { onDone } = renderDialog([
+      { ...item(1), video_orientacao: 'horizontal' },
+      { ...item(2), video_orientacao: 'vertical' },
+    ]);
+    await userEvent.click(screen.getByLabelText('Um processo por formato'));
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Processo para Vídeo vertical' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Processo A' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Processo para Vídeo horizontal' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Processo B' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Criar 2 posts' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    // converterItens mock: i1 (horizontal) -> post 100, i2 (vertical) -> post 101.
+    expect(m.applyPostProcess.mock.calls.map((c) => [c[0].postId, c[0].templateId])).toEqual([
+      [100, 2],
+      [101, 1],
+    ]);
   });
 
   it('applies process per format sequentially and continues after template_changed', async () => {

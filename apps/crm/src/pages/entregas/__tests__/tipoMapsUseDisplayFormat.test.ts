@@ -13,15 +13,10 @@ const BAD = [
   /\bTIPO_(LABELS|COLORS|BADGE_COLORS|ICONS)\s*\[[^\]]*\.tipo\s*\]/,
   /\bTIPO_(LABELS|COLORS|BADGE_COLORS|ICONS)\s*\[\s*tipo\s*\]/,
   /\btipo(Colors|Labels)\s*\[\s*(\w+\.)?tipo\s*\]/,
-  /\bTIPO_(LABELS|COLORS)\s*\[\s*\w+(\.\w+)*\.tipo\s*\]/,
 ];
 
-/** Exact paths a later task owns. */
-const EXCLUDED = new Set([
-  // Task 6 (linha editorial): the plan's items do not carry the orientation here yet.
-  'pages/entregas/linha/CriarPostsDialog.tsx',
-  'pages/entregas/linha/FormatoPill.tsx',
-]);
+/** Exact paths allowed to keep a stored-tipo lookup. None today. */
+const EXCLUDED = new Set<string>();
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

@@ -178,6 +178,21 @@ describe('LinhaTable editing', () => {
     expect(m.updateItem).toHaveBeenCalledTimes(1);
   });
 
+  it('picking a video format patches tipo and orientation together', async () => {
+    const user = userEvent.setup();
+    renderView();
+    const [formato] = await screen.findAllByRole('button', { name: 'Formato' });
+    expect(formato).toHaveTextContent('Vídeo vertical');
+    await user.click(formato);
+    await user.click(await screen.findByRole('menuitem', { name: 'Vídeo horizontal' }));
+    await waitFor(() => expect(formato).toHaveTextContent('Vídeo horizontal'));
+    await waitFor(() => expect(m.updateItem).toHaveBeenCalledTimes(1));
+    expect(m.updateItem).toHaveBeenCalledWith('i1', {
+      tipo: 'reels',
+      video_orientacao: 'horizontal',
+    });
+  });
+
   it('Nova linha uses defaultNovaData', async () => {
     const user = userEvent.setup();
     m.listItens.mockResolvedValue([

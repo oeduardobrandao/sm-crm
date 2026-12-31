@@ -240,3 +240,12 @@ describe('LinhaPhoneView', () => {
     expect(screen.getAllByTestId('linha-phone-card')).toHaveLength(2);
   });
 });
+
+describe('LinhaPhoneView video format', () => {
+  it('tells a horizontal video apart on the card', async () => {
+    m.listItens.mockResolvedValue([item(1), item(2, { video_orientacao: 'horizontal' })]);
+    renderView();
+    expect(await screen.findByText('Vídeo horizontal')).toBeInTheDocument();
+    expect(screen.getByText('Vídeo vertical')).toBeInTheDocument();
+  });
+});

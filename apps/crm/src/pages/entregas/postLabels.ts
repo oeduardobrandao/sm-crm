@@ -1,5 +1,4 @@
 import {
-  CONTENT_FORMATS,
   DISPLAY_FORMATS,
   displayFormat,
   type ContentFormat,
@@ -42,9 +41,6 @@ export const TIPO_COLORS: Record<DisplayFormat, string> = {
 
 /** Fixed render order, so a day looks identical across refetches. */
 export const FORMAT_ORDER: readonly DisplayFormat[] = DISPLAY_FORMATS;
-
-/** Stored tipos, for pickers that write the `tipo` column. */
-export const TIPO_ORDER = CONTENT_FORMATS satisfies readonly WorkflowPost['tipo'][];
 
 export function postFormat(p: {
   tipo: ContentFormat;

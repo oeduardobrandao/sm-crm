@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getIntlLocale } from '@mesaas/i18n';
-import type { ContentFormat } from '@mesaas/platforms';
+import type { DisplayFormat } from '@mesaas/platforms';
 import { Check, ChevronDown, ExternalLink } from 'lucide-react';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
 import {
@@ -16,7 +16,7 @@ import { sanitizeUrl } from '@/router';
 import type { Membro } from '@/store/team';
 import type { LinhaColuna } from '@/store/linhaEditorial';
 import type { SelectOption } from '@/store/posts';
-import { TIPO_ORDER } from '../postLabels';
+import { FORMAT_ORDER } from '../postLabels';
 import { FormatoPill } from './FormatoPill';
 
 // Cell editors of the linha editorial table. Every editable control carries `data-linha-nav`
@@ -207,15 +207,15 @@ export function DateCell({ value, label, nav, onSave }: DateCellProps) {
   );
 }
 
-/** Formato: a menu of the four formats. */
+/** Formato: a menu of the display formats (vertical and horizontal video apart). */
 export function FormatoCell({
   value,
   nav,
   onSave,
 }: {
-  value: ContentFormat;
+  value: DisplayFormat;
   nav: CellNav;
-  onSave: (v: ContentFormat) => void;
+  onSave: (v: DisplayFormat) => void;
 }) {
   const { t } = useTranslation('linha');
   return (
@@ -227,15 +227,15 @@ export function FormatoCell({
           aria-label={t('shared.fixas.formato')}
           {...navProps(nav)}
         >
-          <FormatoPill tipo={value} />
+          <FormatoPill formato={value} />
           <ChevronDown className="linha-cell-btn__chev h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {TIPO_ORDER.map((tipo) => (
-          <DropdownMenuItem key={tipo} onSelect={() => tipo !== value && onSave(tipo)}>
-            <FormatoPill tipo={tipo} />
-            {tipo === value && <Check className="ml-auto h-4 w-4" aria-hidden="true" />}
+        {FORMAT_ORDER.map((formato) => (
+          <DropdownMenuItem key={formato} onSelect={() => formato !== value && onSave(formato)}>
+            <FormatoPill formato={formato} />
+            {formato === value && <Check className="ml-auto h-4 w-4" aria-hidden="true" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

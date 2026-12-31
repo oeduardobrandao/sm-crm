@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import type { LinhaItem } from '@/store/linhaEditorial';
 import type { Cliente } from '../../../../store';
 import { FormatoPill } from '../../linha/FormatoPill';
+import { postFormat } from '../../postLabels';
 import { countApprovals, postsLabel } from '../wizardLogic';
 import { resolveDeliveryDate } from '../createWorkflow';
 import type { WizardSeed, WizardState } from '../NewWorkflowWizard';
@@ -129,7 +130,7 @@ function SeedPosts({ seed }: { seed: WizardSeed }) {
                   </span>
                 )}
               </span>
-              <FormatoPill tipo={item.tipo} />
+              <FormatoPill formato={postFormat(item)} />
             </li>
           );
         })}

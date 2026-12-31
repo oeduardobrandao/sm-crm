@@ -252,9 +252,9 @@ export function LinhaEditorialView({
   const resumo = useMemo(() => {
     const n = itensData.length;
     const partes = [t('view.resumoPosts', { count: n })];
-    // Summary-line names (spec §6.2: "Reels 6"); `TIPO_LABELS` calls reels "Vídeo vertical".
+    // Summary-line names (spec §6.2: "Vídeo vertical 6").
     for (const b of formatBreakdown(itensData)) {
-      partes.push(`${t(`view.tipoResumo.${b.tipo}`)} ${b.n}`);
+      partes.push(`${t(`view.tipoResumo.${b.formato}`)} ${b.n}`);
     }
     // Approval progress once the linha was sent (spec §13.6); zero parts are left out.
     if (rodada > 0) {

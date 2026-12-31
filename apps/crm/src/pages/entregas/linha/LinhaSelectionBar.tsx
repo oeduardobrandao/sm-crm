@@ -41,11 +41,11 @@ export function LinhaSelectionBar({
   const { t } = useTranslation('linha');
   const [pendente, setPendente] = useState<Acao | null>(null);
 
-  // Lower-case breakdown names ("6 reels · 2 imagens").
+  // Lower-case breakdown names ("6 vídeos verticais · 2 imagens").
   const breakdown = useMemo(() => {
     const ids = new Set(selected);
-    return formatBreakdown(itens.filter((i) => ids.has(i.id))).map(({ tipo, n }) =>
-      t(`selectionBar.tipoContagem.${tipo}`, { count: n }),
+    return formatBreakdown(itens.filter((i) => ids.has(i.id))).map(({ formato, n }) =>
+      t(`selectionBar.tipoContagem.${formato}`, { count: n }),
     );
   }, [itens, selected, t]);
 

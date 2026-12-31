@@ -8,6 +8,7 @@ import { QueryErrorCard } from '@/components/QueryErrorCard';
 import type { Cliente } from '@/store';
 import type { LinhaEditorial, LinhaItem, LinhaResposta } from '@/store/linhaEditorial';
 import { FormatoPill } from './FormatoPill';
+import { postFormat } from '../postLabels';
 import { LinhaAprovacaoChip } from './LinhaAprovacaoChip';
 import { LinhaStatusBadge } from './LinhaStatusBadge';
 import { contagemLinha } from './linhaLogic';
@@ -194,7 +195,7 @@ export function LinhaPhoneView({
                                 })
                               : t('shared.semData')}
                           </span>
-                          <FormatoPill tipo={item.tipo} />
+                          <FormatoPill formato={postFormat(item)} />
                           <LinhaAprovacaoChip item={item} rodada={linha.rodada} />
                           {n > 0 && (
                             <span

@@ -36,7 +36,8 @@
     "tipoPlural": {
       "feed": "Images",
       "carrossel": "Carousels",
-      "reels": "Reels",
+      "reels": "Vertical videos",
+      "video_horizontal": "Horizontal videos",
       "stories": "Stories"
     },
     "nomeFluxoFormato": "{{tipo}} for {{mes}}",
@@ -143,7 +144,8 @@
     "tipoResumo": {
       "feed": "Image",
       "carrossel": "Carousel",
-      "reels": "Reels",
+      "reels": "Vertical video",
+      "video_horizontal": "Horizontal video",
       "stories": "Stories"
     },
     "erroCriar": "Could not create the editorial plan. Try again.",
@@ -199,8 +201,10 @@
       "feed_other": "{{count}} images",
       "carrossel_one": "{{count}} carousel",
       "carrossel_other": "{{count}} carousels",
-      "reels_one": "{{count}} reels",
-      "reels_other": "{{count}} reels",
+      "reels_one": "{{count}} vertical video",
+      "reels_other": "{{count}} vertical videos",
+      "video_horizontal_one": "{{count}} horizontal video",
+      "video_horizontal_other": "{{count}} horizontal videos",
       "stories_one": "{{count}} stories",
       "stories_other": "{{count}} stories"
     },
