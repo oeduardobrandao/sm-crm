@@ -107,8 +107,13 @@ interface PostMediaGalleryProps {
   targetsInstagram?: boolean;
   /** The post's display format. With `onChange` (resolves false when it was not saved) the
    *  gallery suggests the video format that matches the file; without it, it only adapts
-   *  its notices and the initial ratio of the adjustment. */
-  videoFormat?: { formato: DisplayFormat; onChange?: (f: VideoFormat) => Promise<boolean> };
+   *  its notices and the initial ratio of the adjustment. `reelsNote: false` hides the
+   *  "publishes as Reels" line, for a caller that knows Instagram is not a destination. */
+  videoFormat?: {
+    formato: DisplayFormat;
+    onChange?: (f: VideoFormat) => Promise<boolean>;
+    reelsNote?: boolean;
+  };
   disabled?: boolean;
   maxFiles?: number;
   onChange?: (media: PostMedia[]) => void;
@@ -421,6 +426,7 @@ export function PostMediaGallery({
     targetsInstagram && formato !== 'video_horizontal' && matchingFormat === null;
   const publishesAsReel =
     targetsInstagram &&
+    videoFormat?.reelsNote !== false &&
     formato === 'video_horizontal' &&
     media.length === 1 &&
     media[0].kind === 'video' &&

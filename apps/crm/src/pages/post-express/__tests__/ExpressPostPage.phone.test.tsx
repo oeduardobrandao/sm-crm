@@ -740,7 +740,10 @@ describe('ExpressPostPage no celular: orientação do vídeo', () => {
     await pickClientA();
     fireEvent.click(screen.getByText('Simulate 16:9 video'));
     expect(screen.getByText('Vídeo horizontal')).toBeInTheDocument();
-    expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'video_horizontal' });
+    expect(galleryProps.current?.videoFormat).toStrictEqual({
+      formato: 'video_horizontal',
+      reelsNote: true,
+    });
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'legenda' },

@@ -434,7 +434,10 @@ describe('ExpressPostPage', () => {
       await compose('Simulate 16:9 video');
       expect(screen.getByText('Vídeo horizontal')).toBeTruthy();
       // No onChange: the gallery offers no format suggestion here.
-      expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'video_horizontal' });
+      expect(galleryProps.current?.videoFormat).toStrictEqual({
+        formato: 'video_horizontal',
+        reelsNote: true,
+      });
     });
 
     it('publishes a 16:9 video as tipo reels with horizontal orientation', async () => {
@@ -469,7 +472,10 @@ describe('ExpressPostPage', () => {
       async (video) => {
         await compose(video);
         expect(screen.getByText('Vídeo vertical')).toBeTruthy();
-        expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'reels' });
+        expect(galleryProps.current?.videoFormat).toStrictEqual({
+          formato: 'reels',
+          reelsNote: true,
+        });
         await submit('Publicar');
         await waitFor(() =>
           expect(updateWorkflowPost).toHaveBeenCalledWith(
@@ -494,7 +500,10 @@ describe('ExpressPostPage', () => {
     it('records vertical for a 16:9 video in Stories', async () => {
       await compose('Simulate 16:9 video');
       fireEvent.click(screen.getByRole('button', { name: 'Stories' }));
-      expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'stories' });
+      expect(galleryProps.current?.videoFormat).toStrictEqual({
+        formato: 'stories',
+        reelsNote: true,
+      });
       await submit('Publicar');
       await waitFor(() =>
         expect(updateWorkflowPost).toHaveBeenCalledWith(
@@ -801,7 +810,10 @@ describe('ExpressPostPage in the Vidro toolbar', () => {
     expect(screen.getByText('Escreva a legenda.')).toBeTruthy();
     fireEvent.click(screen.getByText('Simulate 16:9 video'));
     expect(screen.getByText('Vídeo horizontal')).toBeTruthy();
-    expect(galleryProps.current?.videoFormat).toStrictEqual({ formato: 'video_horizontal' });
+    expect(galleryProps.current?.videoFormat).toStrictEqual({
+      formato: 'video_horizontal',
+      reelsNote: true,
+    });
     fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
       target: { value: 'Olá' },
     });
@@ -948,6 +960,25 @@ describe('ExpressPostPage with TikTok', () => {
       target: { value: 'legenda' },
     });
   }
+
+  it.each([
+    ['TikTok only', tiktokOnly, false],
+    ['Instagram selected', both, true],
+  ])(
+    'asks the gallery for the Reels line only with Instagram (%s)',
+    async (_, setup, reelsNote) => {
+      setup();
+      renderWithProviders(<ExpressPostPage />);
+      await pickClientA();
+      fireEvent.click(screen.getByText('Simulate 16:9 video'));
+      await waitFor(() =>
+        expect(galleryProps.current?.videoFormat).toStrictEqual({
+          formato: 'video_horizontal',
+          reelsNote,
+        }),
+      );
+    },
+  );
 
   it('with feature_tiktok the subtitle and empty states name TikTok too', async () => {
     db.igClients = [];

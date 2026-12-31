@@ -71,7 +71,7 @@ export interface ExpressPostPhoneProps {
   mediaList: PostMedia[];
   maxFiles: number | undefined;
   /** The format read from the file, for the gallery. No onChange: nothing to pick here. */
-  videoFormat: { formato: DisplayFormat };
+  videoFormat: { formato: DisplayFormat; reelsNote: boolean };
   onMediaChange: (media: PostMedia[]) => void;
   typeChip: ExpressTypeChip | null;
   caption: string;

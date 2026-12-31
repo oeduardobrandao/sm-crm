@@ -345,7 +345,7 @@ export default function ExpressPostPage() {
       : 'vertical';
   // Screens only (chip and gallery); writes and rules keep reading effectiveType.
   const formato = effectiveType ? displayFormat(effectiveType, videoOrientacao) : null;
-  const videoFormat = { formato: formato ?? 'feed' };
+  const videoFormat = { formato: formato ?? 'feed', reelsNote: hasIg };
   const blocker = expressBlocker({
     hasDraft: !!draft,
     available,

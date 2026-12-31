@@ -1723,6 +1723,16 @@ describe('PostMediaGallery video format suggestion', () => {
     expect(screen.queryByText(/sai como Reels/)).toBeNull();
   });
 
+  it.each([
+    ['false hides', false, false],
+    ['true keeps', true, true],
+    ['undefined keeps', undefined, true],
+  ])('reelsNote %s the Reels line', async (_, reelsNote, shown) => {
+    gallery([clip()], { formato: 'video_horizontal', onChange: undefined, reelsNote });
+    await loaded();
+    expect(!!screen.queryByText('No Instagram, este vídeo sai como Reels.')).toBe(shown);
+  });
+
   it('does not say Reels when the file does not match Vídeo horizontal', async () => {
     gallery([clip(vertical)], { formato: 'video_horizontal' });
     await screen.findByText('Este vídeo é vertical (9:16)');
