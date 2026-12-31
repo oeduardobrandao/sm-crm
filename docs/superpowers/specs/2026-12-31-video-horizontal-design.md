@@ -166,7 +166,8 @@ conhecida (16:9, 9:16, 4:5, 3:4, 1,91:1).
 - **Ajustar vídeo para 9:16** (16:9 no sentido contrário): abre o ajuste com a proporção do formato
   escolhido marcada. Não aparece em post de Imagem, onde o texto diz "O post está como Imagem".
 - **Manter assim:** grava em `localStorage`, na chave `mesaas:video-orientacao-dismissed`, uma lista
-  de `postId:fileId:formato` com no máximo 200 entradas. Outro arquivo ou outro formato volta a sugerir.
+  de `postId:<id do vínculo da mídia>:formato` (o id de `post_file_links`, não o do arquivo) com no
+  máximo 200 entradas. Outro arquivo ou outro formato volta a sugerir.
 
 A recomendação antiga de 9:16 não aparece com a sugestão visível, nem depois de "Manter assim" para
 aquele arquivo e formato, nem em Vídeo horizontal. Nos outros casos continua como hoje: por exemplo,

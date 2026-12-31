@@ -299,7 +299,8 @@ describe('PostMediaGallery, phone strip, video format suggestion', () => {
       'Ajustar vídeo para 9:16',
       'Manter assim',
     ]);
-    for (const b of buttons) expect(b).toHaveClass('min-h-11');
+    for (const b of buttons) expect(b).toHaveClass('min-h-11', 'w-full');
+    expect(buttons[0].parentElement).toHaveClass('flex-col');
     expect(screen.queryByText(/O formato 9:16 é recomendado/)).toBeNull();
     fireEvent.click(buttons[0]);
     expect(onChange).toHaveBeenCalledTimes(1);

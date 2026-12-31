@@ -29,6 +29,8 @@ interface Props {
   /** Ratio marked when the editor opens (and after Redefinir). Ignored when this surface
    *  does not offer it: carousels, feed images, 16:9 in Stories. */
   initialRatio?: '9:16' | '16:9';
+  /** False hides the line naming the Instagram surface this file is adjusted for. */
+  targetsInstagram?: boolean;
   onClose: () => void;
   onUpdated: () => void;
   /** The replacement was saved. Unlike `onUpdated`, never called from the failure path. */
@@ -62,6 +64,7 @@ function MediaAdjustmentDialogBody({
   forStories,
   isCarousel = false,
   initialRatio,
+  targetsInstagram = true,
   onUpdated,
   onReplaced,
   layout = 'default',
@@ -343,15 +346,17 @@ function MediaAdjustmentDialogBody({
             <DialogDescription className="break-all">
               {media.original_filename} · {video ? t('shared.video') : t('shared.image')}
             </DialogDescription>
-            <p className="text-xs text-muted-foreground">
-              {t(
-                forStories
-                  ? 'mediaAdjustment.targetStories'
-                  : portraitFirst
-                    ? 'mediaAdjustment.targetReel'
-                    : 'mediaAdjustment.targetFeed',
-              )}
-            </p>
+            {targetsInstagram && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  forStories
+                    ? 'mediaAdjustment.targetStories'
+                    : portraitFirst
+                      ? 'mediaAdjustment.targetReel'
+                      : 'mediaAdjustment.targetFeed',
+                )}
+              </p>
+            )}
           </DialogHeader>
         )}
         <div

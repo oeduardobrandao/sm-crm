@@ -72,6 +72,7 @@ import {
   dismissSuggestion,
   isSuggestionDismissed,
   suggestedVideoFormat,
+  suggestionText,
   type VideoFormat,
 } from '../videoFormatSuggestion';
 import {
@@ -177,6 +178,8 @@ export function PostMediaGallery({
   noteAuthors,
 }: PostMediaGalleryProps) {
   const phone = variant === 'phone';
+  const rootRef = useRef<HTMLDivElement>(null);
+  const suggestionRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('posts');
   const { t: tc } = useTranslation();
   const qc = useQueryClient();
@@ -424,19 +427,34 @@ export function PostMediaGallery({
   // suggestion, which "Manter assim" silences together with this notice.
   const recommendPortrait =
     targetsInstagram && formato !== 'video_horizontal' && matchingFormat === null;
+  const publishesToInstagram = targetsInstagram && videoFormat?.reelsNote !== false;
   const publishesAsReel =
-    targetsInstagram &&
-    videoFormat?.reelsNote !== false &&
+    publishesToInstagram &&
     formato === 'video_horizontal' &&
     media.length === 1 &&
     media[0].kind === 'video' &&
     !media[0].media_lost_at &&
     mediaOrientacao(media[0].width, media[0].height) === 'horizontal';
 
+  const announced = showFormatSuggestion
+    ? suggestionText(t, media[0], formato!, matchingFormat!)
+    : null;
+
+  /** The suggestion is about to go away (or just did) with the focused button inside it. Never
+   *  takes the focus from anywhere else: a field, a dialog, an error. */
+  function focusGalleryAfterSuggestion() {
+    const active = document.activeElement;
+    const free = !active || active === document.body || suggestionRef.current?.contains(active);
+    if (free) rootRef.current?.focus({ preventScroll: true });
+  }
+
   async function acceptFormat(target: VideoFormat): Promise<boolean> {
     const saved = await changeVideoFormat!(target).catch(() => false);
     // The new format only arrives with the post's refetch: keep the suggestion away until then.
-    if (saved) setAcceptedFormatFor(media[0].id);
+    if (saved) {
+      setAcceptedFormatFor(media[0].id);
+      focusGalleryAfterSuggestion();
+    }
     return saved;
   }
 
@@ -835,7 +853,13 @@ export function PostMediaGallery({
   };
 
   return (
-    <div className="space-y-3">
+    <div
+      ref={rootRef}
+      role="group"
+      aria-label={t('labels.media')}
+      tabIndex={-1}
+      className="relative space-y-3 outline-none"
+    >
       {reelCover && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-3 text-amber-950 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:text-amber-100">
           <div className="min-w-[14rem] flex-1 space-y-1 text-xs">
@@ -913,19 +937,22 @@ export function PostMediaGallery({
         </div>
       )}
       {showFormatSuggestion && (
-        <VideoFormatSuggestion
-          key={`${media[0].id}:${formato}`}
-          media={media[0]}
-          formato={formato!}
-          suggested={matchingFormat!}
-          phone={phone}
-          onAccept={() => acceptFormat(matchingFormat!)}
-          onAdjust={formato === 'feed' ? undefined : () => startAdjust(media[0])}
-          onDismiss={() => {
-            dismissSuggestion(postId, media[0].id, formato!);
-            bumpDismissed();
-          }}
-        />
+        <div ref={suggestionRef}>
+          <VideoFormatSuggestion
+            key={`${media[0].id}:${formato}`}
+            media={media[0]}
+            formato={formato!}
+            suggested={matchingFormat!}
+            phone={phone}
+            onAccept={() => acceptFormat(matchingFormat!)}
+            onAdjust={formato === 'feed' ? undefined : () => startAdjust(media[0])}
+            onDismiss={() => {
+              dismissSuggestion(postId, media[0].id, formato!);
+              bumpDismissed();
+              focusGalleryAfterSuggestion();
+            }}
+          />
+        </div>
       )}
       {publishesAsReel && (
         <p className="text-xs text-muted-foreground">
@@ -1250,6 +1277,7 @@ export function PostMediaGallery({
           forStories={forStories}
           isCarousel={isCarousel}
           initialRatio={adjustingRatio}
+          targetsInstagram={publishesToInstagram}
           layout={phone ? 'phone' : 'default'}
           onClose={() => setAdjustingMedia(null)}
           onReplaced={() => {
@@ -1290,6 +1318,11 @@ export function PostMediaGallery({
         onSelect={handlePickFiles}
         filterKind={['image', 'video']}
       />
+
+      {/* Always mounted, and last so it adds no gap: a live region only speaks on changes. */}
+      <p role="status" className="sr-only">
+        {announced && `${announced.title}. ${announced.body}`}
+      </p>
     </div>
   );
 }

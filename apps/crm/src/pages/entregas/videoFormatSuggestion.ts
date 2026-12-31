@@ -1,5 +1,7 @@
 import { mediaOrientacao, type DisplayFormat } from '@mesaas/platforms';
+import type { TFunction } from 'i18next';
 import type { PostMedia } from '@/store';
+import { TIPO_LABELS } from './postLabels';
 
 export type VideoFormat = 'reels' | 'video_horizontal';
 
@@ -32,6 +34,31 @@ export function ratioLabel(width: number, height: number): string | null {
   if (!(width > 0) || !(height > 0)) return null;
   const ratio = width / height;
   return KNOWN_RATIOS.find(([, known]) => Math.abs(ratio / known - 1) <= 0.02)?.[0] ?? null;
+}
+
+/** What the suggestion says, shown in its card and announced by the gallery. */
+export function suggestionText(
+  t: TFunction<'posts'>,
+  media: PostMedia,
+  formato: DisplayFormat,
+  suggested: VideoFormat,
+): { title: string; body: string } {
+  const horizontal = suggested === 'video_horizontal';
+  const known = ratioLabel(media.width ?? 0, media.height ?? 0);
+  const ratio = known === '1,91:1' ? t('mediaAdjustment.landscapeRatio') : known;
+  const title = ratio
+    ? t(
+        horizontal
+          ? 'mediaGallery.videoFormat.titleHorizontalRatio'
+          : 'mediaGallery.videoFormat.titleVerticalRatio',
+        { ratio },
+      )
+    : t(
+        horizontal
+          ? 'mediaGallery.videoFormat.titleHorizontal'
+          : 'mediaGallery.videoFormat.titleVertical',
+      );
+  return { title, body: t('mediaGallery.videoFormat.body', { formato: TIPO_LABELS[formato] }) };
 }
 
 // ── "Manter assim" ─────────────────────────────────────────────────────────────

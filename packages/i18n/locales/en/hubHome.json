@@ -4,7 +4,7 @@
     "kpi": {
       "postsThisMonth": {
         "label": "Posts this month",
-        "hint": "Image, Vertical video, Stories"
+        "hint": "Image, Video, Stories"
       },
       "pendingApprovals": {
         "label": "Pending approvals",

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -590,6 +590,7 @@ vi.mock('../MediaAdjustmentDialog', () => ({
     media,
     onUpdated,
     initialRatio,
+    targetsInstagram,
     onReplaced,
     onClose,
   }: {
@@ -598,8 +599,13 @@ vi.mock('../MediaAdjustmentDialog', () => ({
     onReplaced?: () => void;
     onClose: () => void;
     initialRatio?: string;
+    targetsInstagram?: boolean;
   }) => (
-    <div role="dialog" data-initial-ratio={initialRatio}>
+    <div
+      role="dialog"
+      data-initial-ratio={initialRatio}
+      data-targets-instagram={String(targetsInstagram)}
+    >
       Editando {media.original_filename}
       <button
         onClick={() => {
@@ -1572,7 +1578,10 @@ describe('PostMediaGallery video format suggestion', () => {
   }
   const loaded = () => screen.findByText('Baixar arquivo');
   const oldNotice = () => screen.queryByText(/O formato 9:16 é recomendado/);
-  const suggestion = () => screen.queryByText(/^Este vídeo é/);
+  const suggestion = () => screen.queryByRole('group', { name: /^Este vídeo é/ });
+  const root = () => screen.getByRole('group', { name: 'Mídia' });
+  // dnd-kit mounts its own status region (a div) next to it.
+  const announcer = () => root().querySelector<HTMLElement>(':scope > p[role="status"]')!;
   const button = (name: string) => screen.getByRole('button', { name });
 
   beforeEach(() => localStorage.clear());
@@ -1589,13 +1598,100 @@ describe('PostMediaGallery video format suggestion', () => {
     expect(oldNotice()).toBeNull();
   });
 
-  it('announces the text, not the buttons, and names the group', async () => {
-    gallery([clip()], { formato: 'reels' });
-    const group = await screen.findByRole('group', { name: 'Este vídeo é horizontal (16:9)' });
-    const status = within(group).getByRole('status');
+  it('announces through one status region that stays mounted', async () => {
+    const { qc } = gallery([], { formato: 'reels' });
+    await screen.findByText('Adicionar');
+    const status = announcer();
+    expect(status).toBeEmptyDOMElement();
 
-    expect(status).toHaveTextContent('Quer mudar o formato?');
-    expect(status.querySelector('button')).toBeNull();
+    vi.mocked(listPostMedia).mockResolvedValue([clip({ id: 74 })]);
+    await qc.invalidateQueries({ queryKey: ['post-media', 7] });
+    await screen.findByRole('group', { name: 'Este vídeo é horizontal (16:9)' });
+    expect(announcer()).toBe(status);
+    expect(status).toHaveTextContent(
+      'Este vídeo é horizontal (16:9). O post está como Vídeo vertical. Quer mudar o formato?',
+    );
+
+    fireEvent.click(button('Manter assim'));
+    expect(announcer()).toBe(status);
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it('"Manter assim" moves focus to the gallery without scrolling', async () => {
+    gallery([clip({ id: 75 })], { formato: 'reels' });
+    const dismiss = await screen.findByRole('button', { name: 'Manter assim' });
+    const focus = vi.spyOn(root(), 'focus');
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    expect(suggestion()).toBeNull();
+    expect(root()).toHaveFocus();
+    expect(root()).toHaveAttribute('tabindex', '-1');
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('a saved format change moves focus to the gallery', async () => {
+    gallery([clip()], { formato: 'reels' });
+    const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+    primary.focus();
+    fireEvent.click(primary);
+    await waitFor(() => expect(suggestion()).toBeNull());
+    expect(root()).toHaveFocus();
+  });
+
+  it('also when the new format arrives before the save resolves', async () => {
+    let settle!: (saved: boolean) => void;
+    const onChange = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    const { setFormat } = gallery([clip()], { formato: 'reels', onChange });
+    const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+    primary.focus();
+    fireEvent.click(primary);
+    setFormat({ formato: 'video_horizontal', onChange });
+    expect(suggestion()).toBeNull();
+    settle(true);
+    await waitFor(() => expect(root()).toHaveFocus());
+  });
+
+  it.each([
+    ['refused save', false],
+    ['saved change', true],
+  ])('a %s leaves focus where the person or an error put it', async (_, saved) => {
+    let settle!: (saved: boolean) => void;
+    const onChange = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    try {
+      gallery([clip()], { formato: 'reels', onChange });
+      const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+      primary.focus();
+      fireEvent.click(primary);
+      elsewhere.focus();
+      settle(saved);
+      await waitFor(() => {
+        if (saved) expect(suggestion()).toBeNull();
+        else expect(primary).toBeEnabled();
+      });
+      expect(elsewhere).toHaveFocus();
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  it('a refused save does not move focus to the gallery', async () => {
+    gallery([clip()], { formato: 'reels', onChange: async () => false });
+    const primary = await screen.findByRole('button', { name: 'Mudar para Vídeo horizontal' });
+    primary.focus();
+    fireEvent.click(primary);
+    await waitFor(() => expect(primary).toBeEnabled());
+    expect(root()).not.toHaveFocus();
+  });
+
+  it.each([
+    ['Instagram is a destination', {}, {}, 'true'],
+    ['Instagram is not one', {}, { targetsInstagram: false }, 'false'],
+    ['the caller says so through reelsNote', { reelsNote: false }, {}, 'false'],
+  ])('tells the adjustment when %s', async (_, format, props, expected) => {
+    gallery([clip()], { formato: 'reels', ...format }, props);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajustar vídeo para 9:16' }));
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-targets-instagram', expected);
   });
 
   it('offers the vertical format for a 9:16 file in Vídeo horizontal', async () => {

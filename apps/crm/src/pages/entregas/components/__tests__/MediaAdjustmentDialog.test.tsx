@@ -97,6 +97,25 @@ describe('MediaAdjustmentDialog', () => {
     expect(screen.getByRole('button', { name: /1,91:1/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^9:16/ })).not.toBeInTheDocument();
   });
+  it.each([
+    ['a lone video', false],
+    ['a carousel item', true],
+  ])('names no Instagram surface for %s when Instagram is not a destination', (_, isCarousel) => {
+    const dialog = (targetsInstagram: boolean) => (
+      <MediaAdjustmentDialog
+        media={{ ...media, kind: 'video' }}
+        forStories={false}
+        isCarousel={isCarousel}
+        targetsInstagram={targetsInstagram}
+        onClose={vi.fn()}
+        onUpdated={vi.fn()}
+      />
+    );
+    const { rerender } = render(dialog(true));
+    expect(screen.getByText(/^Instagram · /)).toBeInTheDocument();
+    rerender(dialog(false));
+    expect(screen.queryByText(/^Instagram · /)).toBeNull();
+  });
   describe('initial ratio', () => {
     const renderDialog = (props: Partial<React.ComponentProps<typeof MediaAdjustmentDialog>>) =>
       render(
