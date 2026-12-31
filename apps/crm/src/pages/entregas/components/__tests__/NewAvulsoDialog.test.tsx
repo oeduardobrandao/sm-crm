@@ -117,6 +117,7 @@ describe('NewAvulsoDialog', () => {
       cliente_id: 7,
       titulo: 'Story do dia',
       tipo: 'stories',
+      video_orientacao: 'vertical',
     });
     expect(toastSuccessMock).toHaveBeenCalledWith('Post avulso criado');
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['active-posts'] });
@@ -136,6 +137,27 @@ describe('NewAvulsoDialog', () => {
         cliente_id: 7,
         titulo: 'X',
         tipo: 'feed',
+        video_orientacao: 'vertical',
+      }),
+    );
+  });
+
+  it('creates a horizontal video as a reels post with its orientation', async () => {
+    createAvulsoPostMock.mockResolvedValue({ id: 2, cliente_id: 7, titulo: 'X', tipo: 'reels' });
+    renderDialog();
+    await selectCliente('Clínica Aurora');
+    fireEvent.change(screen.getByPlaceholderText('Título do post'), { target: { value: 'X' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Tipo' }));
+    expect(await screen.findAllByRole('option')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('option', { name: 'Vídeo horizontal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Criar post' }));
+
+    await waitFor(() =>
+      expect(createAvulsoPostMock).toHaveBeenCalledWith({
+        cliente_id: 7,
+        titulo: 'X',
+        tipo: 'reels',
+        video_orientacao: 'horizontal',
       }),
     );
   });

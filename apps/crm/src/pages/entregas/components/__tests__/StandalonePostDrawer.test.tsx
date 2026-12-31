@@ -261,6 +261,20 @@ import { invalidateHubTokenQueries } from '@/store/hub';
 import { hubTokenRowQuery } from '@/lib/hubTokenQueries';
 import { toast } from 'sonner';
 
+// Passthrough that records the drawer's `onPatch`, to assert what it resolves to.
+const editorProps = vi.hoisted(() => ({
+  onPatch: null as null | ((patch: Record<string, unknown>) => Promise<boolean>),
+}));
+vi.mock('@/pages/entregas/components/PostEditorBody', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../PostEditorBody')>();
+  return {
+    ...actual,
+    PostEditorBody: (props: import('../PostEditorBody').PostEditorBodyProps) => {
+      editorProps.onPatch = props.onPatch;
+      return <actual.PostEditorBody {...props} />;
+    },
+  };
+});
 const mockGetStandalonePost = vi.mocked(getStandalonePost);
 const mockGetVigentePostProcess = vi.mocked(getVigentePostProcess);
 const mockGetPostStatusEvents = vi.mocked(getPostStatusEvents);
@@ -626,6 +640,23 @@ describe('StandalonePostDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
 
     expect(mockRemove).not.toHaveBeenCalled();
+  });
+
+  it('saves a format change in one write and reports the outcome', async () => {
+    renderDrawer(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await screen.findByRole('radio', { name: 'Imagem', checked: true });
+    fireEvent.click(screen.getByRole('radio', { name: 'Vídeo horizontal' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(5, { tipo: 'reels', video_orientacao: 'horizontal' });
+
+    const patch = { tipo: 'feed', video_orientacao: 'vertical' };
+    await expect(editorProps.onPatch!(patch)).resolves.toBe(true);
+    expect(toast.error).not.toHaveBeenCalled();
+
+    mockUpdate.mockRejectedValueOnce(new Error('boom'));
+    await expect(editorProps.onPatch!(patch)).resolves.toBe(false);
+    expect(toast.error).toHaveBeenCalledWith('Erro ao atualizar post');
   });
 
   it('asks for confirmation before changing the status of an approved post, then applies it', async () => {

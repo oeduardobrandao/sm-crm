@@ -90,12 +90,18 @@ import {
   buildTipoDayMarkers,
   TIPO_LEGEND,
   VISIBILITY_OPTION_SUFFIX,
+  postFormat,
 } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { groupOptionsByOwner } from '../statusRegistry';
 import { targetsInstagram as isInstagramPost } from '../platformTargets';
 import { PostVersionHistorySheet } from './PostVersionHistorySheet';
-import { PLATFORM_DEFS, type PlatformId } from '@mesaas/platforms';
+import {
+  PLATFORM_DEFS,
+  fromDisplayFormat,
+  type DisplayFormat,
+  type PlatformId,
+} from '@mesaas/platforms';
 import { setPostPlatformTargets } from '@/store/postTargets';
 import { usePostDestinations } from '../hooks/usePostDestinations';
 import { DestinationToggles } from './DestinationToggles';
@@ -199,6 +205,9 @@ export interface PostEditorBodyProps {
   ttAccountStatus: { revoked: boolean; expired: boolean } | null;
   /** Pode devolver a promise da gravação; `false` = falhou (a fila de colaboradores usa). */
   onFieldChange: (field: keyof WorkflowPost, value: unknown) => void | Promise<unknown>;
+  /** Several fields in ONE write (`true` = saved). Not a path for `status` or `scheduled_at`,
+   * which keep their own handling in `onFieldChange`. */
+  onPatch: (patch: Partial<WorkflowPost>) => Promise<boolean>;
   onContentUpdate: (json: Record<string, unknown>, plain: string) => void;
   onReplyChange: (text: string) => void;
   onReplySend: () => void;
@@ -269,6 +278,7 @@ export function PostEditorBody({
   hasActiveTikTokAccount,
   ttAccountStatus,
   onFieldChange,
+  onPatch,
   onContentUpdate,
   onReplyChange,
   onReplySend,
@@ -677,6 +687,15 @@ export function PostEditorBody({
       setCollaborators([]);
       toast.info(t('postEditorBody.collaboratorsClearedNotInstagram'));
     }
+  };
+  // Tipo and orientation go in one request: the database resets the orientation to vertical
+  // whenever the row is not reels, so two sequential updates would lose it.
+  const changeFormat = (format: DisplayFormat): Promise<boolean> => {
+    const patch: Partial<WorkflowPost> = fromDisplayFormat(format);
+    if (patch.tipo !== 'reels' && post.ig_trial_strategy) patch.ig_trial_strategy = null;
+    const saved = onPatch(patch);
+    clearCollaboratorsFor({ tipo: patch.tipo });
+    return saved;
   };
   const focusCollaborators = () =>
     requestAnimationFrame(() => {
@@ -1142,15 +1161,9 @@ export function PostEditorBody({
           </li>
           <li className="phone-cell phone-field">
             <TipoToggle
-              value={post.tipo}
+              value={postFormat(post)}
               lockedReason={isScheduleLocked ? t('shared.cancelScheduleToEdit') : null}
-              onChange={(v) => {
-                onFieldChange('tipo', v);
-                if (v !== 'reels' && post.ig_trial_strategy) {
-                  onFieldChange('ig_trial_strategy', null);
-                }
-                clearCollaboratorsFor({ tipo: v });
-              }}
+              onChange={(format) => void changeFormat(format)}
             />
           </li>
           <li className="phone-cell phone-field">
@@ -1533,15 +1546,9 @@ export function PostEditorBody({
             to 1h before scheduled_at, so a tipo/platform change after that leaves a
             container in the old format — the publish phase then posts the wrong thing. */}
         <TipoToggle
-          value={post.tipo}
+          value={postFormat(post)}
           lockedReason={isScheduleLocked ? t('shared.cancelScheduleToEdit') : null}
-          onChange={(v) => {
-            onFieldChange('tipo', v);
-            if (v !== 'reels' && post.ig_trial_strategy) {
-              onFieldChange('ig_trial_strategy', null);
-            }
-            clearCollaboratorsFor({ tipo: v });
-          }}
+          onChange={(format) => void changeFormat(format)}
         />
         {multiplatform ? (
           <DestinationToggles

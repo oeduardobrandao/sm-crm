@@ -216,6 +216,7 @@ function renderPhone(
     hasActiveTikTokAccount: false,
     ttAccountStatus: null,
     onFieldChange: vi.fn(),
+    onPatch: vi.fn(async () => true),
     onContentUpdate: vi.fn(),
     onReplyChange: vi.fn(),
     onReplySend: vi.fn(),
@@ -651,7 +652,7 @@ describe('PostEditorBody, phone layout: colaboradores do Instagram', () => {
   it('tipo → stories com colaboradores limpa a lista e avisa', () => {
     const { props } = renderPhone({ post: { ...basePost, ig_collaborators: ['dra.julia'] } });
     fireEvent.click(screen.getByRole('radio', { name: TIPO_LABELS.stories, hidden: true }));
-    expect(props.onFieldChange).toHaveBeenCalledWith('tipo', 'stories');
+    expect(props.onPatch).toHaveBeenCalledWith({ tipo: 'stories', video_orientacao: 'vertical' });
     expect(props.onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
     expect(toast.info).toHaveBeenCalledWith(
       'Colaboradores removidos: Stories não aceitam colaboradores.',
@@ -1075,5 +1076,70 @@ describe('PostEditorBody, client suggestion sheet (phone)', () => {
     await waitFor(() =>
       expect(onAcceptSuggestion).toHaveBeenCalledWith(teamEditedCaptionOnly, ['texto'], []),
     );
+  });
+});
+
+describe('PostEditorBody, video format (phone)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name, hidden: true }));
+  const reelsTrial = {
+    ...basePost,
+    tipo: 'reels',
+    ig_trial_strategy: 'auto',
+    ig_collaborators: ['parceiro'],
+  } as unknown as WorkflowPost;
+
+  it('writes tipo and orientation in one patch', () => {
+    const onPatch = vi.fn(async () => true);
+    const onFieldChange = vi.fn();
+    renderPhone({ onPatch, onFieldChange });
+    pick('Vídeo horizontal');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'reels', video_orientacao: 'horizontal' });
+    expect(onFieldChange).not.toHaveBeenCalledWith('tipo', expect.anything());
+  });
+
+  it('marks the current format from tipo and orientation', () => {
+    renderPhone({
+      post: { ...basePost, tipo: 'reels', video_orientacao: 'horizontal' } as WorkflowPost,
+    });
+    expect(screen.getByRole('radio', { name: 'Vídeo horizontal', hidden: true })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('keeps the trial reel and the collaborators when only the orientation changes', () => {
+    const onPatch = vi.fn<PostEditorBodyProps['onPatch']>(async () => true);
+    const onFieldChange = vi.fn();
+    renderPhone({ onPatch, onFieldChange, post: reelsTrial, hasInstagramAccount: true });
+    pick('Vídeo horizontal');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch.mock.calls[0][0]).not.toHaveProperty('ig_trial_strategy');
+    expect(onFieldChange).not.toHaveBeenCalled();
+  });
+
+  it('turns the trial reel off in the same patch when leaving video', () => {
+    const onPatch = vi.fn(async () => true);
+    const onFieldChange = vi.fn();
+    renderPhone({ onPatch, onFieldChange, post: reelsTrial });
+    pick('Imagem');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({
+      tipo: 'feed',
+      video_orientacao: 'vertical',
+      ig_trial_strategy: null,
+    });
+    expect(onFieldChange).not.toHaveBeenCalledWith('ig_trial_strategy', expect.anything());
+  });
+
+  it('still clears the collaborators when changing to Stories', () => {
+    const onFieldChange = vi.fn();
+    renderPhone({ onFieldChange, post: reelsTrial, hasInstagramAccount: true });
+    pick('Stories');
+    expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
   });
 });

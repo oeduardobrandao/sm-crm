@@ -674,6 +674,18 @@ export function WorkflowDrawer({
     return canonical ? confirmMove(id, canonical, current) : Promise.resolve(true);
   };
 
+  /** One `workflow_posts` write; `false` = failed (already toasted). */
+  const savePatch = async (id: number, patch: Partial<WorkflowPost>) => {
+    try {
+      await updateWorkflowPost(id, patch);
+      refresh();
+      return true;
+    } catch (err) {
+      toast.error(scopeErrorOr(err, t('workflowDrawer.updateError')));
+      return false;
+    }
+  };
+
   const handleFieldChange = async (
     id: number,
     field: keyof WorkflowPost | 'status',
@@ -698,13 +710,7 @@ export function WorkflowDrawer({
       return;
     }
     const before = posts.find((p) => p.id === id);
-    try {
-      await updateWorkflowPost(id, { [field]: value } as Partial<WorkflowPost>);
-      refresh();
-    } catch (err) {
-      toast.error(scopeErrorOr(err, t('workflowDrawer.updateError')));
-      return false;
-    }
+    if (!(await savePatch(id, { [field]: value } as Partial<WorkflowPost>))) return false;
     // A failed post is invisible to the publish cron: a new future date puts it back in line.
     if (field === 'scheduled_at' && before) {
       if (await requeueFailedPostAfterReschedule(before, value as string | null)) refresh();
@@ -1495,6 +1501,7 @@ export function WorkflowDrawer({
                           onFieldChange={(field, value) =>
                             handleFieldChange(post.id!, field, value)
                           }
+                          onPatch={(patch) => savePatch(post.id!, patch)}
                           onContentUpdate={(json, plain) => scheduleContentSave(post, json, plain)}
                           onReplyChange={(text) =>
                             setReplyText((prev) => ({ ...prev, [post.id!]: text }))
@@ -1664,6 +1671,7 @@ export function WorkflowDrawer({
               onFieldChange={(field, value) =>
                 handleFieldChange(phoneExpandedPost.id!, field, value)
               }
+              onPatch={(patch) => savePatch(phoneExpandedPost.id!, patch)}
               onContentUpdate={(json, plain) => scheduleContentSave(phoneExpandedPost, json, plain)}
               onReplyChange={(text) =>
                 setReplyText((prev) => ({ ...prev, [phoneExpandedPost.id!]: text }))
@@ -1919,6 +1927,7 @@ interface SortablePostItemProps {
   onToggle: () => void;
   onDelete: () => void;
   onFieldChange: (field: keyof WorkflowPost, value: unknown) => void | Promise<unknown>;
+  onPatch: (patch: Partial<WorkflowPost>) => Promise<boolean>;
   onContentUpdate: (json: Record<string, unknown>, plain: string) => void;
   onReplyChange: (text: string) => void;
   onReplySend: () => void;
@@ -1991,6 +2000,7 @@ function SortablePostItem({
   onToggle,
   onDelete,
   onFieldChange,
+  onPatch,
   onContentUpdate,
   onReplyChange,
   onReplySend,
@@ -2244,6 +2254,7 @@ function SortablePostItem({
         hasActiveTikTokAccount={hasActiveTikTokAccount}
         ttAccountStatus={ttAccountStatus}
         onFieldChange={onFieldChange}
+        onPatch={onPatch}
         onContentUpdate={onContentUpdate}
         onReplyChange={onReplyChange}
         onReplySend={onReplySend}
