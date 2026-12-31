@@ -5,6 +5,9 @@ import {
   TIPO_BADGE_COLORS,
   TIPO_ORDER,
   TIPO_LABELS,
+  TIPO_LEGEND,
+  FORMAT_ORDER,
+  postFormat,
   buildTipoDayMarkers,
   getStatusAutomationHint,
   POST_STATUS_ORDER,
@@ -21,6 +24,7 @@ describe('tipo palette', () => {
       feed: 'Imagem',
       carrossel: 'Carrossel',
       reels: 'Vídeo vertical',
+      video_horizontal: 'Vídeo horizontal',
       stories: 'Stories',
     });
   });
@@ -31,12 +35,13 @@ describe('tipo palette', () => {
       reels: '#E1306C',
       stories: '#42c8f5',
       carrossel: '#3ecf8e',
+      video_horizontal: '#f97316',
     });
   });
 
   it('derives badge colors as text = solid hex, bg = hex + 25 alpha', () => {
     expect(TIPO_BADGE_COLORS.carrossel).toEqual({ bg: '#3ecf8e25', text: '#3ecf8e' });
-    for (const tipo of TIPO_ORDER) {
+    for (const tipo of FORMAT_ORDER) {
       expect(TIPO_BADGE_COLORS[tipo].text).toBe(TIPO_COLORS[tipo]);
       expect(TIPO_BADGE_COLORS[tipo].bg).toBe(`${TIPO_COLORS[tipo]}25`);
     }
@@ -48,7 +53,24 @@ describe('tipo palette', () => {
 
   it('covers every tipo that has a label', () => {
     expect(Object.keys(TIPO_COLORS).sort()).toEqual(Object.keys(TIPO_LABELS).sort());
-    expect([...TIPO_ORDER].sort()).toEqual(Object.keys(TIPO_LABELS).sort());
+    expect([...FORMAT_ORDER].sort()).toEqual(Object.keys(TIPO_LABELS).sort());
+  });
+
+  it('lists the five display formats in the legend, video formats side by side', () => {
+    expect(TIPO_LEGEND.map((l) => l.label)).toEqual([
+      'Imagem',
+      'Carrossel',
+      'Vídeo vertical',
+      'Vídeo horizontal',
+      'Stories',
+    ]);
+  });
+
+  it('derives the display format of a post, defaulting a missing orientation to vertical', () => {
+    expect(postFormat({ tipo: 'reels', video_orientacao: 'horizontal' })).toBe('video_horizontal');
+    expect(postFormat({ tipo: 'reels' })).toBe('reels');
+    expect(postFormat({ tipo: 'reels', video_orientacao: null })).toBe('reels');
+    expect(postFormat({ tipo: 'feed', video_orientacao: 'horizontal' })).toBe('feed');
   });
 });
 
@@ -167,7 +189,7 @@ describe('getPostPublishState', () => {
   });
 });
 
-type P = Pick<ClientePost, 'id' | 'tipo' | 'scheduled_at'>;
+type P = Pick<ClientePost, 'id' | 'tipo' | 'video_orientacao' | 'scheduled_at'>;
 // Local-noon timestamps keep the assertions timezone-independent.
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12, 0, 0).toISOString();
 
@@ -202,6 +224,16 @@ describe('buildTipoDayMarkers', () => {
     const marker = buildTipoDayMarkers(posts).get('2026-07-24');
     expect(marker?.colors).toEqual(['#eab308', '#3ecf8e', '#E1306C', '#42c8f5']);
     expect(marker?.label).toBe('1 Imagem · 1 Carrossel · 1 Vídeo vertical · 1 Stories');
+  });
+
+  it('counts vertical and horizontal video apart', () => {
+    const posts: P[] = [
+      { id: 1, tipo: 'reels', video_orientacao: 'horizontal', scheduled_at: at(2026, 7, 24) },
+      { id: 2, tipo: 'reels', video_orientacao: 'vertical', scheduled_at: at(2026, 7, 24) },
+    ];
+    const marker = buildTipoDayMarkers(posts).get('2026-07-24');
+    expect(marker?.colors).toEqual(['#E1306C', '#f97316']);
+    expect(marker?.label).toBe('1 Vídeo vertical · 1 Vídeo horizontal');
   });
 
   describe('local vs UTC day keys', () => {

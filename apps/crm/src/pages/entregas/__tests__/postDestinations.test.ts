@@ -112,6 +112,15 @@ describe('nativeFormatHint', () => {
   it('does not repeat a label that is already neutral (Geral)', () => {
     expect(nativeFormatHint('geral', 'reels')).toBe('Vídeo vertical');
   });
+
+  it('names a horizontal video, keeping the platform native label', () => {
+    expect(nativeFormatHint('instagram', 'reels', 'horizontal')).toBe('Vídeo horizontal → Reels');
+    expect(nativeFormatHint('tiktok', 'reels', 'horizontal')).toBe(
+      'Vídeo horizontal → Vídeo TikTok',
+    );
+    expect(nativeFormatHint('geral', 'reels', 'horizontal')).toBe('Vídeo horizontal');
+    expect(nativeFormatHint('instagram', 'reels', null)).toBe('Vídeo vertical → Reels');
+  });
 });
 
 describe('truncateCaption', () => {

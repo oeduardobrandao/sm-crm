@@ -738,6 +738,7 @@ describe('posts avulsos', () => {
       cliente_id: 9,
       titulo: 'Post avulso',
       tipo: 'feed',
+      video_orientacao: 'vertical',
       is_express: false,
       workflow_id: null,
       status: 'rascunho',
@@ -759,10 +760,11 @@ describe('posts avulsos', () => {
       titulo: 'Post expresso',
       tipo: 'reels',
       is_express: true,
+      video_orientacao: 'horizontal',
     });
 
     const call = getCalls('workflow_posts', 'insert').at(-1)!;
-    expect(call.payload).toMatchObject({ is_express: true });
+    expect(call.payload).toMatchObject({ is_express: true, video_orientacao: 'horizontal' });
   });
 
   it('getStandalonePost selects the post with its client name and maps cliente_nome', async () => {
@@ -1199,6 +1201,7 @@ describe('posts avulsos', () => {
         workflow_id: null,
         titulo: 'Post avulso',
         tipo: 'feed',
+        video_orientacao: 'vertical',
         status: 'rascunho',
         custom_status_id: null,
         scheduled_at: null,
@@ -1213,6 +1216,38 @@ describe('posts avulsos', () => {
     const calls = getCalls('workflow_posts', 'select');
     expect(calls[1].modifiers).toContainEqual({ method: 'eq', args: ['cliente_id', 9] });
     expect(calls[1].modifiers).toContainEqual({ method: 'is', args: ['workflow_id', null] });
+  });
+
+  it('getClientePosts selects video_orientacao and keeps a horizontal video', async () => {
+    const row = {
+      workflow_id: null,
+      titulo: 'Vídeo',
+      tipo: 'reels',
+      status: 'rascunho',
+      scheduled_at: null,
+      ordem: 0,
+    };
+    mockedSupabase.__queueSupabaseResult(
+      'workflow_posts',
+      'select',
+      { data: [], error: null },
+      {
+        data: [
+          { ...row, id: 1, video_orientacao: 'horizontal' },
+          { ...row, id: 2 },
+        ],
+        error: null,
+      },
+    );
+    const result = await store.getClientePosts(9);
+    expect(result.find((p) => p.id === 1)?.video_orientacao).toBe('horizontal');
+    expect(result.find((p) => p.id === 2)?.video_orientacao).toBe('vertical');
+    const selects = getCalls('workflow_posts', 'select') as unknown as Array<{
+      selectArgs?: unknown[][];
+    }>;
+    for (const call of selects.slice(-2)) {
+      expect(String(call.selectArgs?.[0]?.[0])).toContain('video_orientacao');
+    }
   });
 
   it('getClientePosts selects ig_collaborators and maps a missing value to []', async () => {

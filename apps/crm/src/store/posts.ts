@@ -1,4 +1,4 @@
-import type { ContentFormat } from '@mesaas/platforms';
+import type { ContentFormat, VideoOrientacao } from '@mesaas/platforms';
 import { supabase, getContaId, getUserId } from './core';
 import { extractMentionsFromDoc } from '@/components/mentions/mentionTokens';
 import { syncMentions } from './mentions';
@@ -67,6 +67,8 @@ export interface WorkflowPost {
   conteudo: Record<string, unknown> | null;
   conteudo_plain: string;
   tipo: ContentFormat;
+  /** Só vale em tipo 'reels' (o banco força 'vertical' nos outros); ausente = vertical. */
+  video_orientacao?: VideoOrientacao;
   ordem: number;
   status:
     | 'rascunho'
@@ -137,6 +139,7 @@ export interface ClientePost {
   workflow_id: number | null;
   titulo: string;
   tipo: WorkflowPost['tipo'];
+  video_orientacao?: VideoOrientacao;
   status: WorkflowPost['status'];
   custom_status_id: string | null;
   scheduled_at: string | null;
@@ -150,7 +153,7 @@ export interface ClientePost {
 }
 
 const CLIENTE_POST_COLUMNS =
-  'id, workflow_id, titulo, tipo, status, custom_status_id, scheduled_at, ordem, platform, ig_trial_strategy, ig_collaborators';
+  'id, workflow_id, titulo, tipo, video_orientacao, status, custom_status_id, scheduled_at, ordem, platform, ig_trial_strategy, ig_collaborators';
 
 function mapClientePostRow(row: any): ClientePost {
   return {
@@ -158,6 +161,7 @@ function mapClientePostRow(row: any): ClientePost {
     workflow_id: row.workflow_id ?? null,
     titulo: row.titulo,
     tipo: row.tipo,
+    video_orientacao: row.video_orientacao ?? 'vertical',
     status: row.status,
     custom_status_id: row.custom_status_id ?? null,
     scheduled_at: row.scheduled_at,
@@ -268,6 +272,7 @@ export interface ScheduledPost {
   workflow_titulo: string | null;
   titulo: string;
   tipo: WorkflowPost['tipo'];
+  video_orientacao?: VideoOrientacao;
   status: WorkflowPost['status'];
   custom_status_id: string | null;
   scheduled_at: string; // non-null (range-filtered)
@@ -376,7 +381,7 @@ export function applyTikTokTargetState<T extends object>(
  * migrations before the frontend, so by the time this code ships the column
  * already exists; do not reorder that deploy sequence.
  */
-export const POST_CONTEXT_COLUMNS = `id, workflow_id, cliente_id, titulo, tipo, status, custom_status_id, scheduled_at, published_at, ig_caption, instagram_permalink, publish_error, publish_error_code, ordem, responsavel_id, platform, instagram_media_id, ig_trial_strategy, ig_collaborators, board_ordem, ${TIKTOK_TARGET_STATE_EMBED}`;
+export const POST_CONTEXT_COLUMNS = `id, workflow_id, cliente_id, titulo, tipo, video_orientacao, status, custom_status_id, scheduled_at, published_at, ig_caption, instagram_permalink, publish_error, publish_error_code, ordem, responsavel_id, platform, instagram_media_id, ig_trial_strategy, ig_collaborators, board_ordem, ${TIKTOK_TARGET_STATE_EMBED}`;
 
 // Exported for store/postProcesses.ts, which embeds a workflow_posts row (avulso arm shape).
 /**
@@ -395,6 +400,7 @@ export function mapPostContextRow(row: any): ActivePost {
     workflow_titulo: row.workflows?.titulo ?? null,
     titulo: row.titulo,
     tipo: row.tipo,
+    video_orientacao: row.video_orientacao ?? 'vertical',
     status: row.status,
     custom_status_id: row.custom_status_id ?? null,
     scheduled_at: row.scheduled_at ?? null,
@@ -1073,6 +1079,7 @@ export async function createAvulsoPost(p: {
   cliente_id: number;
   titulo: string;
   tipo: WorkflowPost['tipo'];
+  video_orientacao?: VideoOrientacao;
   is_express?: boolean;
 }): Promise<WorkflowPost> {
   const conta_id = await getContaId();
@@ -1082,6 +1089,7 @@ export async function createAvulsoPost(p: {
       cliente_id: p.cliente_id,
       titulo: p.titulo,
       tipo: p.tipo,
+      video_orientacao: p.video_orientacao ?? 'vertical',
       is_express: p.is_express ?? false,
       workflow_id: null,
       status: 'rascunho',

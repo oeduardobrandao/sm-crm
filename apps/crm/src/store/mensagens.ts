@@ -1,4 +1,4 @@
-import type { ContentFormat } from '@mesaas/platforms';
+import type { ContentFormat, VideoOrientacao } from '@mesaas/platforms';
 import { supabase, getContaId, getUserId } from './core';
 
 export interface MensagemFeedItem {
@@ -101,6 +101,7 @@ export interface PostChipPreview {
   id: number;
   titulo: string;
   tipo: ContentFormat;
+  video_orientacao?: VideoOrientacao;
   status: string;
   scheduled_at: string | null;
   /** NULL = post avulso (fora de fluxo). */
@@ -115,7 +116,9 @@ export interface PostChipPreview {
 export async function getPostChipPreview(postId: number): Promise<PostChipPreview | null> {
   const { data, error } = await supabase
     .from('workflow_posts')
-    .select('id, titulo, tipo, status, scheduled_at, workflow_id, workflows(titulo)')
+    .select(
+      'id, titulo, tipo, video_orientacao, status, scheduled_at, workflow_id, workflows(titulo)',
+    )
     .eq('id', postId)
     .maybeSingle();
   if (error) throw error;
@@ -125,6 +128,7 @@ export async function getPostChipPreview(postId: number): Promise<PostChipPrevie
     id: data.id,
     titulo: data.titulo,
     tipo: data.tipo,
+    video_orientacao: data.video_orientacao ?? 'vertical',
     status: data.status,
     scheduled_at: data.scheduled_at ?? null,
     workflow_id: data.workflow_id ?? null,

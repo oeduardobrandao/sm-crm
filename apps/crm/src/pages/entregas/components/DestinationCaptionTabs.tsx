@@ -118,7 +118,7 @@ export function DestinationCaptionTabs({
       </TabsList>
 
       {targets.map((tg) => {
-        const hint = nativeFormatHint(tg.platform, post.tipo);
+        const hint = nativeFormatHint(tg.platform, post.tipo, post.video_orientacao);
         return (
           <TabsContent
             key={tg.platform}

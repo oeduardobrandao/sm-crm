@@ -242,3 +242,14 @@ describe('loaders embed the TikTok destination and map it', () => {
     expect(post).not.toHaveProperty('targets_state');
   });
 });
+
+describe('mapPostContextRow video orientation', () => {
+  const row = { id: 1, titulo: 'V', tipo: 'reels', status: 'rascunho', ordem: 0 };
+
+  it('keeps a horizontal video and defaults a missing value to vertical', () => {
+    expect(mapPostContextRow({ ...row, video_orientacao: 'horizontal' }).video_orientacao).toBe(
+      'horizontal',
+    );
+    expect(mapPostContextRow(row).video_orientacao).toBe('vertical');
+  });
+});
