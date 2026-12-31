@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mesaas: primeiros passos</title>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="stage.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <div id="bg"></div>
+      <div id="win">
+        <div id="bar">
+          <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+          <div class="urlbox">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span id="url">mesaas.com.br</span>
+          </div>
+        </div>
+        <div id="screen">
+          <div id="shots"></div>
+          <div id="hls"></div>
+        </div>
+      </div>
+      <div id="chrome">
+        <div id="labels"></div>
+        <div id="ripple"></div>
+        <div id="cursor">
+          <svg width="34" height="34" viewBox="0 0 34 34"><path d="M4 2.5 L4 27 L10.2 21.2 L14.3 30.6 L18.6 28.7 L14.6 19.6 L23.2 19.6 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+        </div>
+        <div id="captions"></div>
+      </div>
+      <div id="cards"></div>
+    </div>
+    <script src="lib.js"></script>
+    <script src="assets.js"></script>
+    <script src=".work/shots.js"></script>
+    <script src="cards.js"></script>
+    <script src="director.js"></script>
+    <script src="story.js"></script>
+    <script>
+      // ?t=12.5 renders one frame for inspection; ?play runs in real time.
+      const q = new URLSearchParams(location.search);
+      window.__ready.then(async () => {
+        if (q.has('t')) await window.__render(Number(q.get('t')));
+        else if (q.has('play')) {
+          const t0 = performance.now() - Number(q.get('play') || 0) * 1000;
+          const loop = async () => {
+            await window.__render((performance.now() - t0) / 1000);
+            requestAnimationFrame(loop);
+          };
+          loop();
+        } else await window.__render(0);
+      });
+    </script>
+  </body>
+</html>

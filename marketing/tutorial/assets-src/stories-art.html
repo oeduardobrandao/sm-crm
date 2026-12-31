@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../fonts.css">
+<script src="../story-art.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;overflow:hidden;font-family:'Plus Jakarta Sans',sans-serif;color:#12151a;
+background:radial-gradient(900px 620px at 82% 12%,#ffe3a1,transparent 70%),linear-gradient(135deg,#ffd061,#ffb51c)}
+.ph{position:absolute;border-radius:56px;background:#0b0d10;padding:12px;box-shadow:0 40px 80px rgba(90,50,0,.35)}
+.sc{position:relative;width:100%;height:100%;border-radius:45px;overflow:hidden;background:#fff}
+.art{display:block;width:100%;height:100%}
+.st{left:150px;top:52px;width:372px;height:740px;transform:rotate(-5deg)}
+.st .art{height:100%}
+.bub{position:absolute;box-shadow:0 22px 50px rgba(90,50,0,.28)}
+.me{right:118px;top:92px;padding:26px 44px;border-radius:44px 44px 12px 44px;background:#2f8cf0;color:#fff;font-weight:800;font-size:54px}
+.me small{display:block;font-size:22px;font-weight:600;opacity:.9;margin-bottom:2px}
+.dm{left:596px;top:296px;width:566px;padding:38px 38px 34px;border-radius:44px 44px 44px 12px;background:#fff;font-size:37px;line-height:1.3;font-weight:600}
+.dm b{display:block;margin-top:26px;padding:24px 0;border-radius:24px;background:#12151a;color:#fff;text-align:center;font-weight:800;font-size:36px}
+.tag{position:absolute;left:634px;top:270px;padding:10px 24px;border-radius:30px;background:#12151a;color:#ffbf30;font-weight:800;font-size:25px}
+/* ?capa: the article page crops the cover to about 2.9:1, so everything that matters sits in the middle band */
+.capa .st{left:190px;top:168px;width:330px;height:660px}
+.capa .me{right:206px;top:164px;padding:16px 34px;font-size:40px}.capa .me small{font-size:18px}
+.capa .dm{left:610px;top:304px;width:464px;padding:32px 28px 26px;font-size:29px}.capa .dm b{margin-top:18px;padding:18px 0;font-size:28px;border-radius:18px}
+.capa .tag{left:638px;top:284px;font-size:20px;padding:8px 20px}
+</style>
+<div class="ph st"><div class="sc" id="s"></div></div>
+<div class="bub me"><small>Respondeu ao story</small>quero</div>
+<div class="bub dm">Oi! Aqui está o seu cupom de 10%:<b>Pegar meu cupom</b></div>
+<div class="tag">DM automática</div>
+<script>s.innerHTML=STORY_ART;if(location.search==='?capa')document.body.className='capa'</script>
