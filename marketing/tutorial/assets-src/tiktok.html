@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../fonts.css" />
+    <style>
+      /* Fictional client "Aurora Café", vertical 1080x1920 frames: TikTok covers, the frames of
+         the tutorial's vertical video and the carousel slides. Rendered by tools/render-assets-p5.mjs. */
+      :root {
+        --terra: #c4622d;
+        --cream: #f6ecdf;
+        --coffee: #3b2418;
+      }
+      body {
+        margin: 0;
+      }
+      #v {
+        position: relative;
+        overflow: hidden;
+        width: 1080px;
+        height: 1920px;
+        font-family: 'Instrument Sans', sans-serif;
+        color: var(--coffee);
+        background: var(--bg, var(--cream));
+      }
+      .glow {
+        position: absolute;
+        width: 1400px;
+        height: 1400px;
+        border-radius: 50%;
+        left: var(--gx, -160px);
+        top: var(--gy, -300px);
+        background: radial-gradient(closest-side, var(--glow, #f3c88f), transparent);
+      }
+      .disc {
+        position: absolute;
+        left: 50%;
+        top: var(--dy, 820px);
+        width: var(--ds, 620px);
+        height: var(--ds, 620px);
+        margin-left: calc(var(--ds, 620px) / -2);
+        border-radius: 50%;
+        background: var(--disc, #fff);
+        box-shadow: 0 60px 120px rgba(59, 36, 24, 0.25);
+      }
+      .disc::after {
+        content: '';
+        position: absolute;
+        inset: 14%;
+        border-radius: 50%;
+        background: radial-gradient(circle, #fff4e4 0 14%, #c98a4f 15% 30%, #f1d3a6 31% 52%, var(--crema, #8a4a22) 53%);
+      }
+      .beans i {
+        position: absolute;
+        width: 70px;
+        height: 104px;
+        border-radius: 50%;
+        background: var(--bean, #5a3220);
+      }
+      .beans i::after {
+        content: '';
+        position: absolute;
+        left: 32px;
+        top: 12px;
+        width: 6px;
+        height: 80px;
+        border-radius: 3px;
+        background: rgba(0, 0, 0, 0.25);
+      }
+      .txt {
+        position: absolute;
+        left: 90px;
+        right: 90px;
+        top: var(--ty, 230px);
+      }
+      .kick {
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--kc, var(--terra));
+      }
+      .h {
+        font-family: 'Fraunces', serif;
+        font-size: 128px;
+        line-height: 1.02;
+        font-weight: 600;
+        margin-top: 26px;
+        color: var(--hc, var(--coffee));
+      }
+      .h em {
+        font-style: italic;
+        color: var(--ec, var(--terra));
+      }
+      .sub {
+        font-size: 50px;
+        line-height: 1.3;
+        margin-top: 36px;
+        color: var(--hc, var(--coffee));
+        opacity: 0.85;
+      }
+      .tag {
+        position: absolute;
+        left: 90px;
+        bottom: 150px;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        font-size: 40px;
+        font-weight: 600;
+        color: var(--hc, var(--coffee));
+      }
+      .tag b {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        background: var(--terra);
+      }
+      .num {
+        position: absolute;
+        right: 90px;
+        bottom: 150px;
+        font-family: 'Fraunces', serif;
+        font-size: 64px;
+        color: var(--hc, var(--coffee));
+        opacity: 0.6;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="v">
+      <div class="glow"></div>
+      <div class="beans"></div>
+      <div class="disc"></div>
+      <div class="txt">
+        <div class="kick"></div>
+        <div class="h"></div>
+        <div class="sub"></div>
+      </div>
+      <div class="tag"><b></b><span>@auroracafe</span></div>
+      <div class="num"></div>
+    </div>
+  </body>
+</html>
