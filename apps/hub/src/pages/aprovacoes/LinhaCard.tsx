@@ -1,3 +1,4 @@
+import { displayFormat } from '@mesaas/platforms';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedWork } from '@mesaas/app-lifecycle';
@@ -143,7 +144,7 @@ function Row({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusPill tone="neutral" semantic="neutral">
-            {t(`formato.${item.tipo}`)}
+            {t(`formato.${displayFormat(item.tipo, item.video_orientacao)}`)}
           </StatusPill>
           {item.aprovacao === 'aprovado' && (
             <StatusPill tone="accent" semantic="ok">

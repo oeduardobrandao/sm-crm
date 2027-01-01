@@ -26,7 +26,11 @@ function setup(over: Partial<Parameters<typeof publishExpressNow>[1]> = {}) {
   const progress: Array<[ExpressDestination, string]> = [];
   const run = (
     destinations: ExpressDestination[],
-    extra: { caption?: string; tipo?: 'feed' | 'reels' | 'carrossel' | 'stories' } = {},
+    extra: {
+      caption?: string;
+      tipo?: 'feed' | 'reels' | 'carrossel' | 'stories';
+      videoOrientacao?: 'vertical' | 'horizontal';
+    } = {},
   ) =>
     publishExpressNow(
       {
@@ -34,6 +38,7 @@ function setup(over: Partial<Parameters<typeof publishExpressNow>[1]> = {}) {
         destinations,
         caption: extra.caption ?? 'oi',
         tipo: extra.tipo ?? 'feed',
+        videoOrientacao: extra.videoOrientacao ?? 'vertical',
         onProgress: (d, p) => progress.push([d, p]),
       },
       deps,
@@ -51,8 +56,19 @@ describe('publishExpressNow', () => {
       status: 'aprovado_cliente',
       ig_caption: 'oi',
       tipo: 'feed',
+      video_orientacao: 'vertical',
       scheduled_at: NOW,
     });
+  });
+
+  it('writes tipo and video orientation in the same update', async () => {
+    const t = setup();
+    await t.run(['instagram'], { tipo: 'reels', videoOrientacao: 'horizontal' });
+    expect(t.deps.updatePost).toHaveBeenCalledTimes(1);
+    expect(t.deps.updatePost).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ tipo: 'reels', video_orientacao: 'horizontal' }),
+    );
   });
 
   it('both, all ok', async () => {

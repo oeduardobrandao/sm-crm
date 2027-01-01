@@ -108,3 +108,57 @@ export function captionMaxFor(
 ): number | null {
   return PLATFORM_DEFS[platform].nativeFormats[tipo]?.captionMax ?? null;
 }
+
+export const VIDEO_ORIENTACOES = ["vertical", "horizontal"] as const;
+export type VideoOrientacao = (typeof VIDEO_ORIENTACOES)[number];
+
+/** Formato de exibição: tipo + orientação do vídeo, para telas e filtros. */
+export const DISPLAY_FORMATS = [
+  "feed",
+  "carrossel",
+  "reels",
+  "video_horizontal",
+  "stories",
+] as const;
+export type DisplayFormat = (typeof DISPLAY_FORMATS)[number];
+
+export const DISPLAY_FORMAT_LABELS: Record<DisplayFormat, string> = {
+  feed: CONTENT_FORMAT_LABELS.feed,
+  carrossel: CONTENT_FORMAT_LABELS.carrossel,
+  reels: CONTENT_FORMAT_LABELS.reels,
+  video_horizontal: "Vídeo horizontal",
+  stories: CONTENT_FORMAT_LABELS.stories,
+};
+
+/** Só reels com orientação horizontal vira video_horizontal. */
+export function displayFormat(
+  tipo: ContentFormat,
+  orientacao?: string | null,
+): DisplayFormat {
+  if (tipo === "reels" && orientacao === "horizontal") {
+    return "video_horizontal";
+  }
+  return tipo;
+}
+
+export function fromDisplayFormat(f: DisplayFormat): {
+  tipo: ContentFormat;
+  video_orientacao: VideoOrientacao;
+} {
+  if (f === "video_horizontal") {
+    return { tipo: "reels", video_orientacao: "horizontal" };
+  }
+  return { tipo: f, video_orientacao: "vertical" };
+}
+
+/** Orientação de um arquivo pela proporção; null = quadrado ou medida inválida. */
+export function mediaOrientacao(
+  width?: number | null,
+  height?: number | null,
+): VideoOrientacao | null {
+  if (!width || !height || width <= 0 || height <= 0) return null;
+  const ratio = width / height;
+  if (ratio > 1.05) return "horizontal";
+  if (ratio < 0.95) return "vertical";
+  return null;
+}

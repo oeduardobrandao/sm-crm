@@ -44,7 +44,7 @@ import {
   validateAutomationMediaFile,
 } from '../../services/automationMedia';
 import { targetsInstagram } from '../entregas/platformTargets';
-import { TIPO_LABELS } from '../entregas/postLabels';
+import { TIPO_LABELS, postFormat } from '../entregas/postLabels';
 import {
   createInstagramAutomation,
   updateInstagramAutomation,
@@ -913,7 +913,7 @@ export default function AutomationFormDialog({
                 <ProductionCard
                   key={post.id}
                   titulo={post.titulo}
-                  tipoLabel={TIPO_LABELS[post.tipo]}
+                  tipoLabel={TIPO_LABELS[postFormat(post)]}
                   imageUrl={
                     cover?.kind === 'video'
                       ? (cover.thumbnail_url ?? null)

@@ -566,3 +566,34 @@ Deno.test("baseline: like_rate gets quartiles when n>=5, share_rate null when n<
   // by_format should have CAROUSEL_ALBUM bucket
   assert(result.by_format["CAROUSEL_ALBUM"] !== undefined, "CAROUSEL_ALBUM format bucket present");
 });
+
+Deno.test("list_posts and get_post return video_orientacao, absent reading as vertical", async () => {
+  const bare = { instagram_media_id: null, instagram_permalink: null };
+  const list = makeFakeDb({
+    workflow_posts: [{
+      data: [
+        postRow({ ...bare, id: 1, tipo: "reels", video_orientacao: "horizontal" }),
+        postRow({ ...bare, id: 2 }),
+      ],
+      error: null,
+    }],
+  });
+  const rows = await listPosts({ db: list.db, ctx: CTX } as unknown as Deps, {}) as { video_orientacao: string }[];
+  assertEquals(rows.map((r) => r.video_orientacao), ["horizontal", "vertical"]);
+
+  for (const [stored, expected] of [["horizontal", "horizontal"], [undefined, "vertical"]]) {
+    const one = makeFakeDb({
+      workflow_posts: [{ data: postRow({ ...bare, tipo: "reels", video_orientacao: stored }), error: null }],
+    });
+    const post = await getPost({ db: one.db, ctx: CTX } as unknown as Deps, { post_id: 1 });
+    assertEquals(post.video_orientacao, expected);
+    assert(
+      one.calls.some((c) => c.table === "workflow_posts" && c.method === "select" && String(c.args[0]).includes("video_orientacao")),
+      "get_post selects the column",
+    );
+  }
+  assert(
+    list.calls.some((c) => c.table === "workflow_posts" && c.method === "select" && String(c.args[0]).includes("video_orientacao")),
+    "list_posts selects the column",
+  );
+});

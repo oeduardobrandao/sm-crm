@@ -1,4 +1,9 @@
-import { CONTENT_FORMATS } from '@mesaas/platforms';
+import {
+  DISPLAY_FORMATS,
+  displayFormat,
+  type ContentFormat,
+  type DisplayFormat,
+} from '@mesaas/platforms';
 import { i18n } from '@mesaas/i18n';
 import { formatPostDateFull } from '@/utils/postDate';
 import type { ClientePost, WorkflowPost } from '../../store';
@@ -19,30 +24,39 @@ export function lazyLabels<K extends string>(
   return o;
 }
 
-/** Rótulos neutros de formato (registro de plataformas). O valor gravado continua sendo o tipo. */
-export const TIPO_LABELS: Record<WorkflowPost['tipo'], string> = lazyLabels(
-  CONTENT_FORMATS,
+/** Rótulos neutros de formato de exibição (registro de plataformas). O valor gravado continua
+ *  sendo o tipo; `video_horizontal` só existe na tela. */
+export const TIPO_LABELS: Record<DisplayFormat, string> = lazyLabels(
+  DISPLAY_FORMATS,
   (k) => `entregas:shared.tipo.${k}`,
 );
 
-export const TIPO_COLORS: Record<WorkflowPost['tipo'], string> = {
+export const TIPO_COLORS: Record<DisplayFormat, string> = {
   feed: '#eab308',
   reels: '#E1306C',
+  video_horizontal: '#f97316',
   stories: '#42c8f5',
   carrossel: '#3ecf8e',
 };
 
-/** Fixed render order for tipo dots/swatches, so a day looks identical across refetches. */
-export const TIPO_ORDER = CONTENT_FORMATS satisfies readonly WorkflowPost['tipo'][];
+/** Fixed render order, so a day looks identical across refetches. */
+export const FORMAT_ORDER: readonly DisplayFormat[] = DISPLAY_FORMATS;
+
+export function postFormat(p: {
+  tipo: ContentFormat;
+  video_orientacao?: string | null;
+}): DisplayFormat {
+  return displayFormat(p.tipo, p.video_orientacao);
+}
 
 /** Badge pair: solid text color over a 25-alpha tint of itself. */
-export const TIPO_BADGE_COLORS: Record<WorkflowPost['tipo'], { bg: string; text: string }> =
+export const TIPO_BADGE_COLORS: Record<DisplayFormat, { bg: string; text: string }> =
   Object.fromEntries(
-    (Object.keys(TIPO_COLORS) as WorkflowPost['tipo'][]).map((tipo) => [
-      tipo,
-      { bg: `${TIPO_COLORS[tipo]}25`, text: TIPO_COLORS[tipo] },
+    FORMAT_ORDER.map((format) => [
+      format,
+      { bg: `${TIPO_COLORS[format]}25`, text: TIPO_COLORS[format] },
     ]),
-  ) as Record<WorkflowPost['tipo'], { bg: string; text: string }>;
+  ) as Record<DisplayFormat, { bg: string; text: string }>;
 
 export const PLATFORM_LABELS: Record<NonNullable<WorkflowPost['platform']>, string> = lazyLabels(
   ['instagram', 'tiktok', 'both', 'other'] as const,
@@ -134,11 +148,11 @@ export const PUBLISH_STATE_CLASS: Record<PostPublishState, string> = {
   publicando: 'post-status--publicando',
 };
 
-/** Key for the tipo dashes/dots, in TIPO_ORDER. Consumed by DateTimePicker's legend. */
-export const TIPO_LEGEND: { color: string; label: string }[] = TIPO_ORDER.map((tipo) => ({
-  color: TIPO_COLORS[tipo],
+/** Key for the format dashes/dots, in FORMAT_ORDER. Consumed by DateTimePicker's legend. */
+export const TIPO_LEGEND: { color: string; label: string }[] = FORMAT_ORDER.map((format) => ({
+  color: TIPO_COLORS[format],
   get label() {
-    return TIPO_LABELS[tipo];
+    return TIPO_LABELS[format];
   },
 }));
 
@@ -151,34 +165,35 @@ function localDayKey(d: Date): string {
 }
 
 /**
- * Groups scheduled posts into per-day dot markers: one dot per distinct tipo present that
- * day (never one per post), in TIPO_ORDER, plus a pre-formatted tooltip with the counts.
+ * Groups scheduled posts into per-day dot markers: one dot per distinct format present that
+ * day (never one per post), in FORMAT_ORDER, plus a pre-formatted tooltip with the counts.
  */
 export function buildTipoDayMarkers(
-  posts: Pick<ClientePost, 'id' | 'tipo' | 'scheduled_at'>[],
+  posts: Pick<ClientePost, 'id' | 'tipo' | 'video_orientacao' | 'scheduled_at'>[],
   opts?: { excludePostId?: number },
 ): Map<string, DayMarker> {
-  const counts = new Map<string, Map<WorkflowPost['tipo'], number>>();
+  const counts = new Map<string, Map<DisplayFormat, number>>();
 
   for (const post of posts) {
     if (!post.scheduled_at) continue;
     if (opts?.excludePostId != null && post.id === opts.excludePostId) continue;
 
     const key = localDayKey(new Date(post.scheduled_at));
-    let byTipo = counts.get(key);
-    if (!byTipo) {
-      byTipo = new Map();
-      counts.set(key, byTipo);
+    let byFormat = counts.get(key);
+    if (!byFormat) {
+      byFormat = new Map();
+      counts.set(key, byFormat);
     }
-    byTipo.set(post.tipo, (byTipo.get(post.tipo) ?? 0) + 1);
+    const format = postFormat(post);
+    byFormat.set(format, (byFormat.get(format) ?? 0) + 1);
   }
 
   const markers = new Map<string, DayMarker>();
-  for (const [key, byTipo] of counts) {
-    const present = TIPO_ORDER.filter((tipo) => byTipo.has(tipo));
+  for (const [key, byFormat] of counts) {
+    const present = FORMAT_ORDER.filter((format) => byFormat.has(format));
     markers.set(key, {
-      colors: present.map((tipo) => TIPO_COLORS[tipo]),
-      label: present.map((tipo) => `${byTipo.get(tipo)} ${TIPO_LABELS[tipo]}`).join(' · '),
+      colors: present.map((format) => TIPO_COLORS[format]),
+      label: present.map((format) => `${byFormat.get(format)} ${TIPO_LABELS[format]}`).join(' · '),
     });
   }
   return markers;

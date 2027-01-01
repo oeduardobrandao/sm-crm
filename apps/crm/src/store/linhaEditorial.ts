@@ -1,4 +1,4 @@
-import type { ContentFormat } from '@mesaas/platforms';
+import type { ContentFormat, VideoOrientacao } from '@mesaas/platforms';
 import type { JSONContent } from '@tiptap/core';
 import { supabase, getContaId, getUserId } from './core';
 import type { SelectOption, WorkflowPost } from './posts';
@@ -64,6 +64,8 @@ export interface LinhaItem {
   /** `YYYY-MM-DD`, null means "sem data". */
   data: string | null;
   tipo: ContentFormat;
+  /** Only meaningful for reels; missing means vertical. */
+  video_orientacao?: VideoOrientacao;
   titulo: string;
   direcao: string;
   /** `{ [coluna_id]: value }`, same value shapes as `post_property_values.value`. */
@@ -108,7 +110,7 @@ export interface LinhaPost {
 
 /** Fields of an item a cell edit may write (`post_id` and `convertido_*` never are). */
 export type LinhaItemPatch = Partial<
-  Pick<LinhaItem, 'data' | 'tipo' | 'titulo' | 'direcao' | 'valores' | 'ordem'>
+  Pick<LinhaItem, 'data' | 'tipo' | 'video_orientacao' | 'titulo' | 'direcao' | 'valores' | 'ordem'>
 >;
 export type LinhaItemInsert = LinhaItemPatch & { id?: string };
 
@@ -206,7 +208,7 @@ export async function addItem(linhaId: string, patch: LinhaItemInsert): Promise<
     ordem = ((last as { ordem: number }[] | null)?.[0]?.ordem ?? -1) + 1;
   }
   const contaId = await getContaId();
-  const { id, data: dia, tipo, titulo, direcao, valores } = patch;
+  const { id, data: dia, tipo, video_orientacao, titulo, direcao, valores } = patch;
   const { data, error } = await supabase
     .from('linha_editorial_itens')
     .insert({
@@ -215,6 +217,7 @@ export async function addItem(linhaId: string, patch: LinhaItemInsert): Promise<
       linha_id: linhaId,
       data: dia ?? null,
       tipo: tipo ?? 'feed',
+      video_orientacao: video_orientacao ?? 'vertical',
       titulo: titulo ?? '',
       direcao: direcao ?? '',
       valores: valores ?? {},

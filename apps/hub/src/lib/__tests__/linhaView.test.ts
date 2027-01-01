@@ -107,7 +107,27 @@ describe('linhaSummary', () => {
       { f: 'feed', n: 1 },
       { f: 'reels', n: 2 },
     ]);
-    expect(LINHA_FORMATOS).toEqual(['feed', 'carrossel', 'reels', 'stories']);
+    expect(LINHA_FORMATOS).toEqual(['feed', 'carrossel', 'reels', 'video_horizontal', 'stories']);
+  });
+
+  it('counts the two video formats apart, an item without the field as vertical', () => {
+    const s = linhaSummary(
+      linha({
+        itens: [
+          item('i1', { tipo: 'reels', video_orientacao: 'horizontal' }),
+          item('i2', { tipo: 'reels' }),
+          item('i3', { tipo: 'reels', video_orientacao: 'vertical' }),
+          item('i4', { tipo: 'stories' }),
+          item('i5', { tipo: 'feed', video_orientacao: 'horizontal' }),
+        ],
+      }),
+    );
+    expect(s.formatos).toEqual([
+      { f: 'feed', n: 1 },
+      { f: 'reels', n: 2 },
+      { f: 'video_horizontal', n: 1 },
+      { f: 'stories', n: 1 },
+    ]);
   });
 
   it('keeps the general notes with text, team replies included', () => {

@@ -1,4 +1,5 @@
 import type { ActivePost } from '../../store';
+import { postFormat } from './postLabels';
 import type { BoardCard } from './hooks/useEntregasData';
 import type { FilterState, StatusFilter } from './components/EntregasFilters';
 import { postResponsavelIdOf, type PostStage } from './postStage';
@@ -113,7 +114,8 @@ export function filterActivePosts<T extends ActivePost>(
       const etapaNome = stageOf(p)?.etapaNome;
       return etapaNome != null && filters.filterEtapas.includes(etapaNome);
     });
-  if (filters.filterTipos.length) ps = ps.filter((p) => filters.filterTipos.includes(p.tipo));
+  if (filters.filterTipos.length)
+    ps = ps.filter((p) => filters.filterTipos.includes(postFormat(p)));
   if (filters.filterPostStatus.length)
     ps = ps.filter((p) => postMatchesStatusFilter(p, filters.filterPostStatus));
   // Pedido de material: lê o mesmo selo do card (materialBadge), então filtro e selo concordam.

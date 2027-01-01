@@ -48,6 +48,30 @@ async function openSheet() {
 }
 
 describe('Entregas PhoneFiltersSheet (on the kit shell)', () => {
+  it('offers the two video formats as separate chips', async () => {
+    render(
+      <MemoryRouter>
+        <PhoneFiltersSheet
+          open
+          onOpenChange={() => {}}
+          filters={EMPTY_FILTERS}
+          onChange={() => {}}
+          mode="posts"
+          resultCount={0}
+          clientes={clientes}
+          membros={[]}
+          templates={[]}
+          etapaNames={[]}
+        />
+      </MemoryRouter>,
+    );
+    const names = ['Imagem', 'Carrossel', 'Vídeo vertical', 'Vídeo horizontal', 'Stories'];
+    const chips = await screen.findAllByRole('button', {
+      name: new RegExp(`^(${names.join('|')})$`),
+    });
+    expect(chips.map((chip) => chip.textContent)).toEqual(names);
+  });
+
   it('lists only active clientes and writes the picked ids', async () => {
     render(<Harness />);
     const sheet = await openSheet();

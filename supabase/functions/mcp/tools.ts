@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { z } from "npm:zod@3";
 import { requireFinancialWrite } from "../_shared/mcp-token.ts";
-import { CONTENT_FORMATS, IG_CAPTION_MAX } from "../_shared/platform-registry.ts";
+import { CONTENT_FORMATS, IG_CAPTION_MAX, VIDEO_ORIENTACOES } from "../_shared/platform-registry.ts";
 import {
   createClient,
   createMember,
@@ -39,6 +39,7 @@ import { registerAttachTools } from "./attach.ts";
 
 const STATUS_CLIENTE = z.enum(["ativo", "pausado", "encerrado"]);
 const FORMATO = z.enum(CONTENT_FORMATS);
+const ORIENTACAO = z.enum(VIDEO_ORIENTACOES);
 const METRIC = z.enum([
   "reach", "saved", "shares", "comments", "likes",
   "share_rate", "like_rate", "save_rate", "comment_rate", "ig_score",
@@ -137,29 +138,32 @@ export function registerTools(server: any, deps: Deps): void {
     (a) => ({ client_id: a.client_id, titulo: a.titulo, template_id: a.template_id }));
 
   register(server, deps, "create_post", "posts:write",
-    "Cria um post em rascunho: dentro de um fluxo ativo (workflow_id) ou avulso, preso direto a um cliente (cliente_id). Informe exatamente um dos dois. O agente nunca publica. O agente não envia sozinho ao cliente; um clique do usuário no cartão envia.",
+    "Cria um post em rascunho: dentro de um fluxo ativo (workflow_id) ou avulso, preso direto a um cliente (cliente_id). Informe exatamente um dos dois. video_orientacao (vertical ou horizontal, padrão vertical) só vale para posts do tipo reels. O agente nunca publica. O agente não envia sozinho ao cliente; um clique do usuário no cartão envia.",
     {
       workflow_id: z.number().int().positive().optional(),
       cliente_id: z.number().int().positive().optional(),
       titulo: z.string().trim().min(1).max(200),
       tipo: FORMATO.optional(),
+      video_orientacao: ORIENTACAO.optional(),
       body: z.string().max(10000).optional(),
       ig_caption: z.string().max(IG_CAPTION_MAX).optional(),
     },
     (a) => createPost(deps, a),
     (a) => ({
       workflow_id: a.workflow_id, cliente_id: a.cliente_id, tipo: a.tipo, titulo: a.titulo,
+      video_orientacao: a.video_orientacao,
       has_body: !!a.body, body_len: a.body?.length ?? 0,
       has_ig_caption: !!a.ig_caption, ig_caption_len: a.ig_caption?.length ?? 0,
     }),
     nonceMeta ? { resultMeta: (_a, r) => nonceMeta((r as { id?: unknown })?.id) } : undefined);
 
   register(server, deps, "update_post", "posts:write",
-    "Edita um post existente (título, formato, corpo, legenda) e pode avançar o status apenas para rascunho ou revisão interna. O agente nunca publica. O agente não envia sozinho ao cliente; um clique do usuário no cartão envia.",
+    "Edita um post existente (título, formato, corpo, legenda) e pode avançar o status apenas para rascunho ou revisão interna. video_orientacao (vertical ou horizontal) só vale para posts do tipo reels. O agente nunca publica. O agente não envia sozinho ao cliente; um clique do usuário no cartão envia.",
     {
       post_id: z.number().int().positive(),
       titulo: z.string().trim().min(1).max(200).optional(),
       tipo: FORMATO.optional(),
+      video_orientacao: ORIENTACAO.optional(),
       body: z.string().max(10000).optional(),
       ig_caption: z.string().max(IG_CAPTION_MAX).optional(),
       status: z.enum(["rascunho", "revisao_interna"]).optional(),
@@ -169,6 +173,7 @@ export function registerTools(server: any, deps: Deps): void {
       post_id: a.post_id,
       has_titulo: Object.hasOwn(a, "titulo"),
       tipo: a.tipo,
+      video_orientacao: a.video_orientacao,
       status: a.status,
       has_body: Object.hasOwn(a, "body"),
       body_len: a.body?.length ?? 0,

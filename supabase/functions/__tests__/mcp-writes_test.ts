@@ -726,3 +726,254 @@ Deno.test("createWorkflowTemplate: non-cap DB error on template insert is re-thr
   assert(err !== undefined, "throws");
   assert(!(err instanceof McpInputError), "a non-cap DB error is re-thrown raw, not mapped to a friendly McpInputError");
 });
+
+// ── video_orientacao ────────────────────────────────────────────────────────────
+
+const ORIENTACAO_MSG = "video_orientacao 'horizontal' só vale para posts do tipo reels.";
+
+async function inputError(run: () => Promise<unknown>): Promise<McpInputError> {
+  let err: unknown;
+  try { await run(); } catch (e) { err = e; }
+  assert(err instanceof McpInputError, "throws McpInputError");
+  return err as McpInputError;
+}
+
+function toolServer(deps: Deps) {
+  const server = {
+    handlers: {} as Record<string, (a: unknown) => Promise<unknown>>,
+    // deno-lint-ignore no-explicit-any
+    registerTool(name: string, _c: any, h: any) { this.handlers[name] = h; },
+  };
+  // deno-lint-ignore no-explicit-any
+  registerTools(server as any, deps);
+  return server;
+}
+
+Deno.test("createPost: horizontal reels in a flow inserts tipo and video_orientacao", async () => {
+  const { db, calls } = makeFakeDb({
+    workflows: [{ data: { id: 99 }, error: null }],
+    workflow_posts: [
+      { data: { ordem: 0 }, error: null },
+      { data: { id: 1, tipo: "reels", video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const out = await createPost(deps, { workflow_id: 99, titulo: "T", tipo: "reels", video_orientacao: "horizontal" });
+
+  const post = insertPayload(calls, "workflow_posts")!;
+  assertEquals(post.tipo, "reels");
+  assertEquals(post.video_orientacao, "horizontal");
+  assertEquals(out.video_orientacao, "horizontal");
+  assert(
+    calls.some((c) => c.table === "workflow_posts" && c.method === "select" && String(c.args[0]).includes("video_orientacao")),
+    "the insert returns the stored orientation",
+  );
+});
+
+Deno.test("createPost: horizontal reels avulso inserts tipo and video_orientacao", async () => {
+  const { db, calls } = makeFakeDb({
+    clientes: [{ data: { id: 5 }, error: null }],
+    workflow_posts: [
+      { data: null, error: null },
+      { data: { id: 2, tipo: "reels", video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const out = await createPost(deps, { cliente_id: 5, titulo: "T", tipo: "reels", video_orientacao: "horizontal" });
+
+  const post = insertPayload(calls, "workflow_posts")!;
+  assertEquals(post.tipo, "reels");
+  assertEquals(post.video_orientacao, "horizontal");
+  assertEquals(out.video_orientacao, "horizontal");
+});
+
+Deno.test("createPost: without video_orientacao inserts and returns vertical", async () => {
+  const { db, calls } = makeFakeDb({
+    workflows: [{ data: { id: 99 }, error: null }],
+    workflow_posts: [
+      { data: null, error: null },
+      { data: { id: 3, tipo: "feed" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const out = await createPost(deps, { workflow_id: 99, titulo: "T" });
+
+  assertEquals(insertPayload(calls, "workflow_posts")!.video_orientacao, "vertical");
+  assertEquals(out.video_orientacao, "vertical");
+});
+
+Deno.test("createPost: horizontal with tipo missing or feed -> McpInputError before any db access", async () => {
+  for (const tipo of [undefined, "feed"]) {
+    const { db, calls } = makeFakeDb({});
+    const deps = { db, ctx: CTX } as unknown as Deps;
+    const err = await inputError(() =>
+      createPost(deps, { workflow_id: 99, titulo: "T", tipo, video_orientacao: "horizontal" })
+    );
+    assertEquals(err.message, ORIENTACAO_MSG);
+    assertEquals(calls.length, 0);
+  }
+});
+
+Deno.test("updatePost: only horizontal on a stored reels writes it", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "reels" }, error: null },
+      { data: { id: 7, tipo: "reels", video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const out = await updatePost(deps, { post_id: 7, video_orientacao: "horizontal" });
+
+  assertEquals(updatePayload(calls, "workflow_posts"), { video_orientacao: "horizontal" });
+  assertEquals(out.video_orientacao, "horizontal");
+  const selects = calls.filter((c) => c.table === "workflow_posts" && c.method === "select").map((c) => String(c.args[0]));
+  assert(selects[0].split(", ").includes("tipo"), "prefetch reads tipo");
+  assert(selects[1].split(", ").includes("video_orientacao"), "update returns the stored orientation");
+});
+
+Deno.test("updatePost: only horizontal on a stored feed -> McpInputError, no update", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [{ data: { id: 7, status: "rascunho", tipo: "feed" }, error: null }],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const err = await inputError(() => updatePost(deps, { post_id: 7, video_orientacao: "horizontal" }));
+
+  assertEquals(err.message, ORIENTACAO_MSG);
+  assert(!calls.some((c) => c.table === "workflow_posts" && c.method === "update"), "no update");
+});
+
+Deno.test("updatePost: horizontal plus tipo feed on a stored reels -> McpInputError, no update", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [{ data: { id: 7, status: "rascunho", tipo: "reels" }, error: null }],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const err = await inputError(() => updatePost(deps, { post_id: 7, tipo: "feed", video_orientacao: "horizontal" }));
+
+  assertEquals(err.message, ORIENTACAO_MSG);
+  assert(!calls.some((c) => c.table === "workflow_posts" && c.method === "update"), "no update");
+});
+
+Deno.test("updatePost: horizontal with tipo reels on a stored feed writes both at once", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "feed" }, error: null },
+      { data: { id: 7, tipo: "reels", video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  await updatePost(deps, { post_id: 7, tipo: "reels", video_orientacao: "horizontal" });
+
+  assertEquals(updatePayload(calls, "workflow_posts"), { tipo: "reels", video_orientacao: "horizontal" });
+});
+
+Deno.test("updatePost: only horizontal re-checks tipo in the write; a tipo change in between is a miss", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "reels" }, error: null },
+      { data: null, error: null }, // another session left reels after the prefetch
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const err = await inputError(() => updatePost(deps, { post_id: 7, video_orientacao: "horizontal" }));
+
+  assert(has(calls, "workflow_posts", "eq", ["tipo", "reels"]), "the write is guarded by tipo");
+  assertEquals(err.message, "Post não pôde ser atualizado (estado alterado). Tente novamente.");
+});
+
+Deno.test("updatePost: no tipo guard for a plain edit, for vertical or when tipo is sent", async () => {
+  const cases = [
+    { titulo: "Novo" },
+    { video_orientacao: "vertical" as const },
+    { tipo: "reels", video_orientacao: "horizontal" as const },
+  ];
+  for (const args of cases) {
+    const { db, calls } = makeFakeDb({
+      workflow_posts: [
+        { data: { id: 7, status: "rascunho", tipo: "feed" }, error: null },
+        { data: { id: 7, tipo: "feed" }, error: null },
+      ],
+    });
+    const deps = { db, ctx: CTX } as unknown as Deps;
+    await updatePost(deps, { post_id: 7, ...args });
+    assert(
+      !calls.some((c) => c.table === "workflow_posts" && c.method === "eq" && c.args[0] === "tipo"),
+      `no tipo filter for ${JSON.stringify(args)}`,
+    );
+  }
+});
+
+Deno.test("updatePost: vertical is accepted for any tipo", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "feed" }, error: null },
+      { data: { id: 7, tipo: "feed", video_orientacao: "vertical" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  await updatePost(deps, { post_id: 7, video_orientacao: "vertical" });
+
+  assertEquals(updatePayload(calls, "workflow_posts"), { video_orientacao: "vertical" });
+});
+
+Deno.test("updatePost: leaving reels returns the orientation the database stored, not the old one", async () => {
+  const { db, calls } = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "reels", video_orientacao: "horizontal" }, error: null },
+      // the trigger reset it; RETURNING carries the new value
+      { data: { id: 7, tipo: "feed", video_orientacao: "vertical" }, error: null },
+    ],
+  });
+  const deps = { db, ctx: CTX } as unknown as Deps;
+  const out = await updatePost(deps, { post_id: 7, tipo: "feed" });
+
+  assertEquals(updatePayload(calls, "workflow_posts"), { tipo: "feed" });
+  assertEquals(out.video_orientacao, "vertical");
+});
+
+Deno.test("create_post/update_post tools expose video_orientacao and audit it", async () => {
+  const create = makeFakeDb({
+    workflows: [{ data: { id: 99 }, error: null }],
+    workflow_posts: [
+      { data: null, error: null },
+      { data: { id: 1, video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  await toolServer({ db: create.db, ctx: CTX } as unknown as Deps).handlers["create_post"]({
+    workflow_id: 99, titulo: "T", tipo: "reels", video_orientacao: "horizontal",
+  });
+  const update = makeFakeDb({
+    workflow_posts: [
+      { data: { id: 7, status: "rascunho", tipo: "reels" }, error: null },
+      { data: { id: 7, video_orientacao: "horizontal" }, error: null },
+    ],
+  });
+  await toolServer({ db: update.db, ctx: CTX } as unknown as Deps).handlers["update_post"]({
+    post_id: 7, video_orientacao: "horizontal",
+  });
+  for (const { calls } of [create, update]) {
+    const audit = calls.find((c) => c.table === "audit_log" && c.method === "insert");
+    assert(audit, "audit_log insert happened");
+    assert(JSON.stringify(audit!.args[0]).includes('"video_orientacao":"horizontal"'), "orientation audited");
+  }
+});
+
+Deno.test("create_post/update_post: video_orientacao schema takes only vertical or horizontal", () => {
+  // deno-lint-ignore no-explicit-any
+  const configs: Record<string, any> = {};
+  const server = {
+    // deno-lint-ignore no-explicit-any
+    registerTool(name: string, c: any, _h: any) { configs[name] = c; },
+  };
+  // deno-lint-ignore no-explicit-any
+  registerTools(server as any, { db: makeFakeDb({}).db, ctx: CTX } as unknown as Deps);
+  for (const name of ["create_post", "update_post"]) {
+    const field = configs[name].inputSchema.video_orientacao;
+    assert(field, `${name} declares video_orientacao`);
+    assert(field.safeParse("horizontal").success);
+    assert(field.safeParse("vertical").success);
+    assert(field.safeParse(undefined).success);
+    assert(!field.safeParse("video_horizontal").success);
+    assert(!configs[name].inputSchema.tipo.safeParse("video_horizontal").success);
+    assert(configs[name].description.includes("video_orientacao"), `${name} description names the field`);
+  }
+});

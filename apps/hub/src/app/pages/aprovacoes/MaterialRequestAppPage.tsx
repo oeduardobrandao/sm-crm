@@ -167,7 +167,11 @@ function MaterialRequestBody({ entry, closed, onDone }: Props) {
     entry.platform && KNOWN_PLATFORMS.includes(entry.platform)
       ? platformNames([entry.platform as PlatformId])
       : null;
-  const meta = [entry.tipo ? getTipoLabel(tRoot, entry.tipo) : null, platform, date]
+  const meta = [
+    entry.tipo ? getTipoLabel(tRoot, entry.tipo, entry.video_orientacao) : null,
+    platform,
+    date,
+  ]
     .filter(Boolean)
     .join(' · ');
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;

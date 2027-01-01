@@ -57,7 +57,8 @@
   },
   "postType": {
     "feed": "Feed",
-    "reels": "Reels",
+    "reels": "Vertical video",
+    "video_horizontal": "Horizontal video",
     "stories": "Stories",
     "carrossel": "Carousel"
   },
@@ -177,6 +178,19 @@
     "adjustRatio": "Adjust aspect ratio",
     "portraitRecommended": "The 9:16 format is recommended. Your media can be published at the current ratio.",
     "adjustToPortrait": "Adjust {{name}} to 9:16",
+    "videoFormat": {
+      "titleHorizontal": "This video is horizontal",
+      "titleHorizontalRatio": "This video is horizontal ({{ratio}})",
+      "titleVertical": "This video is vertical",
+      "titleVerticalRatio": "This video is vertical ({{ratio}})",
+      "body": "The post format is set to {{formato}}. Do you want to change it?",
+      "changeToHorizontal": "Change to Horizontal video",
+      "changeToVertical": "Change to Vertical video",
+      "adjustToVertical": "Adjust video to 9:16",
+      "adjustToHorizontal": "Adjust video to 16:9",
+      "dismiss": "Keep as is",
+      "publishesAsReel": "On Instagram, this video is published as a Reel."
+    },
     "setAsCover": "Set as cover",
     "chooseThumbnailAction": "Choose thumbnail",
     "reorder": "Reorder",

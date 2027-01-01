@@ -10,7 +10,13 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { Send, AlertCircle, Image, Film, Images, Layers, Check, Link2 } from 'lucide-react';
+import {
+  displayFormat,
+  mediaOrientacao,
+  type DisplayFormat,
+  type VideoOrientacao,
+} from '@mesaas/platforms';
+import { Send, AlertCircle, Image, Images, Layers, Check, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrerequisiteAlert } from '@/components/help/PrerequisiteAlert';
 import { EmptyStateGuide } from '@/components/help/EmptyStateGuide';
@@ -33,6 +39,7 @@ import {
   TikTokPostingDeclaration,
 } from '../entregas/components/TikTokPostingDeclaration';
 import { tiktokCarouselMax, type TikTokReadiness } from '../entregas/tiktokComposerRules';
+import { TIPO_ICONS } from '../entregas/tipoIcons';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { usePageToolbar } from '@/components/layout/PageToolbarContext';
 import { ExpressPreview } from './ExpressPreview';
@@ -88,7 +95,7 @@ function detectPostType(media: PostMedia[]): 'feed' | 'reels' | 'carrossel' | nu
 }
 
 function getTypeLabel(
-  type: 'feed' | 'reels' | 'carrossel' | 'stories',
+  type: DisplayFormat,
   t: (key: string) => string,
 ): { label: string; color: string; bg: string; icon: typeof Image } {
   switch (type) {
@@ -104,7 +111,14 @@ function getTypeLabel(
         label: t('postType.reels'),
         color: '#E1306C',
         bg: 'rgba(225,48,108,0.12)',
-        icon: Film,
+        icon: TIPO_ICONS.reels,
+      };
+    case 'video_horizontal':
+      return {
+        label: t('postType.video_horizontal'),
+        color: '#f97316',
+        bg: 'rgba(249,115,22,0.12)',
+        icon: TIPO_ICONS.video_horizontal,
       };
     case 'carrossel':
       return {
@@ -323,6 +337,15 @@ export default function ExpressPostPage() {
   const effectiveType: 'feed' | 'reels' | 'carrossel' | 'stories' | null = isStory
     ? 'stories'
     : detectedType;
+  // Post Express has no format picker: the file decides. Derived on every render, so a
+  // replaced, adjusted or removed file reaches the next write.
+  const videoOrientacao: VideoOrientacao =
+    effectiveType === 'reels'
+      ? (mediaOrientacao(mediaList[0].width, mediaList[0].height) ?? 'vertical')
+      : 'vertical';
+  // Screens only (chip and gallery); writes and rules keep reading effectiveType.
+  const formato = effectiveType ? displayFormat(effectiveType, videoOrientacao) : null;
+  const videoFormat = { formato: formato ?? 'feed', reelsNote: hasIg };
   const blocker = expressBlocker({
     hasDraft: !!draft,
     available,
@@ -486,7 +509,14 @@ export default function ExpressPostPage() {
 
     try {
       const result = await publishExpressNow(
-        { postId: draft.postId, destinations: chosen, caption, tipo: effectiveType, onProgress },
+        {
+          postId: draft.postId,
+          destinations: chosen,
+          caption,
+          tipo: effectiveType,
+          videoOrientacao,
+          onProgress,
+        },
         publishDeps,
       );
       switch (result.kind) {
@@ -578,6 +608,7 @@ export default function ExpressPostPage() {
         status: 'enviado_cliente',
         ig_caption: isStory ? '' : caption.trim(),
         tipo: effectiveType,
+        video_orientacao: videoOrientacao,
       });
 
       setConfirmOpen(false);
@@ -679,9 +710,9 @@ export default function ExpressPostPage() {
     ),
   });
 
-  const typeChip = effectiveType
+  const typeChip = formato
     ? (() => {
-        const typeInfo = getTypeLabel(effectiveType, t);
+        const typeInfo = getTypeLabel(formato, t);
         const Icon = typeInfo.icon;
         const label =
           isStory && mediaList.length > 1
@@ -781,7 +812,7 @@ export default function ExpressPostPage() {
   );
 
   if (isPhone) {
-    const typeInfo = effectiveType ? getTypeLabel(effectiveType, t) : null;
+    const typeInfo = formato ? getTypeLabel(formato, t) : null;
     return (
       <ExpressPostPhone
         subtitle={pageCopy.subtitle}
@@ -812,6 +843,7 @@ export default function ExpressPostPage() {
         postId={draft?.postId ?? null}
         mediaList={mediaList}
         maxFiles={mediaMaxFiles}
+        videoFormat={videoFormat}
         onMediaChange={handleMediaChange}
         typeChip={
           typeInfo
@@ -948,6 +980,7 @@ export default function ExpressPostPage() {
                   postId={draft.postId}
                   forStories={isStory}
                   maxFiles={mediaMaxFiles}
+                  videoFormat={videoFormat}
                   onChange={handleMediaChange}
                 />
               ) : (
@@ -1214,6 +1247,7 @@ export default function ExpressPostPage() {
                   postId={draft.postId}
                   forStories={isStory}
                   maxFiles={mediaMaxFiles}
+                  videoFormat={videoFormat}
                   onChange={handleMediaChange}
                 />
                 {typeChip && <div className="mt-3">{typeChip}</div>}

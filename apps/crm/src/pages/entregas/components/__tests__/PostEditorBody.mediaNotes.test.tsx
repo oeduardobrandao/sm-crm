@@ -178,6 +178,7 @@ function renderBody(over: Partial<PostEditorBodyProps> = {}, phoneLayout = false
     hasActiveTikTokAccount: false,
     ttAccountStatus: null,
     onFieldChange: vi.fn(),
+    onPatch: vi.fn(async () => true),
     onContentUpdate: vi.fn(),
     onReplyChange: vi.fn(),
     onReplySend: vi.fn(),

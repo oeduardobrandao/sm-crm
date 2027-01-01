@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { CONTENT_FORMAT_LABELS, type ContentFormat } from '@mesaas/platforms';
+import {
+  DISPLAY_FORMATS,
+  DISPLAY_FORMAT_LABELS,
+  displayFormat,
+  type DisplayFormat,
+} from '@mesaas/platforms';
 import { clientStatusOf } from '../lib/postView';
 import type { HubAgendaItem, HubPost } from '../types';
 import { StatusPill } from './StatusPill';
@@ -29,12 +34,16 @@ const MONTHS_PT = [
 ];
 const WEEKDAYS_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-const TIPO_COLOR: Record<string, string> = {
+const FORMAT_COLOR: Record<DisplayFormat, string> = {
   feed: '#3b82f6',
-  reels: '#8b5cf6',
-  stories: '#f59e0b',
   carrossel: '#10b981',
+  reels: '#8b5cf6',
+  video_horizontal: '#f97316',
+  stories: '#f59e0b',
 };
+
+const postFormat = (p: HubPost) => displayFormat(p.tipo, p.video_orientacao);
+const formatColor = (format: DisplayFormat) => FORMAT_COLOR[format] ?? '#78716c';
 
 const STATUS_LABEL_PT: Record<string, string> = {
   rascunho: 'Rascunho',
@@ -107,8 +116,8 @@ export function PostCalendar({
   function weekdayShortLabel(i: number) {
     return t(`weekdaysShort.${i}`, WEEKDAYS_SHORT_PT[i]);
   }
-  function tipoLabel(tipo: string) {
-    return t(`calendar.tipoLabel.${tipo}`, CONTENT_FORMAT_LABELS[tipo as ContentFormat] ?? tipo);
+  function formatLabel(format: DisplayFormat) {
+    return t(`calendar.tipoLabel.${format}`, DISPLAY_FORMAT_LABELS[format] ?? format);
   }
   function statusLabel(status: string) {
     return t(`calendar.statusLabel.${status}`, STATUS_LABEL_PT[status] ?? status);
@@ -284,9 +293,10 @@ export function PostCalendar({
               const isToday = day === today.getDate() && isSameCalMonth;
               const isSelected = selectedDay === day;
 
-              const byTipo: Record<string, number> = {};
+              const byFormat: Partial<Record<DisplayFormat, number>> = {};
               for (const p of dayPosts) {
-                byTipo[p.tipo] = (byTipo[p.tipo] || 0) + 1;
+                const format = postFormat(p);
+                byFormat[format] = (byFormat[format] || 0) + 1;
               }
 
               return (
@@ -349,7 +359,7 @@ export function PostCalendar({
                       ...dayPosts.map((p) => ({
                         key: `post-${p.id}`,
                         kind: 'post',
-                        color: TIPO_COLOR[p.tipo] ?? '#78716c',
+                        color: formatColor(postFormat(p)),
                       })),
                     ]
                       .slice(0, 3)
@@ -382,19 +392,19 @@ export function PostCalendar({
                         })}
                       </div>
                     )}
-                    {Object.entries(byTipo).map(([tipo, count]) => (
+                    {DISPLAY_FORMATS.filter((format) => byFormat[format]).map((format) => (
                       // rounded-md (not the --hub-r-ctl token): the radius preset
                       // deliberately skips this site to keep the neutral default
                       // byte-identical to pre-customization.
                       <div
-                        key={tipo}
+                        key={format}
                         className="text-[12px] px-1.5 py-[3px] rounded-md font-semibold leading-none truncate"
                         style={{
-                          background: `${TIPO_COLOR[tipo] ?? '#78716c'}1c`,
-                          color: TIPO_COLOR[tipo] ?? '#78716c',
+                          background: `${formatColor(format)}1c`,
+                          color: formatColor(format),
                         }}
                       >
-                        {count} {tipoLabel(tipo)}
+                        {byFormat[format]} {formatLabel(format)}
                       </div>
                     ))}
                   </div>
@@ -519,7 +529,7 @@ export function PostCalendar({
                   <div className="flex items-center gap-2 md:hidden">
                     <span
                       className="w-2 h-2 rounded-full flex-shrink-0"
-                      style={{ background: TIPO_COLOR[p.tipo] ?? '#78716c' }}
+                      style={{ background: formatColor(postFormat(p)) }}
                     />
                     <span className="text-[12px] font-semibold hub-tx2">
                       {p.scheduled_at ? formatTimeUTC(p.scheduled_at) : '—'}
@@ -531,11 +541,11 @@ export function PostCalendar({
                     <span
                       className="text-[12px] font-semibold px-2 py-0.5 rounded-full"
                       style={{
-                        background: `${TIPO_COLOR[p.tipo] ?? '#78716c'}1c`,
-                        color: TIPO_COLOR[p.tipo] ?? '#78716c',
+                        background: `${formatColor(postFormat(p))}1c`,
+                        color: formatColor(postFormat(p)),
                       }}
                     >
-                      {tipoLabel(p.tipo)}
+                      {formatLabel(postFormat(p))}
                     </span>
                     <span className="text-[12px] hub-tx2 px-2 py-0.5 rounded-full hub-bg-soft">
                       {statusLabel(clientStatusOf(p))}

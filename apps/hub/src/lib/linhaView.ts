@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import type { HubLinha, HubLinhaFormato, HubLinhaResposta } from '../types';
+import { DISPLAY_FORMATS, displayFormat, type DisplayFormat } from '@mesaas/platforms';
+import type { HubLinha, HubLinhaResposta } from '../types';
 import { monthName } from '../pages/aprovacoes/linhaFormat';
 import {
   currentPeriodo,
@@ -9,7 +10,7 @@ import {
 } from '../pages/aprovacoes/linhaWeeks';
 
 /** The order the format counts are listed in. */
-export const LINHA_FORMATOS: HubLinhaFormato[] = ['feed', 'carrossel', 'reels', 'stories'];
+export const LINHA_FORMATOS: readonly DisplayFormat[] = DISPLAY_FORMATS;
 
 /**
  * A comment of the client in the current rodada (the GET returns only that rodada), whatever
@@ -58,7 +59,7 @@ export interface LinhaSummary {
   /** Client comments in the current rodada, on the linha or on any row. */
   clientComments: number;
   /** Only the formats present, in LINHA_FORMATOS order. */
-  formatos: { f: HubLinhaFormato; n: number }[];
+  formatos: { f: DisplayFormat; n: number }[];
   /** Notes on the whole linha (team replies included) that carry text. */
   generalNotes: HubLinhaResposta[];
 }
@@ -76,7 +77,7 @@ export function linhaSummary(linha: HubLinha): LinhaSummary {
     clientComments: linha.respostas.filter(isClientComment).length,
     formatos: LINHA_FORMATOS.map((f) => ({
       f,
-      n: linha.itens.filter((i) => i.tipo === f).length,
+      n: linha.itens.filter((i) => displayFormat(i.tipo, i.video_orientacao) === f).length,
     })).filter((c) => c.n > 0),
     generalNotes: linha.respostas.filter((r) => r.item_id === null && !!r.comentario?.trim()),
   };

@@ -99,9 +99,25 @@ vi.mock('../../../lib/supabase', () => {
   };
 });
 
-const { galleryProps } = vi.hoisted(() => ({
-  galleryProps: { current: null as Record<string, unknown> | null },
-}));
+const { galleryProps, VIDEOS } = vi.hoisted(() => {
+  const video = (id: number, width?: number, height?: number) => ({
+    id,
+    kind: 'video',
+    url: 'clip.mp4',
+    original_filename: 'clip.mp4',
+    width,
+    height,
+  });
+  return {
+    galleryProps: { current: null as Record<string, unknown> | null },
+    VIDEOS: {
+      'Simulate 16:9 video': video(2, 1920, 1080),
+      'Simulate 9:16 video': video(3, 1080, 1920),
+      'Simulate square video': video(4, 1080, 1080),
+      'Simulate video without dimensions': video(5),
+    },
+  };
+});
 vi.mock('../../entregas/components/PostMediaGallery', () => ({
   PostMediaGallery: (props: { onChange?: (m: unknown[]) => void; variant?: string }) => {
     galleryProps.current = props;
@@ -117,6 +133,11 @@ vi.mock('../../entregas/components/PostMediaGallery', () => ({
         >
           Simulate Upload
         </button>
+        {Object.entries(VIDEOS).map(([label, media]) => (
+          <button key={label} type="button" onClick={() => props.onChange?.([media])}>
+            {label}
+          </button>
+        ))}
       </div>
     );
   },
@@ -710,5 +731,39 @@ describe('ExpressPostPage no celular com TikTok', () => {
     expect(await screen.findByRole('switch', { name: 'TikTok' })).toBeInTheDocument();
     fillPost();
     await waitFor(() => expect(screen.getByTestId('express-submit')).toBeEnabled());
+  });
+});
+
+describe('ExpressPostPage no celular: orientação do vídeo', () => {
+  it('um vídeo 16:9 vira "Vídeo horizontal" no chip, na galeria e no envio', async () => {
+    renderPage();
+    await pickClientA();
+    fireEvent.click(screen.getByText('Simulate 16:9 video'));
+    expect(screen.getByText('Vídeo horizontal')).toBeInTheDocument();
+    expect(galleryProps.current?.videoFormat).toStrictEqual({
+      formato: 'video_horizontal',
+      reelsNote: true,
+    });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Legenda' }), {
+      target: { value: 'legenda' },
+    });
+    const send = screen.getByRole('radiogroup', { name: 'Modo de envio' });
+    fireEvent.click(within(send).getByRole('radio', { name: 'Aprovação do cliente' }));
+    const submit = screen.getByTestId('express-submit');
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    const sheet = screen.getByRole('dialog', { name: 'Enviar para aprovação?' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Enviar' }));
+    await waitFor(() =>
+      expect(updateWorkflowPost).toHaveBeenCalledWith(
+        30,
+        expect.objectContaining({
+          status: 'enviado_cliente',
+          tipo: 'reels',
+          video_orientacao: 'horizontal',
+        }),
+      ),
+    );
   });
 });

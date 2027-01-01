@@ -36,7 +36,8 @@
     "tipoPlural": {
       "feed": "Imagens",
       "carrossel": "Carrosséis",
-      "reels": "Reels",
+      "reels": "Vídeos verticais",
+      "video_horizontal": "Vídeos horizontais",
       "stories": "Stories"
     },
     "nomeFluxoFormato": "{{tipo}} de {{mes}}",
@@ -143,7 +144,8 @@
     "tipoResumo": {
       "feed": "Imagem",
       "carrossel": "Carrossel",
-      "reels": "Reels",
+      "reels": "Vídeo vertical",
+      "video_horizontal": "Vídeo horizontal",
       "stories": "Stories"
     },
     "erroCriar": "Não foi possível criar a linha. Tente de novo.",
@@ -199,8 +201,10 @@
       "feed_other": "{{count}} imagens",
       "carrossel_one": "{{count}} carrossel",
       "carrossel_other": "{{count}} carrosséis",
-      "reels_one": "{{count}} reels",
-      "reels_other": "{{count}} reels",
+      "reels_one": "{{count}} vídeo vertical",
+      "reels_other": "{{count}} vídeos verticais",
+      "video_horizontal_one": "{{count}} vídeo horizontal",
+      "video_horizontal_other": "{{count}} vídeos horizontais",
       "stories_one": "{{count}} stories",
       "stories_other": "{{count}} stories"
     },

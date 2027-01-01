@@ -168,6 +168,18 @@ describe('store/linhaEditorial', () => {
     expect(ins.insert.mock.calls[0][0]).toMatchObject({ ordem: 7, tipo: 'feed', titulo: '' });
   });
 
+  it('addItem sends the video orientation, vertical when not given', async () => {
+    const horizontal = chain({ data: { id: 'h' }, error: null });
+    const vertical = chain({ data: { id: 'v' }, error: null });
+    mockFrom.mockReturnValueOnce(horizontal).mockReturnValueOnce(vertical);
+
+    await addItem('l1', { tipo: 'reels', video_orientacao: 'horizontal', ordem: 0 });
+    await addItem('l1', { tipo: 'reels', ordem: 1 });
+
+    expect(horizontal.insert.mock.calls[0][0]).toMatchObject({ video_orientacao: 'horizontal' });
+    expect(vertical.insert.mock.calls[0][0]).toMatchObject({ video_orientacao: 'vertical' });
+  });
+
   it('updateItem patches by id and deleteItem deletes by id', async () => {
     const u = chain({ data: null, error: null });
     const d = chain({ data: null, error: null });

@@ -83,6 +83,20 @@ vi.mock('@dnd-kit/sortable', () => ({
 
 // WorkflowDrawer reads instagram_accounts/tiktok_accounts directly via the supabase client
 // (not through store.ts) — no account of either kind for this test.
+// Passthrough that records the drawer's `onPatch`, to assert what it resolves to.
+const editorProps = vi.hoisted(() => ({
+  onPatch: null as null | ((patch: Record<string, unknown>) => Promise<boolean>),
+}));
+vi.mock('@/pages/entregas/components/PostEditorBody', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../PostEditorBody')>();
+  return {
+    ...actual,
+    PostEditorBody: (props: import('../PostEditorBody').PostEditorBodyProps) => {
+      editorProps.onPatch = props.onPatch;
+      return <actual.PostEditorBody {...props} />;
+    },
+  };
+});
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: () => ({
@@ -440,7 +454,10 @@ describe('WorkflowDrawer refresh() query invalidation', () => {
     await screen.findByRole('radio', { name: 'Imagem', checked: true });
     fireEvent.click(screen.getByRole('radio', { name: 'Vídeo vertical' }));
 
-    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(1, { tipo: 'reels' }));
+    await waitFor(() =>
+      expect(mockUpdate).toHaveBeenCalledWith(1, { tipo: 'reels', video_orientacao: 'vertical' }),
+    );
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
 
     // The concrete failure this guards: without this invalidation, a sibling row's date
     // picker keeps showing stale/missing day-dot markers after this post's field changes
@@ -449,6 +466,23 @@ describe('WorkflowDrawer refresh() query invalidation', () => {
     await waitFor(() =>
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['clientePosts', 42] }),
     );
+  });
+
+  it('saves a format patch in one write and reports the outcome', async () => {
+    const { toast } = await import('sonner');
+    vi.mocked(toast.error).mockClear();
+    renderDrawer(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await screen.findByRole('radio', { name: 'Imagem', checked: true });
+    const patch = { tipo: 'reels', video_orientacao: 'horizontal' };
+
+    await expect(editorProps.onPatch!(patch)).resolves.toBe(true);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(1, patch);
+    expect(toast.error).not.toHaveBeenCalled();
+
+    mockUpdate.mockRejectedValueOnce(new Error('boom'));
+    await expect(editorProps.onPatch!(patch)).resolves.toBe(false);
+    expect(toast.error).toHaveBeenCalledWith('Erro ao atualizar post');
   });
 });
 

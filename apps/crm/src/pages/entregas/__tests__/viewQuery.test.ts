@@ -50,6 +50,12 @@ describe('viewQuery', () => {
     expect(parsed).toEqual(state);
   });
 
+  it('keeps an old `tipos=reels` link meaning vertical video, and reads the horizontal one', () => {
+    const parse = (qs: string) => parseEntregasQuery(new URLSearchParams(qs)).filters.filterTipos;
+    expect(parse('tipos=reels')).toEqual(['reels']);
+    expect(parse('tipos=video_horizontal')).toEqual(['video_horizontal']);
+  });
+
   it('falls back to defaults on unknown or malformed values', () => {
     const parsed = parseEntregasQuery(
       new URLSearchParams(

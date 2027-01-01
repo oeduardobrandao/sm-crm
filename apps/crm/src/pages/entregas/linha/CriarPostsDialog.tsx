@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { trackUnsavedWork } from '@mesaas/app-lifecycle';
-import type { ContentFormat } from '@mesaas/platforms';
+import type { DisplayFormat } from '@mesaas/platforms';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,7 +33,7 @@ import { applyPostProcess } from '@/store/postProcesses';
 import { getWorkflowTemplates, type WorkflowTemplate } from '@/store/workflows';
 import { buildApplyPlan } from '../applyProcessDeadlines';
 import { buildTemplateFingerprint } from '../fingerprint';
-import { TIPO_LABELS } from '../postLabels';
+import { postFormat, TIPO_LABELS } from '../postLabels';
 import { buildPostsFromItens } from './buildPostsFromItens';
 import { formatBreakdown } from './linhaLogic';
 import { linhaItensKey, linhasKey } from './useLinhaQueries';
@@ -77,7 +77,7 @@ export function CriarPostsDialog({
   const processosOn = features?.feature_post_processes === true;
 
   const [modo, setModo] = useState<Modo>('sem');
-  const [porTipo, setPorTipo] = useState<Partial<Record<ContentFormat, number>>>({});
+  const [porTipo, setPorTipo] = useState<Partial<Record<DisplayFormat, number>>>({});
   const [busy, setBusy] = useState(false);
   const [progresso, setProgresso] = useState<string | null>(null);
 
@@ -99,12 +99,12 @@ export function CriarPostsDialog({
     () => templates.filter((t) => (t.modo_prazo ?? 'padrao') === 'padrao' && t.id != null),
     [templates],
   );
-  const tipos = useMemo(() => formatBreakdown(itens).map((b) => b.tipo), [itens]);
+  const formatos = useMemo(() => formatBreakdown(itens).map((b) => b.formato), [itens]);
   const n = itens.length;
 
-  const templateDe = (tipo: ContentFormat | undefined): WorkflowTemplate | null => {
-    if (!processosOn || modo !== 'por_formato' || !tipo) return null;
-    const id = porTipo[tipo];
+  const templateDe = (formato: DisplayFormat | undefined): WorkflowTemplate | null => {
+    if (!processosOn || modo !== 'por_formato' || !formato) return null;
+    const id = porTipo[formato];
     return id == null ? null : (padrao.find((t) => t.id === id) ?? null);
   };
 
@@ -127,9 +127,9 @@ export function CriarPostsDialog({
     ])
       void qc.invalidateQueries({ queryKey: key });
 
-    const tipoDe = new Map(itens.map((i) => [i.id, i.tipo]));
+    const formatoDe = new Map(itens.map((i) => [i.id, postFormat(i)]));
     const fila = feitos.flatMap((f) => {
-      const template = templateDe(tipoDe.get(f.item_id));
+      const template = templateDe(formatoDe.get(f.item_id));
       return template ? [{ postId: f.post_id, template }] : [];
     });
     let falhas = 0;
@@ -218,17 +218,22 @@ export function CriarPostsDialog({
             </label>
             {modo === 'por_formato' && (
               <div className="ml-6 flex flex-col gap-2">
-                {tipos.map((tipo) => (
-                  <div key={tipo} className="flex items-center gap-3">
-                    <span className="w-28 shrink-0 text-sm">{TIPO_LABELS[tipo]}</span>
+                {formatos.map((formato) => (
+                  <div key={formato} className="flex items-center gap-3">
+                    <span className="w-32 shrink-0 text-sm">{TIPO_LABELS[formato]}</span>
                     <Select
-                      value={porTipo[tipo] != null ? String(porTipo[tipo]) : NENHUM}
+                      value={porTipo[formato] != null ? String(porTipo[formato]) : NENHUM}
                       onValueChange={(v) =>
-                        setPorTipo((p) => ({ ...p, [tipo]: v === NENHUM ? undefined : Number(v) }))
+                        setPorTipo((p) => ({
+                          ...p,
+                          [formato]: v === NENHUM ? undefined : Number(v),
+                        }))
                       }
                     >
                       <SelectTrigger
-                        aria-label={t('criarPostsDialog.processoPara', { tipo: TIPO_LABELS[tipo] })}
+                        aria-label={t('criarPostsDialog.processoPara', {
+                          tipo: TIPO_LABELS[formato],
+                        })}
                       >
                         <SelectValue />
                       </SelectTrigger>

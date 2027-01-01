@@ -25,7 +25,7 @@ export function UpcomingGroup({ base, posts }: { base: string; posts: HubPost[] 
           key={p.id}
           label={p.titulo}
           subtitle={[
-            getTipoLabel(t, p.tipo),
+            getTipoLabel(t, p.tipo, p.video_orientacao),
             p.scheduled_at && fmt.format(new Date(p.scheduled_at)),
           ]
             .filter(Boolean)

@@ -106,13 +106,14 @@ describe('store/mensagens', () => {
     // workflow row at all, so an inner join would silently drop it instead of
     // returning it with a null workflow_titulo (see the test below).
     expect(select).toHaveBeenCalledWith(
-      'id, titulo, tipo, status, scheduled_at, workflow_id, workflows(titulo)',
+      'id, titulo, tipo, video_orientacao, status, scheduled_at, workflow_id, workflows(titulo)',
     );
     expect(eq).toHaveBeenCalledWith('id', 7);
     expect(preview).toEqual({
       id: 7,
       titulo: 'Post de julho',
       tipo: 'feed',
+      video_orientacao: 'vertical',
       status: 'aprovado_cliente',
       scheduled_at: null,
       workflow_id: 3,
@@ -142,6 +143,7 @@ describe('store/mensagens', () => {
       id: 8,
       titulo: 'Post avulso',
       tipo: 'feed',
+      video_orientacao: 'vertical',
       status: 'rascunho',
       scheduled_at: null,
       workflow_id: null,

@@ -23,10 +23,10 @@ export function postFacts(post: HubPost, t: TFunction, language: string): Fact[]
     kind === 'story'
       ? t('posts.storyFrames', 'Story · {{count}}', { count: post.media.length })
       : kind === 'text'
-        ? `${getTipoLabel(t, post.tipo)} · ${t('posts.noMedia', 'Sem mídia')}`
+        ? `${getTipoLabel(t, post.tipo, post.video_orientacao)} · ${t('posts.noMedia', 'Sem mídia')}`
         : post.media.length > 1
-          ? `${getTipoLabel(t, post.tipo)} · ${t('posts.slides', '{{count}} slides', { count: post.media.length })}`
-          : getTipoLabel(t, post.tipo);
+          ? `${getTipoLabel(t, post.tipo, post.video_orientacao)} · ${t('posts.slides', '{{count}} slides', { count: post.media.length })}`
+          : getTipoLabel(t, post.tipo, post.video_orientacao);
   const facts: Fact[] = [
     { kind: 'type', text: typeText },
     {

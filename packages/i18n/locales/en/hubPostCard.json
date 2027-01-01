@@ -2,6 +2,7 @@
   "tipo": {
     "feed": "Image",
     "reels": "Vertical video",
+    "video_horizontal": "Horizontal video",
     "stories": "Stories",
     "carrossel": "Carousel"
   },

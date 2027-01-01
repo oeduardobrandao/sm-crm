@@ -79,7 +79,13 @@ import { formatPostDate } from '@/utils/postDate';
 import { PessoaAvatar } from '@/components/PessoaAvatar';
 import { BoardClienteAvatar } from '../components/BoardClienteAvatar';
 import { formatEtapaPrazo } from '../etapaPrazo';
-import { TIPO_LABELS, LOCKED_STATUSES, LOCKED_TOOLTIPS, getPostPublishState } from '../postLabels';
+import {
+  TIPO_LABELS,
+  LOCKED_STATUSES,
+  LOCKED_TOOLTIPS,
+  getPostPublishState,
+  postFormat,
+} from '../postLabels';
 import {
   BOARD_COLUMN_SORTS,
   BOARD_COLUMN_SORT_LABELS,
@@ -232,7 +238,7 @@ function PostBoardCardContent({
   const locked = LOCKED_STATUSES.has(opt.canonical);
   const membro = card?.membro;
   const prazo = card ? formatEtapaPrazo(card.deadline) : null;
-  const TipoIcon = TIPO_ICONS[post.tipo];
+  const TipoIcon = TIPO_ICONS[postFormat(post)];
   // Quinto e último ponto de chamada de shouldOfferAutoSchedule (spec peça 3):
   // sem platform/tiktokEnabled aqui, um post tiktok num workspace sem o add-on
   // carregaria um badge permanente que toma 403 a cada clique.
@@ -269,7 +275,7 @@ function PostBoardCardContent({
       <div className="item-top">
         <span className="board-post-tipo">
           <TipoIcon size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-          {TIPO_LABELS[post.tipo]}
+          {TIPO_LABELS[postFormat(post)]}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
           {discussaoNaoLidas != null && discussaoNaoLidas > 0 && (

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getPlacement, getPresets, videoArguments } from '../media-editor/geometry';
+import {
+  FEED_PRESETS,
+  getPlacement,
+  getPresets,
+  LANDSCAPE_PRESET,
+  videoArguments,
+} from '../media-editor/geometry';
 
 describe('media adjustment geometry', () => {
   it('offers all feed formats including tested 3:4 and legal landscape', () => {
@@ -7,6 +13,13 @@ describe('media adjustment geometry', () => {
     const landscape = getPresets('image', false)[3];
     expect(landscape.width / landscape.height).toBeLessThanOrEqual(1.91);
     expect(getPresets('video', false)[0]).toMatchObject({ width: 1080, height: 1920 });
+  });
+  it('offers four ratios for a video alone, only 9:16 in Stories and feed ratios in a carousel', () => {
+    expect(getPresets('video', false).map((p) => p.label)).toEqual(['9:16', '16:9', '1:1', '4:5']);
+    expect(getPresets('video', true).map((p) => p.label)).toEqual(['9:16']);
+    expect(getPresets('image', true).map((p) => p.label)).toEqual(['9:16']);
+    expect(getPresets('video', false, true)).toEqual(FEED_PRESETS);
+    expect(LANDSCAPE_PRESET).toEqual({ label: '16:9', width: 1920, height: 1080 });
   });
   it('crops without stretching and clamps panning to the frame', () => {
     const p = getPlacement(1920, 1080, 1080, 1920, 'crop', 1, 1, 0.5);
@@ -55,6 +68,28 @@ describe('media adjustment geometry', () => {
     expect(args).not.toContain('-t');
     expect(args.join(' ')).toContain('boxblur');
     expect(Number(args[args.indexOf('-b:v') + 1])).toBeLessThan((300 * 1024 * 1024 * 8) / 900);
+  });
+  it.each([
+    [
+      'crop',
+      'blur',
+      '[0:v]crop=1080:608:0:656:exact=1,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1[v]',
+    ],
+    [
+      'fit',
+      'solid',
+      '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x12151a,setsar=1[v]',
+    ],
+  ] as const)('exports a vertical source at 1920x1080 in %s', (mode, background, filter) => {
+    const args = videoArguments(
+      { ...LANDSCAPE_PRESET, mode, zoom: 1, x: 0.5, y: 0.5, background, color: '#12151a' },
+      1080,
+      1920,
+      30,
+      300 * 1024 * 1024,
+    );
+    expect(args[args.indexOf('-filter_complex') + 1]).toBe(filter);
+    expect(args).toContain('libx264');
   });
 });
 

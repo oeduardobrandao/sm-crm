@@ -286,7 +286,7 @@ describe('LinhaEditorialView header', () => {
     renderView({ filterClientes: [1] });
     const btn = await screen.findByRole('button', { name: 'Enviar ao cliente' });
     await waitFor(() => expect(btn).toBeEnabled());
-    expect(await screen.findByText(/2 posts · Carrossel 1 · Reels 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/2 posts · Carrossel 1 · Vídeo vertical 1/)).toBeInTheDocument();
     await user.click(btn);
     await waitFor(() => expect(m.enviarLinha).toHaveBeenCalledWith('l-1'));
   });
@@ -316,7 +316,7 @@ describe('LinhaEditorialView header', () => {
     m.listItens.mockResolvedValue([{ ...item(1), aprovacao: 'aprovado' }, item(2)]);
     renderView({ filterClientes: [1] });
     expect(
-      await screen.findByText('2 posts · Reels 2 · 1 aprovado · 1 pendente'),
+      await screen.findByText('2 posts · Vídeo vertical 2 · 1 aprovado · 1 pendente'),
     ).toBeInTheDocument();
   });
 
@@ -324,7 +324,7 @@ describe('LinhaEditorialView header', () => {
     m.listLinhasDoMes.mockResolvedValue([linha({ cliente_id: 1, itens_total: 1 })]);
     m.listItens.mockResolvedValue([{ ...item(1), aprovacao: 'aprovado' }]);
     renderView({ filterClientes: [1] });
-    expect(await screen.findByText('1 post · Reels 1')).toBeInTheDocument();
+    expect(await screen.findByText('1 post · Vídeo vertical 1')).toBeInTheDocument();
   });
 
   it('enviada shows Recolher and the banner', async () => {
@@ -498,7 +498,7 @@ describe('LinhaEditorialView selection', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Selecionar Post 1' }));
     const bar = await screen.findByTestId('linha-selection-bar');
     expect(within(bar).getByText('1 selecionado')).toBeInTheDocument();
-    expect(within(bar).getByText('1 reels')).toBeInTheDocument();
+    expect(within(bar).getByText('1 vídeo vertical')).toBeInTheDocument();
     await user.click(within(bar).getByRole('button', { name: 'Criar posts individuais' }));
     expect(
       await screen.findByRole('heading', { name: 'Criar 1 post individual' }),
@@ -578,7 +578,7 @@ describe('LinhaEditorialView Criar fluxo', () => {
 
     await waitFor(() => expect(m.converterItens).toHaveBeenCalledTimes(1));
     expect(m.createWorkflowFromWizard).toHaveBeenCalledWith(
-      expect.objectContaining({ clienteId: 1, titulo: 'Reels de novembro' }),
+      expect.objectContaining({ clienteId: 1, titulo: 'Vídeos verticais de novembro' }),
     );
     const [linhaId, workflowId, payload] = m.converterItens.mock.calls[0];
     expect(linhaId).toBe('l-1');

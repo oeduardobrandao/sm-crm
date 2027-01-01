@@ -360,7 +360,7 @@ export function PostCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 mb-2">
             <span className="text-[12px] font-semibold hub-btn-primary px-2 py-0.5 rounded-full">
-              {getTipoLabel(t, post.tipo)}
+              {getTipoLabel(t, post.tipo, post.video_orientacao)}
             </span>
             {post.status === 'agendado' ? (
               pauta ? (

@@ -160,7 +160,8 @@ export function PostTile({ post, mode, selected, onOpen, onToggle, priority }: P
           {post.ig_caption || post.conteudo_plain}
         </span>
         <span className="mt-auto text-[12px] hub-tx3">
-          {getTipoLabel(t, post.tipo)} · {formatDate(post.scheduled_at, dateLang)}
+          {getTipoLabel(t, post.tipo, post.video_orientacao)} ·{' '}
+          {formatDate(post.scheduled_at, dateLang)}
         </span>
       </div>
     );

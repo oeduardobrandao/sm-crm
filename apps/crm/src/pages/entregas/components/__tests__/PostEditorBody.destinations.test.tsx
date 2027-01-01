@@ -95,8 +95,25 @@ vi.mock('@/pages/entregas/discussao/DiscutirNoChat', () => ({
     </button>
   ),
 }));
+const galleryFormat = vi.hoisted(() => ({ result: undefined as boolean | undefined }));
 vi.mock('@/pages/entregas/components/PostMediaGallery', () => ({
-  PostMediaGallery: () => null,
+  PostMediaGallery: ({
+    videoFormat,
+  }: {
+    videoFormat?: { formato: string; onChange?: (f: 'video_horizontal') => Promise<boolean> };
+  }) => (
+    <button
+      type="button"
+      data-testid="gallery-format"
+      onClick={() =>
+        void videoFormat?.onChange?.('video_horizontal').then((saved) => {
+          galleryFormat.result = saved;
+        })
+      }
+    >
+      {videoFormat?.formato}
+    </button>
+  ),
   hasVideoMissingThumbnail: () => false,
 }));
 vi.mock('@/pages/entregas/components/InstagramCaptionField', () => ({
@@ -162,6 +179,7 @@ vi.mock('@/components/ui/date-time-picker', () => ({ DateTimePicker: () => null 
 
 import { toast } from 'sonner';
 import * as store from '@/store';
+import { trackUnsavedWork } from '@mesaas/app-lifecycle';
 import { PostEditorBody, type PostEditorBodyProps } from '../PostEditorBody';
 import { TIPO_LABELS } from '../../postLabels';
 import type { WorkflowPost } from '@/store';
@@ -208,6 +226,7 @@ function renderBody(over: Partial<PostEditorBodyProps> = {}) {
     hasActiveTikTokAccount: false,
     ttAccountStatus: null,
     onFieldChange: vi.fn(),
+    onPatch: vi.fn(async () => true),
     onContentUpdate: vi.fn(),
     onReplyChange: vi.fn(),
     onReplySend: vi.fn(),
@@ -539,22 +558,25 @@ describe('PostEditorBody, colaboradores do Instagram (desktop, single-platform)'
 
   it('tipo → stories com colaboradores limpa a lista e avisa', () => {
     const onFieldChange = vi.fn();
+    const onPatch = vi.fn(async () => true);
     renderBody({
       hasInstagramAccount: true,
       onFieldChange,
+      onPatch,
       post: { ...basePost, ig_collaborators: ['dra.julia'] },
     });
     fireEvent.click(screen.getByRole('radio', { name: TIPO_LABELS.stories }));
-    expect(onFieldChange).toHaveBeenCalledWith('tipo', 'stories');
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'stories', video_orientacao: 'vertical' });
     expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
     expect(toast.info).toHaveBeenCalledWith(STORIES_TOAST);
   });
 
   it('tipo → stories sem colaboradores (ou campo ausente): não limpa nem avisa', () => {
     const onFieldChange = vi.fn();
-    renderBody({ hasInstagramAccount: true, onFieldChange });
+    const onPatch = vi.fn(async () => true);
+    renderBody({ hasInstagramAccount: true, onFieldChange, onPatch });
     fireEvent.click(screen.getByRole('radio', { name: TIPO_LABELS.stories }));
-    expect(onFieldChange).toHaveBeenCalledWith('tipo', 'stories');
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'stories', video_orientacao: 'vertical' });
     expect(onFieldChange).not.toHaveBeenCalledWith('ig_collaborators', expect.anything());
     expect(toast.info).not.toHaveBeenCalled();
   });
@@ -839,5 +861,85 @@ describe('PostEditorBody, Discutir no chat bridge (desktop)', () => {
     renderBody({ post: { ...basePost, id: undefined } });
     expect(screen.queryByTestId('discussao-stub')).toBeNull();
     expect(screen.queryByTestId('bridge-stub')).toBeNull();
+  });
+});
+
+describe('PostEditorBody, video format (desktop)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+  const reelsTrial = {
+    ...basePost,
+    tipo: 'reels',
+    ig_trial_strategy: 'auto',
+    ig_collaborators: ['parceiro'],
+  } as unknown as WorkflowPost;
+
+  it('writes tipo and orientation in one patch', () => {
+    const onPatch = vi.fn(async () => true);
+    const onFieldChange = vi.fn();
+    renderBody({ onPatch, onFieldChange });
+    pick('Vídeo horizontal');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'reels', video_orientacao: 'horizontal' });
+    expect(onFieldChange).not.toHaveBeenCalledWith('tipo', expect.anything());
+  });
+
+  it('marks the current format from tipo and orientation', () => {
+    renderBody({
+      post: { ...basePost, tipo: 'reels', video_orientacao: 'horizontal' } as WorkflowPost,
+    });
+    expect(screen.getByRole('radio', { name: 'Vídeo horizontal' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('keeps the trial reel and the collaborators when only the orientation changes', () => {
+    const onPatch = vi.fn<PostEditorBodyProps['onPatch']>(async () => true);
+    const onFieldChange = vi.fn();
+    renderBody({ onPatch, onFieldChange, post: reelsTrial, hasInstagramAccount: true });
+    pick('Vídeo horizontal');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch.mock.calls[0][0]).not.toHaveProperty('ig_trial_strategy');
+    expect(onFieldChange).not.toHaveBeenCalled();
+  });
+
+  it('turns the trial reel off in the same patch when leaving video', () => {
+    const onPatch = vi.fn(async () => true);
+    const onFieldChange = vi.fn();
+    renderBody({ onPatch, onFieldChange, post: reelsTrial });
+    pick('Imagem');
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({
+      tipo: 'feed',
+      video_orientacao: 'vertical',
+      ig_trial_strategy: null,
+    });
+    expect(onFieldChange).not.toHaveBeenCalledWith('ig_trial_strategy', expect.anything());
+  });
+
+  it('still clears the collaborators when changing to Stories', () => {
+    const onFieldChange = vi.fn();
+    renderBody({ onFieldChange, post: reelsTrial, hasInstagramAccount: true });
+    pick('Stories');
+    expect(onFieldChange).toHaveBeenCalledWith('ig_collaborators', []);
+  });
+
+  it('hands the format to the gallery, whose change saves both columns while holding a reload', async () => {
+    let settle!: (saved: boolean) => void;
+    const onPatch = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    renderBody({ onPatch, post: { ...basePost, tipo: 'feed' } as WorkflowPost });
+    const gallery = screen.getByTestId('gallery-format');
+    expect(gallery).toHaveTextContent('feed');
+    vi.mocked(trackUnsavedWork).mockClear();
+    fireEvent.click(gallery);
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch).toHaveBeenCalledWith({ tipo: 'reels', video_orientacao: 'horizontal' });
+    expect(trackUnsavedWork).toHaveBeenCalledWith(onPatch.mock.results[0].value);
+    settle(false);
+    await waitFor(() => expect(galleryFormat.result).toBe(false));
   });
 });

@@ -21,11 +21,14 @@ export const FEED_PRESETS = [
   { label: '1,91:1', width: 1080, height: 566 },
 ];
 export const PORTRAIT_PRESET = { label: '9:16', width: 1080, height: 1920 };
+export const LANDSCAPE_PRESET = { label: '16:9', width: 1920, height: 1080 };
+/** What a video alone in the post can become: the two video formats first, then 1:1 and 4:5. */
+const VIDEO_PRESETS = [PORTRAIT_PRESET, LANDSCAPE_PRESET, FEED_PRESETS[0], FEED_PRESETS[1]];
 /** A video alongside other items in a feed carousel follows the same feed
- *  ratios as images there; only a standalone video (a Reel) or a Story is
- *  locked to 9:16. */
+ *  ratios as images there; only Stories are locked to 9:16. */
 export function getPresets(kind: 'image' | 'video', forStories: boolean, isCarousel = false) {
-  return forStories || (kind === 'video' && !isCarousel) ? [PORTRAIT_PRESET] : FEED_PRESETS;
+  if (forStories) return [PORTRAIT_PRESET];
+  return kind === 'video' && !isCarousel ? VIDEO_PRESETS : FEED_PRESETS;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));

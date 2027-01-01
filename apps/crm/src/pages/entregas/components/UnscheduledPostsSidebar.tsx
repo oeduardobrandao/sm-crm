@@ -1,7 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { useDroppable, useDraggable, useDndContext } from '@dnd-kit/core';
 import type { ClientePost } from '@/store/posts';
-import { TIPO_LABELS, TIPO_BADGE_COLORS, TIPO_COLORS, TIPO_ORDER } from '../postLabels';
+import {
+  TIPO_LABELS,
+  TIPO_BADGE_COLORS,
+  TIPO_COLORS,
+  FORMAT_ORDER,
+  postFormat,
+} from '../postLabels';
 import { LOCKED_STATUSES } from './CalendarGrid';
 
 interface UnscheduledPostsSidebarProps {
@@ -19,7 +25,7 @@ function DraggablePostCard({ post }: { post: ClientePost }) {
     data: { post },
     disabled: isLocked,
   });
-  const colors = TIPO_BADGE_COLORS[post.tipo];
+  const colors = TIPO_BADGE_COLORS[postFormat(post)];
 
   return (
     <div
@@ -39,7 +45,7 @@ function DraggablePostCard({ post }: { post: ClientePost }) {
       <div className="sidebar-post-title">{post.titulo || t('calendarGrid.untitled')}</div>
       <div className="sidebar-post-meta">
         <span className="sidebar-tipo-badge" style={{ background: colors.bg, color: colors.text }}>
-          {TIPO_LABELS[post.tipo]}
+          {TIPO_LABELS[postFormat(post)]}
         </span>
         <span className="sidebar-workflow-label">
           {post.workflow_titulo ?? t('calendarGrid.avulso')}
@@ -89,10 +95,10 @@ export function UnscheduledPostsSidebar({
       <div className="sidebar-legend">
         <div className="sidebar-legend-title">{t('unscheduledSidebar.legend')}</div>
         <div className="sidebar-legend-tipos">
-          {TIPO_ORDER.map((tipo) => (
-            <span key={tipo} className="sidebar-legend-item">
-              <span className="sidebar-legend-dash" style={{ background: TIPO_COLORS[tipo] }} />
-              {TIPO_LABELS[tipo]}
+          {FORMAT_ORDER.map((format) => (
+            <span key={format} className="sidebar-legend-item">
+              <span className="sidebar-legend-dash" style={{ background: TIPO_COLORS[format] }} />
+              {TIPO_LABELS[format]}
             </span>
           ))}
         </div>

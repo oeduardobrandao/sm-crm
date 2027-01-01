@@ -109,7 +109,7 @@ export function HubPostChip({ postId, titulo, suffix, base, token }: Props) {
                 className="rounded-full px-2 py-0.5 text-[12px] font-semibold hub-tx2"
                 style={{ boxShadow: 'inset 0 0 0 1px var(--hub-bd)' }}
               >
-                {getTipoLabel(t, post.tipo)}
+                {getTipoLabel(t, post.tipo, post.video_orientacao)}
               </span>
               <span
                 className="rounded-full px-2 py-0.5 text-[12px] font-semibold hub-tx2"

@@ -97,6 +97,21 @@ describe('buildSearchItems', () => {
     expect(byKey['post-31'].haystack).not.toContain('vida');
   });
 
+  it('names a horizontal video post apart from a vertical one', () => {
+    const post = { workflow_id: null, tipo: 'reels' as const };
+    const items = buildSearchItems(
+      sources({
+        posts: [
+          { ...post, id: 1, titulo: 'Deitado', video_orientacao: 'horizontal' },
+          { ...post, id: 2, titulo: 'Em pé' },
+        ],
+      }),
+    );
+    const byKey = Object.fromEntries(items.map((i) => [i.key, i.details]));
+    expect(byKey['post-1']).toContain('Vídeo horizontal');
+    expect(byKey['post-2']).toContain('Vídeo vertical');
+  });
+
   it('describes tarefas and ideias with cliente, status, people and dates', () => {
     const year = new Date().getFullYear();
     const items = buildSearchItems(

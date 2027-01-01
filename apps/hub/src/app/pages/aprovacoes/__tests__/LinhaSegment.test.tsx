@@ -108,9 +108,9 @@ describe('LinhaSegment', () => {
     expect(
       within(first).getByRole('button', { name: /^Abrir Post l1-a, Feed$/ }),
     ).toHaveTextContent('Feed · Direção l1-a');
-    expect(screen.getByRole('button', { name: /^Abrir Post l1-b, Reels$/ })).toHaveTextContent(
-      'Reels',
-    );
+    expect(
+      screen.getByRole('button', { name: /^Abrir Post l1-b, Vídeo vertical$/ }),
+    ).toHaveTextContent('Vídeo vertical');
   });
 
   it('opens the item sheet from its row', async () => {

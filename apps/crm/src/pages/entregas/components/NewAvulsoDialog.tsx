@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CONTENT_FORMATS } from '@mesaas/platforms';
+import { DISPLAY_FORMATS, fromDisplayFormat } from '@mesaas/platforms';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,7 @@ import {
   type WorkflowPost,
   type WorkflowTemplate,
 } from '@/store';
-import { TIPO_LABELS, TIPO_ORDER } from '../postLabels';
+import { FORMAT_ORDER, TIPO_LABELS } from '../postLabels';
 import { buildTemplateFingerprint } from '../fingerprint';
 import { buildApplyPlan } from '../applyProcessDeadlines';
 import { getPostProcessErrorToast } from '../postProcessErrors';
@@ -49,7 +49,7 @@ const makeAvulsoSchema = (t: TFunction<'workflows'>) =>
   z.object({
     cliente_id: z.string().min(1, t('newAvulso.selectClient')),
     titulo: z.string().trim().min(1, t('newAvulso.titleRequired')),
-    tipo: z.enum(CONTENT_FORMATS),
+    tipo: z.enum(DISPLAY_FORMATS),
   });
 
 type AvulsoFormValues = z.infer<ReturnType<typeof makeAvulsoSchema>>;
@@ -119,7 +119,7 @@ export function NewAvulsoDialog({
       const post = await createAvulsoPost({
         cliente_id: parseInt(values.cliente_id, 10),
         titulo: values.titulo.trim(),
-        tipo: values.tipo,
+        ...fromDisplayFormat(values.tipo),
       });
       toast.success(t('newAvulso.created'));
       qc.invalidateQueries({ queryKey: ['active-posts'] });
@@ -245,9 +245,9 @@ export function NewAvulsoDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {TIPO_ORDER.map((tipo) => (
-                        <SelectItem key={tipo} value={tipo}>
-                          {TIPO_LABELS[tipo]}
+                      {FORMAT_ORDER.map((format) => (
+                        <SelectItem key={format} value={format}>
+                          {TIPO_LABELS[format]}
                         </SelectItem>
                       ))}
                     </SelectContent>

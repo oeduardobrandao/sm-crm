@@ -4,6 +4,7 @@ vi.mock('../../lib/supabase');
 
 import * as supabaseModule from '../../lib/supabase';
 import {
+  POST_CONTEXT_COLUMNS,
   TIKTOK_TARGET_STATE_EMBED,
   applyTikTokTargetState,
   getActivePosts,
@@ -226,6 +227,7 @@ describe('loaders embed the TikTok destination and map it', () => {
     const [awaiting] = await getAwaitingClientePosts();
     expect(awaiting.tiktok_post_url).toBe('https://t/2');
 
+    expect(POST_CONTEXT_COLUMNS).toContain('video_orientacao');
     for (const select of selects()) {
       expect(select).toContain(TIKTOK_TARGET_STATE_EMBED);
       expect(select).not.toMatch(/(^|[ ,])tiktok_publish_status/);
@@ -240,5 +242,16 @@ describe('loaders embed the TikTok destination and map it', () => {
     expect(post.tiktok_publish_status).toBe('failed');
     expect(post.tiktok_publish_error).toBe('x');
     expect(post).not.toHaveProperty('targets_state');
+  });
+});
+
+describe('mapPostContextRow video orientation', () => {
+  const row = { id: 1, titulo: 'V', tipo: 'reels', status: 'rascunho', ordem: 0 };
+
+  it('keeps a horizontal video and defaults a missing value to vertical', () => {
+    expect(mapPostContextRow({ ...row, video_orientacao: 'horizontal' }).video_orientacao).toBe(
+      'horizontal',
+    );
+    expect(mapPostContextRow(row).video_orientacao).toBe('vertical');
   });
 });

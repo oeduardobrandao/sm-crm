@@ -15,7 +15,7 @@ import { allGroupsCollapsed, groupListRows, toggleKey } from '../listGrouping';
 import { ListGroupHeaderRow } from '../components/ListGroupHeaderRow';
 import { ListGroupsToggle } from '../components/ListGroupsToggle';
 import type { PostEntity } from '../boardEntity';
-import { POST_STATUS_ORDER, TIPO_LABELS } from '../postLabels';
+import { POST_STATUS_ORDER, TIPO_LABELS, postFormat } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { PostMaterialBadge } from '../materialContext';
 import { PostStatusChip } from '../components/PostStatusChip';
@@ -156,7 +156,7 @@ export function PostsListView({
         case 'fluxo':
           return dir * (a.workflow_titulo ?? '').localeCompare(b.workflow_titulo ?? '');
         case 'tipo':
-          return dir * TIPO_LABELS[a.tipo].localeCompare(TIPO_LABELS[b.tipo]);
+          return dir * TIPO_LABELS[postFormat(a)].localeCompare(TIPO_LABELS[postFormat(b)]);
         case 'status':
           return dir * (POST_STATUS_ORDER.indexOf(a.status) - POST_STATUS_ORDER.indexOf(b.status));
         case 'etapa':
@@ -297,7 +297,7 @@ export function PostsListView({
         </td>
         <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>{stage?.etapaNome || '—'}</td>
         <td style={{ padding: '0.6rem 1rem' }}>
-          <span className="post-tipo-badge">{TIPO_LABELS[p.tipo]}</span>
+          <span className="post-tipo-badge">{TIPO_LABELS[postFormat(p)]}</span>
           {p.ig_trial_strategy && (
             <span className="post-tipo-badge post-tipo-badge--trial">{t('shared.trial')}</span>
           )}
@@ -397,7 +397,7 @@ export function PostsListView({
           .join(' · '),
         meta: [
           fluxo,
-          TIPO_LABELS[p.tipo],
+          TIPO_LABELS[postFormat(p)],
           p.ig_trial_strategy ? t('shared.trial') : null,
           (p.ig_collaborators?.length ?? 0) > 0
             ? t('shared.collab', { n: p.ig_collaborators?.length })

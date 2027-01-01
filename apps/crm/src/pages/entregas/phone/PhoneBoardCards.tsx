@@ -10,7 +10,7 @@ import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import type { BoardCard } from '../hooks/useEntregasData';
 import { publicacaoPill, type PostEntity } from '../boardEntity';
 import { TIPO_ICONS } from '../tipoIcons';
-import { TIPO_LABELS } from '../postLabels';
+import { TIPO_LABELS, postFormat } from '../postLabels';
 import { progressColor } from '../progressColor';
 import { PostStatusChip } from '../components/PostStatusChip';
 import { PublicacaoPillContent } from '../components/PublicacaoPillContent';
@@ -260,7 +260,7 @@ export function PhonePostProcessCard({
   const hasDeadline = entity.prazoEfetivo != null;
   const publicacao = showPublishDate ? publicacaoPill(entity) : null;
   const tone = publicacao || !hasDeadline ? 'ok' : deadlineTone(entity.deadline);
-  const TipoIcon = TIPO_ICONS[post.tipo];
+  const TipoIcon = TIPO_ICONS[postFormat(post)];
   const etapaIdx = entity.steps.findIndex((s) => s.ordem === entity.etapaOrdem);
   const title = entity.titulo || t('shared.untitledPost');
   const clienteNome = entity.cliente?.nome ?? post.cliente_nome ?? t('shared.noCliente');
@@ -290,7 +290,7 @@ export function PhonePostProcessCard({
               )}
             </span>
             <span className="phone-ent-card__client-name">
-              {clienteNome} · {TIPO_LABELS[post.tipo]}
+              {clienteNome} · {TIPO_LABELS[postFormat(post)]}
             </span>
             {!!discussaoNaoLidas && discussaoNaoLidas > 0 && (
               <span

@@ -2,12 +2,10 @@ import { useId, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { WorkflowPost } from '@/store';
-import { TIPO_COLORS, TIPO_LABELS, TIPO_ORDER } from '../postLabels';
+import type { DisplayFormat } from '@mesaas/platforms';
+import { FORMAT_ORDER, TIPO_COLORS, TIPO_LABELS } from '../postLabels';
 import { TIPO_ICONS } from '../tipoIcons';
 import { IconTip } from './IconTip';
-
-type Tipo = WorkflowPost['tipo'];
 
 /**
  * Campo "Tipo" do editor de post: um botão por formato, só ícone, com o nome no
@@ -18,10 +16,10 @@ export function TipoToggle({
   lockedReason,
   onChange,
 }: {
-  value: Tipo;
+  value: DisplayFormat;
   /** Agendado: o formato não muda. */
   lockedReason: string | null;
-  onChange: (tipo: Tipo) => void;
+  onChange: (format: DisplayFormat) => void;
 }) {
   const { t } = useTranslation('postEditor');
   const labelId = useId();
@@ -36,18 +34,18 @@ export function TipoToggle({
           value={value}
           disabled={lockedReason !== null}
           onValueChange={(v) => {
-            if (v) onChange(v as Tipo);
+            if (v) onChange(v as DisplayFormat);
           }}
         >
-          {TIPO_ORDER.map((tipo) => {
-            const Icon = TIPO_ICONS[tipo];
+          {FORMAT_ORDER.map((format) => {
+            const Icon = TIPO_ICONS[format];
             return (
-              <IconTip key={tipo} label={TIPO_LABELS[tipo]} reason={lockedReason}>
+              <IconTip key={format} label={TIPO_LABELS[format]} reason={lockedReason}>
                 <ToggleGroup.Item
-                  value={tipo}
-                  aria-label={TIPO_LABELS[tipo]}
+                  value={format}
+                  aria-label={TIPO_LABELS[format]}
                   className="icon-seg__item"
-                  style={{ '--tipo-color': TIPO_COLORS[tipo] } as CSSProperties}
+                  style={{ '--tipo-color': TIPO_COLORS[format] } as CSSProperties}
                 >
                   <Icon size={16} aria-hidden="true" />
                 </ToggleGroup.Item>

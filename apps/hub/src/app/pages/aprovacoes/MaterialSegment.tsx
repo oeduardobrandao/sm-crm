@@ -45,7 +45,11 @@ function RequestGroup({
             </span>
           </>
         }
-        subtitle={request.tipo ? `${getTipoLabel(tCommon, request.tipo)} · ${date}` : date}
+        subtitle={
+          request.tipo
+            ? `${getTipoLabel(tCommon, request.tipo, request.video_orientacao)} · ${date}`
+            : date
+        }
       />
       {items.map((item) => (
         <Cell

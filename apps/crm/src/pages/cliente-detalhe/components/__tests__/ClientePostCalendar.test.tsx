@@ -8,6 +8,7 @@ import {
   ScheduledPostOpenButton,
   type PostCalendarEvent,
 } from '../ClientePostCalendar';
+import { ClientePostCalendarPhone } from '../ClientePostCalendarPhone';
 import { readCrmCss } from '@/test/readCrmCss';
 
 const css = readCrmCss();
@@ -33,7 +34,7 @@ describe('ClientePostCalendar', () => {
     expect(css).toMatch(/\.cliente-post-calendar \.item-title\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   });
 
-  it('wraps the four-item calendar legend with phone-sized gaps', () => {
+  it('wraps the calendar legend with phone-sized gaps', () => {
     expect(source).toContain('className="cliente-post-calendar__legend"');
     expect(css).toMatch(/\.cliente-post-calendar__legend\s*\{[^}]*flex-wrap:\s*wrap/s);
     expect(css).toMatch(
@@ -147,6 +148,28 @@ describe('ClientePostCalendar', () => {
     expect(screen.queryByText('REELS')).not.toBeInTheDocument();
   });
 
+  it('names and counts horizontal video apart from vertical', () => {
+    const { container } = render(
+      <ClientePostCalendar
+        {...baseProps()}
+        events={[
+          event({ postId: 1, tipo: 'reels', video_orientacao: 'horizontal' }),
+          event({ postId: 2, tipo: 'reels', video_orientacao: 'vertical' }),
+          event({ postId: 3, tipo: 'reels' }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('VÍDEO HORIZONTAL')).toBeInTheDocument();
+    expect(screen.getAllByText('VÍDEO VERTICAL')).toHaveLength(2);
+    const pills = [...container.querySelectorAll<HTMLElement>('.event-pill')];
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      '2 Vídeo vertical',
+      '1 Vídeo horizontal',
+    ]);
+    expect(pills[1].style.color).toBe('rgb(249, 115, 22)');
+  });
+
   it('labels a post avulso and opens it with a null workflow id', () => {
     const props = baseProps();
     render(
@@ -181,5 +204,17 @@ describe('ClientePostCalendar', () => {
     const props = baseProps();
     render(<ClientePostCalendar {...props} events={[event({ date: new Date(2026, 7, 3) })]} />);
     expect(screen.getByText('Nenhuma postagem neste dia.')).toBeInTheDocument();
+  });
+
+  it('names horizontal video on the phone calendar too', () => {
+    render(
+      <ClientePostCalendarPhone
+        {...baseProps()}
+        events={[event({ tipo: 'reels', video_orientacao: 'horizontal' })]}
+      />,
+    );
+    // Once on the row, once in the legend; vertical only in the legend.
+    expect(screen.getAllByText('Vídeo horizontal')).toHaveLength(2);
+    expect(screen.getAllByText('Vídeo vertical')).toHaveLength(1);
   });
 });

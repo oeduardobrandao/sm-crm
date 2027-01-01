@@ -434,6 +434,18 @@ export function StandalonePostDrawer({
     return canonical ? confirmMove(postId, canonical, post?.status) : Promise.resolve(true);
   };
 
+  /** One `workflow_posts` write; `false` = failed (already toasted). */
+  const savePatch = async (patch: Partial<WorkflowPost>) => {
+    try {
+      await updateWorkflowPost(postId, patch);
+      refresh();
+      return true;
+    } catch (err) {
+      toast.error(scopeErrorOr(err, t('standalonePostDrawer.updatePostError')));
+      return false;
+    }
+  };
+
   const handleFieldChange = async (field: keyof WorkflowPost, value: unknown) => {
     if (field === 'status') {
       const key = value as StatusKey;
@@ -451,13 +463,7 @@ export function StandalonePostDrawer({
       return;
     }
     const before = post;
-    try {
-      await updateWorkflowPost(postId, { [field]: value } as Partial<WorkflowPost>);
-      refresh();
-    } catch (err) {
-      toast.error(scopeErrorOr(err, t('standalonePostDrawer.updatePostError')));
-      return false;
-    }
+    if (!(await savePatch({ [field]: value } as Partial<WorkflowPost>))) return false;
     // A failed post is invisible to the publish cron: a new future date puts it back in line.
     if (field === 'scheduled_at' && before) {
       if (await requeueFailedPostAfterReschedule(before, value as string | null)) refresh();
@@ -1072,6 +1078,7 @@ export function StandalonePostDrawer({
               hasActiveTikTokAccount={hasActiveTikTokAccount}
               ttAccountStatus={ttAccountStatus}
               onFieldChange={handleFieldChange}
+              onPatch={savePatch}
               onContentUpdate={scheduleContentSave}
               onReplyChange={setReplyText}
               onReplySend={handleReplySend}
@@ -1332,6 +1339,7 @@ export function StandalonePostDrawer({
                 hasActiveTikTokAccount={hasActiveTikTokAccount}
                 ttAccountStatus={ttAccountStatus}
                 onFieldChange={handleFieldChange}
+                onPatch={savePatch}
                 onContentUpdate={scheduleContentSave}
                 onReplyChange={setReplyText}
                 onReplySend={handleReplySend}

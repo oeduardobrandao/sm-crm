@@ -232,6 +232,33 @@ describe('PostCalendar', () => {
     expect(screen.getByText('aviso')).toBeInTheDocument();
   });
 
+  it('labels, counts and colours a horizontal video on its own, in format order', () => {
+    vi.setSystemTime(new Date('2026-04-18T12:00:00.000Z'));
+    const at = (hour: number) => `2026-04-18T${hour}:00:00.000Z`;
+
+    render(
+      <PostCalendar
+        posts={[
+          makePost({ id: 1, tipo: 'stories', scheduled_at: at(10) }),
+          makePost({ id: 2, tipo: 'reels', video_orientacao: 'horizontal', scheduled_at: at(11) }),
+          makePost({ id: 3, tipo: 'reels', scheduled_at: at(12) }),
+        ]}
+      />,
+    );
+
+    const day = getDayButton(18);
+    const pills = Array.from(within(day).getByTestId('post-calendar-pills').children);
+    expect(pills.map((p) => p.textContent)).toEqual([
+      '1 Vídeo vertical',
+      '1 Vídeo horizontal',
+      '1 Stories',
+    ]);
+    expect(pills[1]).toHaveStyle({ color: '#f97316' });
+    const dots = Array.from(within(day).getByTestId('post-calendar-dots').children);
+    expect(dots[1]).toHaveStyle({ background: '#f97316' });
+    expect(screen.getByText('Vídeo horizontal')).toHaveStyle({ color: '#f97316' });
+  });
+
   describe('with Agenda events', () => {
     function evento(over: Partial<HubAgendaItem> = {}): HubAgendaItem {
       return {

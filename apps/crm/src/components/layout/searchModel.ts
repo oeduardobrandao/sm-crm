@@ -1,6 +1,6 @@
 import { normalize } from '@/lib/normalizeText';
 import { CATEGORY_LABELS } from '@/pages/ajuda/categoryConfig';
-import { TIPO_LABELS } from '@/pages/entregas/postLabels';
+import { TIPO_LABELS, postFormat } from '@/pages/entregas/postLabels';
 import { IDEIA_STATUS_LABELS } from '@/pages/ideias/ideiaLabels';
 import { STATUS_LABELS as TAREFA_STATUS_LABELS } from '@/pages/tarefas/tarefasLogic';
 import { buildStatusRegistry } from '@/pages/entregas/statusRegistry';
@@ -89,6 +89,7 @@ export interface SearchSources {
     workflow_id: number | null;
     titulo: string;
     tipo?: WorkflowPost['tipo'] | null;
+    video_orientacao?: WorkflowPost['video_orientacao'];
     cliente_id?: number;
     status?: WorkflowPost['status'];
     custom_status_id?: string | null;
@@ -238,7 +239,10 @@ export function buildSearchItems(s: SearchSources): SearchItem[] {
       details: compact([
         p.cliente_id != null ? clienteNome.get(p.cliente_id) : undefined,
         p.workflow_id != null ? fluxo : i18n.t('search.standalonePost'),
-        p.tipo ? (TIPO_LABELS[p.tipo] ?? p.tipo) : undefined,
+        p.tipo
+          ? (TIPO_LABELS[postFormat({ tipo: p.tipo, video_orientacao: p.video_orientacao })] ??
+            p.tipo)
+          : undefined,
         p.status
           ? statusRegistry.resolve({ status: p.status, custom_status_id: p.custom_status_id }).label
           : undefined,

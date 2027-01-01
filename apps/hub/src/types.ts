@@ -1,4 +1,4 @@
-import type { ContentFormat, PlatformId } from '@mesaas/platforms';
+import type { ContentFormat, PlatformId, VideoOrientacao } from '@mesaas/platforms';
 export interface WorkspaceInfo {
   name: string;
   logo_url: string | null;
@@ -100,6 +100,9 @@ export interface HubPost {
   id: number;
   titulo: string;
   tipo: ContentFormat;
+  /** Which of the two video formats a `reels` post is. Absent on payloads from an older
+   * function: read as vertical. */
+  video_orientacao?: VideoOrientacao;
   /** Target platform(s) for publishing. Absent on stale/pre-migration cached payloads —
    * treat as 'instagram' (mirrors the DB default). */
   platform?: 'instagram' | 'tiktok' | 'both' | 'other';
@@ -681,6 +684,8 @@ export interface HubLinhaItem {
   /** YYYY-MM-DD, null = "sem data". */
   data: string | null;
   tipo: HubLinhaFormato;
+  /** Read only when `tipo` is `reels`; absent means vertical. */
+  video_orientacao?: VideoOrientacao;
   titulo: string;
   direcao: string;
   /** `{ [coluna_id]: value }`, only keys of the visible columns. */

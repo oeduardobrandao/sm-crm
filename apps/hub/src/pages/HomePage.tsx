@@ -108,7 +108,7 @@ export function HomePage() {
     {
       label: t('home.kpi.postsThisMonth.label', 'Posts este mês'),
       value: String(thisMonthCount),
-      hint: t('home.kpi.postsThisMonth.hint', 'Imagem, Vídeo vertical, Stories'),
+      hint: t('home.kpi.postsThisMonth.hint', 'Imagem, Vídeo, Stories'),
     },
     {
       label: t('home.kpi.pendingApprovals.label', 'Aprovações pendentes'),

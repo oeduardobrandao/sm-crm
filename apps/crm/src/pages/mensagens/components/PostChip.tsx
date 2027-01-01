@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, FileText, GitBranch, MessageSquare } from 'lucide-react';
 import { getDiscussaoNaoLidas, getPostChipPreview, type WorkflowPost } from '@/store';
 import { listPostMedia } from '@/services/postMedia';
-import { STATUS_LABELS, TIPO_LABELS } from '@/pages/entregas/postLabels';
+import { STATUS_LABELS, TIPO_LABELS, postFormat } from '@/pages/entregas/postLabels';
 
 interface Props {
   postId: number;
@@ -84,7 +84,12 @@ export function usePostPreview(postId: number, enabled: boolean, comDiscussao = 
     titulo: preview.data?.titulo ?? null,
     discussaoTotal,
     isLoading: preview.isLoading,
-    tipo: preview.data?.tipo as WorkflowPost['tipo'] | undefined,
+    format: preview.data
+      ? postFormat({
+          tipo: preview.data.tipo as WorkflowPost['tipo'],
+          video_orientacao: preview.data.video_orientacao,
+        })
+      : undefined,
     status: preview.data?.status as WorkflowPost['status'] | undefined,
     workflowTitulo: preview.data?.workflow_titulo ?? null,
   };
@@ -102,7 +107,7 @@ export function PostPreviewBody({
   discussaoHref?: string;
 }) {
   const { t } = useTranslation('messages');
-  const { thumb, tipo, status } = data;
+  const { thumb, format, status } = data;
   return (
     <>
       {thumb && <img src={thumb} alt="" className="h-36 w-full object-cover" loading="lazy" />}
@@ -111,11 +116,11 @@ export function PostPreviewBody({
           {data.titulo ?? fallbackTitulo ?? t('postChip.postFallback')}
         </div>
         {data.isLoading && <div className="text-xs text-[var(--text-muted)]">{t('loading')}</div>}
-        {(tipo || status) && (
+        {(format || status) && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {tipo && (
+            {format && (
               <span className="rounded-full border border-[var(--border-color)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                {TIPO_LABELS[tipo] ?? tipo}
+                {TIPO_LABELS[format] ?? format}
               </span>
             )}
             {status && (

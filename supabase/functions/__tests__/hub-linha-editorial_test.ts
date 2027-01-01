@@ -133,6 +133,7 @@ function queueFullGet(db: Db) {
         linha_id: LINHA_B,
         data: null,
         tipo: "reels",
+        video_orientacao: "horizontal",
         titulo: "Bastidores",
         direcao: "",
         valores: {},
@@ -285,6 +286,7 @@ Deno.test("hub-linha-editorial GET strips hidden columns and never returns post_
       id: ITEM_1,
       data: "2026-11-03",
       tipo: "carrossel",
+      video_orientacao: "vertical",
       titulo: "Mitos do sono",
       direcao: "Três mitos",
       valores: { [COL_VISIVEL]: "Educação" },
@@ -293,11 +295,11 @@ Deno.test("hub-linha-editorial GET strips hidden columns and never returns post_
   ]);
   // A row with no decision (or a select without the column) reads as pending: null.
   assertEquals(b.itens, [
-    { id: ITEM_2, data: null, tipo: "reels", titulo: "Bastidores", direcao: "", valores: {}, aprovacao: null },
+    { id: ITEM_2, data: null, tipo: "reels", video_orientacao: "horizontal", titulo: "Bastidores", direcao: "", valores: {}, aprovacao: null },
   ]);
   assertEquals(
     tableCall(db, "linha_editorial_itens")?.selectArgs[0][0],
-    "id, linha_id, data, tipo, titulo, direcao, valores, ordem, aprovacao",
+    "id, linha_id, data, tipo, video_orientacao, titulo, direcao, valores, ordem, aprovacao",
   );
   assert(!raw.includes("aprovacao_at"), "aprovacao_at stays CRM-only");
 });

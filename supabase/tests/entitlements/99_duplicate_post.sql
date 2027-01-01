@@ -55,6 +55,7 @@ begin
        'tiktok_settings','ig_trial_strategy','ig_collaborators','ig_user_tags','is_express','scheduled_at',
        'cliente_id','conta_id','workflow_id','ordem','status','custom_status_id',
        'board_ordem','created_via',
+       'video_orientacao',  -- 20261231000001
        -- zeradas (default da coluna)
        'instagram_container_id','instagram_media_id','instagram_permalink',
        'published_at','publish_error','publish_error_code','publish_retry_count',

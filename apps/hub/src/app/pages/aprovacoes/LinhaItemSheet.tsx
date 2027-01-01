@@ -1,3 +1,4 @@
+import { displayFormat } from '@mesaas/platforms';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BottomSheet, Cell, FormRow, GroupedList } from '@mesaas/ios-kit';
@@ -175,7 +176,7 @@ export function LinhaItemSheet({
         <GroupedList aria-label={shown.titulo.trim() || t('semTitulo')}>
           <Cell label={shown.data ? longDate(shown.data, lang) : t('semData')} />
           <Cell
-            label={t(`formato.${shown.tipo}`)}
+            label={t(`formato.${displayFormat(shown.tipo, shown.video_orientacao)}`)}
             value={
               shown.aprovacao === 'aprovado'
                 ? t('item.aprovado')

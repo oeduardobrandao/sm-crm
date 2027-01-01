@@ -86,7 +86,11 @@ export function MaterialTile({
         ))}
       </span>
       <span className="mt-auto flex items-center justify-between gap-2 text-[12px] hub-tx3">
-        <span>{request.tipo ? `${getTipoLabel(tCommon, request.tipo)} · ${date}` : date}</span>
+        <span>
+          {request.tipo
+            ? `${getTipoLabel(tCommon, request.tipo, request.video_orientacao)} · ${date}`
+            : date}
+        </span>
         <span className="flex items-center gap-1 font-semibold hub-txt">
           {readOnly ? t('aviso.ver') : t('enviar')}
           <ArrowRight aria-hidden="true" size={13} />

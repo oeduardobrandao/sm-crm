@@ -1,3 +1,4 @@
+import type { DisplayFormat } from '@mesaas/platforms';
 import { describe, expect, it, vi } from 'vitest';
 // EMPTY_FILTERS (EntregasFilters) puxa useStatusRegistry -> store -> supabase.
 vi.mock('../../../lib/supabase');
@@ -90,6 +91,23 @@ describe('filterActivePosts', () => {
       () => undefined,
     );
     expect(out.map((p) => p.id)).toEqual([11]);
+  });
+});
+
+describe('filterActivePosts by format', () => {
+  const vertical = makePost({ id: 1, tipo: 'reels', video_orientacao: 'vertical' });
+  const horizontal = makePost({ id: 2, tipo: 'reels', video_orientacao: 'horizontal' });
+  const legacy = makePost({ id: 3, tipo: 'reels' });
+  const ids = (filterTipos: DisplayFormat[]) =>
+    filterActivePosts(
+      [vertical, horizontal, legacy],
+      { ...EMPTY_FILTERS, filterTipos },
+      () => undefined,
+    ).map((p) => p.id);
+
+  it('separa os dois formatos de vídeo; sem orientação conta como vertical', () => {
+    expect(ids(['video_horizontal'])).toEqual([horizontal.id]);
+    expect(ids(['reels'])).toEqual([vertical.id, legacy.id]);
   });
 });
 

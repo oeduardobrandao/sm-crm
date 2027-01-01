@@ -4,6 +4,7 @@
       "feed": "Image",
       "carrossel": "Carousel",
       "reels": "Vertical video",
+      "video_horizontal": "Horizontal video",
       "stories": "Stories"
     },
     "platform": {

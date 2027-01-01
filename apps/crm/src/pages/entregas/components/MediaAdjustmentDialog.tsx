@@ -24,8 +24,13 @@ interface Props {
   forStories: boolean;
   /** True when this item shares a feed post with other media (an Instagram
    *  carousel), so a video should offer the same feed ratios as an image
-   *  instead of being locked to the Reel-only 9:16 frame. */
+   *  instead of the ones for a video alone in the post. */
   isCarousel?: boolean;
+  /** Ratio marked when the editor opens (and after Redefinir). Ignored when this surface
+   *  does not offer it: carousels, feed images, 16:9 in Stories. */
+  initialRatio?: '9:16' | '16:9';
+  /** False hides the line naming the Instagram surface this file is adjusted for. */
+  targetsInstagram?: boolean;
   onClose: () => void;
   onUpdated: () => void;
   /** The replacement was saved. Unlike `onUpdated`, never called from the failure path. */
@@ -58,6 +63,8 @@ function MediaAdjustmentDialogBody({
   media,
   forStories,
   isCarousel = false,
+  initialRatio,
+  targetsInstagram = true,
   onUpdated,
   onReplaced,
   layout = 'default',
@@ -67,9 +74,10 @@ function MediaAdjustmentDialogBody({
   const phone = layout === 'phone';
   const video = media.kind === 'video';
   const presets = getPresets(media.kind, forStories, isCarousel);
-  const portraitOnly = forStories || (video && !isCarousel);
+  /** Presets that start with 9:16: Stories, or a video alone in the post. */
+  const portraitFirst = forStories || (video && !isCarousel);
   const initial = (): Adjustment => ({
-    ...presets[portraitOnly ? 0 : 1],
+    ...(presets.find((p) => p.label === initialRatio) ?? presets[portraitFirst ? 0 : 1]),
     mode: 'crop',
     zoom: 1,
     x: 0.5,
@@ -338,15 +346,17 @@ function MediaAdjustmentDialogBody({
             <DialogDescription className="break-all">
               {media.original_filename} · {video ? t('shared.video') : t('shared.image')}
             </DialogDescription>
-            <p className="text-xs text-muted-foreground">
-              {t(
-                forStories
-                  ? 'mediaAdjustment.targetStories'
-                  : portraitOnly
-                    ? 'mediaAdjustment.targetReel'
-                    : 'mediaAdjustment.targetFeed',
-              )}
-            </p>
+            {targetsInstagram && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  forStories
+                    ? 'mediaAdjustment.targetStories'
+                    : portraitFirst
+                      ? 'mediaAdjustment.targetReel'
+                      : 'mediaAdjustment.targetFeed',
+                )}
+              </p>
+            )}
           </DialogHeader>
         )}
         <div
@@ -570,7 +580,7 @@ function MediaAdjustmentDialogBody({
                   </button>
                 ))}
               </div>
-              {portraitOnly && (
+              {presets.length === 1 && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   {t('mediaAdjustment.recommended')}
                 </p>

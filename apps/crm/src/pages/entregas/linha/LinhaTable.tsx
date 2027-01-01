@@ -67,6 +67,8 @@ import { getMembros, type Membro } from '@/store/team';
 import { PostStatusChip } from '../components/PostStatusChip';
 import type { StatusRegistry } from '../statusRegistry';
 import { FormatoPill } from './FormatoPill';
+import { fromDisplayFormat } from '@mesaas/platforms';
+import { postFormat } from '../postLabels';
 import { LinhaAprovacaoChip } from './LinhaAprovacaoChip';
 import {
   DateCell,
@@ -340,12 +342,13 @@ function LinhaRow({
       </td>
       <td className="linha-td linha-td--formato">
         {convertido ? (
-          <FormatoPill tipo={item.tipo} />
+          <FormatoPill formato={postFormat(item)} />
         ) : (
           <FormatoCell
-            value={item.tipo}
+            value={postFormat(item)}
             nav={nav('formato')}
-            onSave={(tipo) => writes.patch(item.id, { tipo })}
+            // One patch: the database resets the orientation when tipo is not reels.
+            onSave={(formato) => writes.patch(item.id, fromDisplayFormat(formato))}
           />
         )}
       </td>

@@ -1,12 +1,12 @@
 import { getIntlLocale, i18n } from '@mesaas/i18n';
-import type { ContentFormat } from '@mesaas/platforms';
-import { TIPO_ORDER } from '../postLabels';
+import type { ContentFormat, DisplayFormat } from '@mesaas/platforms';
+import { FORMAT_ORDER, postFormat } from '../postLabels';
 import type { LinhaEditorial } from '@/store/linhaEditorial';
 
 // Pure helpers of the linha editorial view. No React, no Supabase.
 
 type ItemDia = { data: string | null };
-type ItemTipo = { tipo: ContentFormat };
+type ItemTipo = { tipo: ContentFormat; video_orientacao?: string | null };
 
 const MESES = [
   'janeiro',
@@ -48,11 +48,11 @@ export function defaultNovaData(itens: ItemDia[], periodo: string): string | nul
   return monthOf(next) === monthOf(periodo) ? next : null;
 }
 
-/** Count per format, in `TIPO_ORDER`, omitting formats with no row. */
-export function formatBreakdown(itens: ItemTipo[]): { tipo: ContentFormat; n: number }[] {
-  return TIPO_ORDER.map((tipo) => ({
-    tipo,
-    n: itens.filter((i) => i.tipo === tipo).length,
+/** Count per display format, in `FORMAT_ORDER`, omitting formats with no row. */
+export function formatBreakdown(itens: ItemTipo[]): { formato: DisplayFormat; n: number }[] {
+  return FORMAT_ORDER.map((formato) => ({
+    formato,
+    n: itens.filter((i) => postFormat(i) === formato).length,
   })).filter((b) => b.n > 0);
 }
 
@@ -95,12 +95,12 @@ export function periodoFromMes(mes: string): string {
   return `${mes.slice(0, 7)}-01`;
 }
 
-/** Default fluxo name: "Reels de novembro" for one format, else "Linha de novembro". */
+/** Default fluxo name: "Vídeos verticais de novembro" for one format, else "Linha de novembro". */
 export function nomeFluxoPadrao(itens: ItemTipo[], periodo: string): string {
   const mes = mesLabel(periodo);
-  const tipos = new Set(itens.map((i) => i.tipo));
-  if (tipos.size === 1) {
-    const tipo = i18n.t(`linha:logic.tipoPlural.${[...tipos][0]}`);
+  const formatos = new Set(itens.map(postFormat));
+  if (formatos.size === 1) {
+    const tipo = i18n.t(`linha:logic.tipoPlural.${[...formatos][0]}`);
     return i18n.t('linha:logic.nomeFluxoFormato', { tipo, mes });
   }
   return i18n.t('linha:logic.nomeFluxoLinha', { mes });

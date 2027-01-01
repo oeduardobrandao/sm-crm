@@ -20,7 +20,7 @@ import { listPostMedia } from '@/services/postMedia';
 import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { sanitizeUrl } from '@/utils/security';
 import { CopyPostLinkButton } from '@/components/CopyPostLinkButton';
-import { TIPO_LABELS, TIPO_COLORS, TIPO_LEGEND, type DayMarker } from '../postLabels';
+import { TIPO_LABELS, TIPO_COLORS, TIPO_LEGEND, type DayMarker, postFormat } from '../postLabels';
 import { useStatusRegistry } from '@/hooks/useStatusRegistry';
 import { PostStatusChip } from './PostStatusChip';
 
@@ -99,7 +99,7 @@ export function CalendarPostDetailPanel({
       <div className="calendar-detail-head">
         <div className="calendar-detail-head-info">
           <span className="calendar-detail-eyebrow">{t('calendarDetail.title')}</span>
-          <span className="post-tipo-badge">{TIPO_LABELS[post.tipo]}</span>
+          <span className="post-tipo-badge">{TIPO_LABELS[postFormat(post)]}</span>
           {post.ig_trial_strategy && (
             <span className="post-tipo-badge post-tipo-badge--trial">
               {t('calendarDetail.trial')}
@@ -158,7 +158,7 @@ export function CalendarPostDetailPanel({
             ) : (
               <div
                 className="calendar-detail-thumb calendar-detail-thumb--empty"
-                style={{ background: TIPO_COLORS[post.tipo] }}
+                style={{ background: TIPO_COLORS[postFormat(post)] }}
               >
                 {post.tipo === 'reels' ? (
                   <Film className="h-5 w-5" />

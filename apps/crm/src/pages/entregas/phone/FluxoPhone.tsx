@@ -41,7 +41,7 @@ import type {
   PostStatusEvent,
   WorkflowPost,
 } from '../../../store';
-import { TIPO_LABELS, isVisibleToClient, VISIBILITY_BADGE_LABEL } from '../postLabels';
+import { TIPO_LABELS, isVisibleToClient, VISIBILITY_BADGE_LABEL, postFormat } from '../postLabels';
 import { TIPO_ICONS } from '../tipoIcons';
 import { isEligibleToScheduleNow } from '../autoScheduleNudge';
 import { AutoScheduleBadge } from '../components/AutoScheduleBadge';
@@ -413,7 +413,7 @@ export function FluxoPhonePostRow({
   const registry = useStatusRegistry();
   const [historyOpen, setHistoryOpen] = useState(false);
   const title = post.titulo || t('shared.untitledPost');
-  const TipoIcon = TIPO_ICONS[post.tipo] ?? ImageIcon;
+  const TipoIcon = TIPO_ICONS[postFormat(post)] ?? ImageIcon;
   const publishIso = post.published_at || post.scheduled_at || null;
   const dateLabel = publishIso ? formatPostDate(publishIso) : t('fluxo.dateTbd');
   const postId = post.id!;
@@ -514,7 +514,7 @@ export function FluxoPhonePostRow({
               >
                 <span className="phone-ent-fluxo-row__title">{title}</span>
                 <span className="phone-ent-fluxo-row__sub">
-                  {TIPO_LABELS[post.tipo]} · {dateLabel}
+                  {TIPO_LABELS[postFormat(post)]} · {dateLabel}
                 </span>
               </button>
               <div className="phone-ent-fluxo-row__meta">

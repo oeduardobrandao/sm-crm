@@ -58,7 +58,8 @@ export function WaitingSection({
               <div className="min-w-0 flex-1">
                 <div className="text-[14px] font-medium hub-txt truncate">{p.titulo}</div>
                 <div className="text-[12.5px] hub-tx3 mt-0.5 truncate">
-                  {getTipoLabel(tp, p.tipo)} · {getPlatformLabel(tp, p.platform ?? 'instagram')}
+                  {getTipoLabel(tp, p.tipo, p.video_orientacao)} ·{' '}
+                  {getPlatformLabel(tp, p.platform ?? 'instagram')}
                   {p.scheduled_at ? ` · ${formatDate(p.scheduled_at, dateLang)}` : ''}
                 </div>
               </div>

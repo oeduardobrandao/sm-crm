@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import type { Membro } from '../../../../store';
@@ -49,5 +49,27 @@ describe('EntregasFilters responsável avatars', () => {
     const avatar = container.querySelector<HTMLElement>('.avatar')!;
     expect(avatar).toHaveTextContent('BS');
     expect(avatar.style.width).toBe('18px');
+  });
+});
+
+describe('EntregasFilters formato', () => {
+  it('lists the five formats, with the two videos apart', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EntregasFilters
+          filters={EMPTY_FILTERS}
+          onChange={() => {}}
+          clientes={[]}
+          membros={[]}
+          templates={[]}
+          etapaNames={[]}
+          mode="posts"
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: /Tipo/ }), { key: 'Enter' });
+    const names = ['Imagem', 'Carrossel', 'Vídeo vertical', 'Vídeo horizontal', 'Stories'];
+    const options = screen.getAllByRole('menuitemcheckbox');
+    expect(options.map((el) => el.textContent)).toEqual(names);
   });
 });

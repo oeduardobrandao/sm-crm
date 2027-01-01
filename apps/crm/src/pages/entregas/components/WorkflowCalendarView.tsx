@@ -21,7 +21,7 @@ import { CalendarGrid, LOCKED_STATUSES, LOCKED_TOOLTIPS } from './CalendarGrid';
 import { CalendarPostDetailPanel } from './CalendarPostDetailPanel';
 import { UnscheduledPostsSidebar } from './UnscheduledPostsSidebar';
 import { TimePickerPopover } from './TimePickerPopover';
-import { TIPO_LABELS, buildTipoDayMarkers } from '../postLabels';
+import { TIPO_LABELS, buildTipoDayMarkers, postFormat } from '../postLabels';
 import { resolveCalendarDrop, formatRescheduleToast } from '../calendarDrop';
 
 interface WorkflowCalendarViewProps {
@@ -294,7 +294,7 @@ export function WorkflowCalendarView({
         <DragOverlay>
           {activePost && (
             <div className="drag-overlay-card">
-              <span className="drag-overlay-tipo">{TIPO_LABELS[activePost.tipo]}</span>
+              <span className="drag-overlay-tipo">{TIPO_LABELS[postFormat(activePost)]}</span>
               <span className="drag-overlay-title">
                 {activePost.titulo || t('calendarGrid.untitled')}
               </span>
