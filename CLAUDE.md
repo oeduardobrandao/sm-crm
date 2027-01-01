@@ -61,7 +61,7 @@ pushes to `main` and `staging`, with **ten** jobs:
 | `coverage-threshold`      | merges the 4 shard blobs (`vitest --merge-reports`, re-reports any failure) and applies the `vitest.coverage.config.ts` floor, same gate as `npm run coverage:check`                                                                                                   |
 | `format-check`            | `npm run format:check`                                                                                                                                                                                                                                                 |
 | `migration-version-guard` | fails on duplicate migration version prefixes                                                                                                                                                                                                                          |
-| `e2e`                     | Playwright                                                                                                                                                                                                                                                             |
+| `e2e`                     | builds the CRM and the Hub from the commit, serves them with `vite preview` (:5173 / :5175) and runs Playwright against that build (backend: production Supabase)                                                                                                      |
 | `e2e-secrets-guard`       | warns when E2E secrets are absent                                                                                                                                                                                                                                      |
 | `landing-prerender-smoke` | `vite build` + `npm run prerender` with placeholder `VITE_*`, then asserts `dist/index.html` has `data-ssr="landing"` and `lp2-hero`                                                                                                                                   |
 
@@ -79,6 +79,8 @@ Four things this list is here to prevent:
   job skips silently, which is exactly why `e2e-secrets-guard` exists: it emits
   a warning naming the missing secrets. Check that warning before trusting a
   green e2e.
+  The job must never set `CRM_BASE_URL`/`HUB_BASE_URL`: they point Playwright at a
+  deployed site, so a PR would be tested against the code already live.
 - **`test:functions` does not type-check.** It runs `deno test --no-check`, so a
   reference to an out-of-scope variable in an edge function passes the test
   suite. `check:functions` is the only type gate for `supabase/functions/`; it
