@@ -119,8 +119,14 @@ jobs:
       E2E_CRM_EMAIL: ${{ secrets.E2E_CRM_EMAIL }}
       E2E_CRM_PASSWORD: ${{ secrets.E2E_CRM_PASSWORD }}
       E2E_HUB_PATH: ${{ secrets.E2E_HUB_PATH }}
-      CRM_BASE_URL: ${{ secrets.CRM_BASE_URL }}
-      HUB_BASE_URL: ${{ secrets.HUB_BASE_URL }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # No CRM_BASE_URL / HUB_BASE_URL on purpose: with them unset, playwright.config.ts
+      # starts these servers and tests THIS commit's build. Pointing them at the live site
+      # tested whatever was already deployed (never the PR) and sent ~43k requests per run
+      # to Vercel. Keep the ports: the edge functions' CORS allowlist has only these two.
+      CRM_DEV_COMMAND: npx vite preview --config apps/crm/vite.config.ts --port 5173 --strictPort
+      HUB_DEV_COMMAND: npx vite preview --config apps/hub/vite.config.ts --port 5175 --strictPort
     steps:
       - uses: actions/checkout@v4
         if: ${{ env.E2E_CRM_EMAIL != '' }}
@@ -137,6 +143,23 @@ jobs:
       - name: Install Playwright browsers
         if: ${{ env.E2E_CRM_EMAIL != '' }}
         run: npx playwright install --with-deps chromium
+
+      # A build without these succeeds and only fails later, as an unexplained login timeout.
+      - name: Require the Supabase build variables
+        if: ${{ env.E2E_CRM_EMAIL != '' }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set the VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY repo secrets: e2e builds the apps with them."
+            exit 1
+          fi
+
+      # The Hub is built with base "/" (production uses /hub/) because vite preview serves it
+      # from the root of its own port, like the dev server.
+      - name: Build CRM and Hub
+        if: ${{ env.E2E_CRM_EMAIL != '' }}
+        run: |
+          npx vite build --config apps/crm/vite.config.ts
+          npx vite build --config apps/hub/vite.config.ts --base /
 
       - name: Run e2e tests
         if: ${{ env.E2E_CRM_EMAIL != '' }}
@@ -187,8 +210,8 @@ jobs:
       E2E_CRM_EMAIL: ${{ secrets.E2E_CRM_EMAIL }}
       E2E_CRM_PASSWORD: ${{ secrets.E2E_CRM_PASSWORD }}
       E2E_HUB_PATH: ${{ secrets.E2E_HUB_PATH }}
-      CRM_BASE_URL: ${{ secrets.CRM_BASE_URL }}
-      HUB_BASE_URL: ${{ secrets.HUB_BASE_URL }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
       - name: Warn if E2E secrets are missing
         run: |
@@ -196,10 +219,10 @@ jobs:
           if [ -z "$E2E_CRM_EMAIL" ]; then missing+=("E2E_CRM_EMAIL"); fi
           if [ -z "$E2E_CRM_PASSWORD" ]; then missing+=("E2E_CRM_PASSWORD"); fi
           if [ -z "$E2E_HUB_PATH" ]; then missing+=("E2E_HUB_PATH"); fi
-          if [ -z "$CRM_BASE_URL" ]; then missing+=("CRM_BASE_URL"); fi
-          if [ -z "$HUB_BASE_URL" ]; then missing+=("HUB_BASE_URL"); fi
+          if [ -z "$VITE_SUPABASE_URL" ]; then missing+=("VITE_SUPABASE_URL"); fi
+          if [ -z "$VITE_SUPABASE_ANON_KEY" ]; then missing+=("VITE_SUPABASE_ANON_KEY"); fi
           if [ ${#missing[@]} -ne 0 ]; then
-            echo "::warning::E2E secrets missing: ${missing[*]}. The 'e2e' job is skipping silently (false green). Configure them in repo Settings > Secrets to actually run e2e."
+            echo "::warning::E2E secrets missing: ${missing[*]}. Without E2E_CRM_EMAIL the 'e2e' job skips silently (false green); without VITE_SUPABASE_* it fails. Configure them in repo Settings > Secrets to actually run e2e."
           else
             echo "All E2E secrets present — the e2e job will actually run."
           fi
