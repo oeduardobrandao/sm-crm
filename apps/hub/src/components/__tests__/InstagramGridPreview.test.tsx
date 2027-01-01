@@ -266,7 +266,7 @@ describe('InstagramGridPreview', () => {
     const agendado = makePost({
       id: 1,
       status: 'agendado',
-      scheduled_at: '2027-01-01T10:00:00.000Z',
+      scheduled_at: '2099-01-01T10:00:00.000Z',
     });
     const noDate = makePost({ id: 2, status: 'enviado_cliente', scheduled_at: null });
 
